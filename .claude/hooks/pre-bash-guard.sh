@@ -103,13 +103,19 @@ gate_red_summary() { # $1=tệp log → stdout
   }' "$1"
 }
 
+# Đường dẫn git trả → đường vật lý của shell trước MỌI phép so chuỗi với `pwd -P` (AUD-HAR-590): Git for Windows in
+# `C:/…` còn `pwd -P` của Git Bash là `/c/…` — từng coi checkout chính là "repo ngoài dự án" và bỏ cổng lặng lẽ. Linux/
+# macOS: git đã trả đường vật lý, `cd -P && pwd -P` giữ nguyên. Không vào được → 1, không in gì.
+phys_dir() { (cd -P -- "$1" 2>/dev/null && pwd -P); }
+is_abs_path() { case "$1" in /* | [A-Za-z]:[/\\]*) return 0 ;; *) return 1 ;; esac; }
+
 # Thư mục git của toplevel $1 (`--git-dir`|`--git-common-dir`), đường dẫn vật lý. Chạy được ở mọi git có worktree
 # (2.5+): không dùng `--path-format` (2.31) hay `--absolute-git-dir` (2.13) — git cũ in nguyên cờ lạ ra stdout thành
 # "đường dẫn" rác; đường tương đối git in ra tính theo thư mục chạy ($1). Không đọc được → 1, không in gì.
 git_dir_of() { # $1=toplevel (vật lý) $2=--git-dir|--git-common-dir
   local d
   d="$(cd -P -- "$1" 2>/dev/null && git rev-parse "$2" 2>/dev/null)" && [ -n "$d" ] || return 1
-  case "$d" in /*) ;; *) d="$1/$d" ;; esac
+  is_abs_path "$d" || d="$1/$d"
   (cd -P -- "$d" 2>/dev/null && pwd -P)
 }
 
@@ -126,6 +132,7 @@ git_dir_of() { # $1=toplevel (vật lý) $2=--git-dir|--git-common-dir
 same_repo_root() { # $1=gốc repo nhận commit (vật lý) $2=gốc dự án (vật lý)
   local xtop c1 c2 gd p="" pre r
   xtop="$(git -C "$2" rev-parse --show-toplevel 2>/dev/null)" && [ -n "$xtop" ] || return 2
+  xtop="$(phys_dir "$xtop")" || return 2
   c1="$(git_dir_of "$1" --git-common-dir)" && c2="$(git_dir_of "$xtop" --git-common-dir)" || return 2
   gd="$(git_dir_of "$1" --git-dir)" || return 2
   [ "$c1" = "$c2" ] && [ ! -L "$1/.git" ] || return 1
@@ -136,7 +143,7 @@ same_repo_root() { # $1=gốc repo nhận commit (vật lý) $2=gốc dự án (
     # `read` trả 1 khi tệp thiếu xuống dòng cuối dù đã đọc được dòng (review #680 R2-2)
     [ -f "$1/.git" ] && [ "${gd%/*}" = "$c1/worktrees" ] && [ -f "$gd/gitdir" ] &&
       { IFS= read -r p || [ -n "$p" ]; } <"$gd/gitdir" || return 1
-    case "$p" in /*) ;; *) p="$gd/$p" ;; esac # `worktree.useRelativePaths` (git 2.48): tương đối theo gitdir
+    is_abs_path "$p" || p="$gd/$p" # `worktree.useRelativePaths` (git 2.48): tương đối theo gitdir; `C:/…` là tuyệt đối
     # thư mục cha chuẩn hoá vật lý (macOS /var → /private/var); thành phần cuối so theo TÊN, tệp thật đã kiểm ở trên
     [ "${p##*/}" = .git ] && [ "$(cd -P -- "${p%/*}" 2>/dev/null && pwd -P)" = "$1" ] || return 1
   fi
@@ -159,7 +166,12 @@ if [ "$XG_COMMIT" = "true" ] && { [ "$XG_NO_VERIFY" != "true" ] || [ "${XT_GUARD
   cdir="$XG_COMMIT_DIR"
   top=""
   [ -n "$cdir" ] && top="$(git -C "$cdir" rev-parse --show-toplevel 2>/dev/null)"
-  # git trả đường dẫn vật lý; gốc dự án có thể đi qua symlink (macOS: /var → /private/var) → so theo `pwd -P`.
+  # Gốc dự án có thể đi qua symlink (macOS: /var → /private/var), git có thể viết khác (Windows `C:/…`) → so hai phía theo
+  # `pwd -P`. Không chuẩn hoá được: giữ chuỗi git trả (luật cũ) nhưng nói ra, không lặng lẽ bỏ cổng (AUD-HAR-590).
+  if [ -n "$top" ]; then
+    ptop="$(phys_dir "$top")" && [ -n "$ptop" ] && top="$ptop" ||
+      echo "⚠️ Không chuẩn hoá được đường dẫn $top (git rev-parse --show-toplevel) — cổng commit có thể KHÔNG chạy cho commit này; chạy cổng (dev-task.sh gate-fast) trước khi đẩy." >&2
+  fi
   xroot="$(cd "$XT_ROOT" 2>/dev/null && pwd -P)" || xroot="$XT_ROOT"
   # Worktree của CHÍNH repo (`.claude/worktrees/<tên>` dưới gốc, hay ngoài gốc; cả checkout chính khi phiên mở trong
   # worktree) là mã của dự án, không phải repo khác → cổng chạy trên CHÍNH worktree: tệp đổi, xt.yaml, `commit_gate`,

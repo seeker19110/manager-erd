@@ -10,6 +10,10 @@
    "ids": ["AUD-HAR-589"]
   },
   {
+   "reason": "Corpus guard chỉ kiểm quyết định, không chạy cổng commit của hook. Ca shim git trả cách viết khác của cùng thư mục (checkout chính, worktree, đồng thời, repo ngoài dự án) nằm ở `python3 -m unittest tests.test_hooks.CommitGateWorktreeConfigTest`.",
+   "ids": ["AUD-HAR-590"]
+  },
+  {
    "reason": "Kiểm cổng render qua các fixture tương phản, slot và axe bằng Chromium thật trong tests_e2e/verify_render.test.mjs.",
    "ids": ["AUD-A11Y-009","AUD-A11Y-010","AUD-A11Y-011"]
   },

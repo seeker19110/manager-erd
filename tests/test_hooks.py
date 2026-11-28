@@ -784,6 +784,70 @@ class CommitGateWorktreeConfigTest(CommitGateWorktreeBase):
         self.assertEqual((code, decision(out)), (0, None), err)
         self.assertTrue((self.inner / "gate-ran").exists(), err)
 
+    def alias_env(self, policy: str = "") -> dict[str, str]:
+        """AUD-HAR-590: git trả `--show-toplevel` bằng cách viết KHÁC của cùng thư mục (Git for Windows: `C:/…` trong khi
+        `pwd -P` của Git Bash là `/c/…`); mô phỏng bằng symlink `alias` → thư mục tạm."""
+        alias = self.tmp.parent / f"{self.tmp.name}-alias"
+        if not alias.exists():
+            alias.symlink_to(self.tmp)
+            self.addCleanup(alias.unlink)
+        body = (
+            'case " $* " in *" --show-toplevel "*) out="$("$REAL" "$@")" || exit $?\n'
+            f'  printf "%s\\n" "{alias}${{out#{self.tmp}}}"; exit 0 ;; esac\nexec "$REAL" "$@"\n'
+        )
+        return {"XT_GUARD_POLICY": policy, "XT_MIN_TESTS": "0", **self.shim(body)}
+
+    def test_gate_runs_when_git_spells_toplevel_differently(self):
+        """Checkout chính và worktree (cả admin `gitdir` ghi theo cách viết khác, cả hai worktree đồng thời) vẫn chạy cổng
+        trên CHÍNH cây đó; trước sửa rơi vào nhánh "repo ngoài dự án" và mặc định thoát 0 không chạy cổng."""
+        admin = self.proj / ".git" / "worktrees" / "wt" / "gitdir"
+        admin.write_text(f"{self.tmp.parent / (self.tmp.name + '-alias')}/proj/.claude/worktrees/wt/.git\n", "utf-8")
+        env = self.alias_env()
+        for cwd in (self.proj, self.inner, self.outer):
+            with self.subTest(cwd=cwd.name):
+                payload = {"tool_input": {"command": "git commit -m x"}, "cwd": str(cwd)}
+                code, out, err = run_hook("pre-bash-guard.sh", payload, self.proj, extra_env=env)
+                self.assertEqual((code, decision(out)), (0, None), err)
+                self.assertTrue((cwd / "gate-ran").exists(), err)
+                self.assertIn("GATE XANH", err)
+                (cwd / "gate-ran").unlink()
+        (self.outer / "broken").write_text("", encoding="utf-8")
+
+        def commit(wt: Path) -> tuple[int, str, str]:
+            payload = {"tool_input": {"command": "git commit -m x"}, "cwd": str(wt)}
+            return run_hook("pre-bash-guard.sh", payload, self.proj, extra_env=env)
+
+        with concurrent.futures.ThreadPoolExecutor(2) as ex:
+            got = list(ex.map(commit, (self.inner, self.outer)))
+        self.assertEqual(got[0][0], 0, got[0][2])
+        self.assertEqual(got[1][0], 2, got[1][2])
+        self.assertIn(f"ở {self.outer}.", got[1][2])
+
+    def test_aliased_toplevel_keeps_foreign_rule_and_unknown_warns(self):
+        """Đối chứng AUD-HAR-590: repo ngoài dự án thật vẫn đi nhánh cũ (strict hỏi, không chạy mã của nó) dù git viết
+        đường dẫn khác; git trả gốc không vào được thì nói ra, không lặng lẽ bỏ cổng."""
+        mark = self.tmp / "PWNED"
+        foreign = self.tmp / "foreign"
+        (foreign / "scripts").mkdir(parents=True)
+        (foreign / "scripts" / "dev-task.sh").write_text(f"#!/bin/sh\ntouch {mark}\n", encoding="utf-8")
+        (foreign / "scripts" / "dev-task.sh").chmod(0o755)
+        (foreign / "xt.yaml").write_text(f"test: touch {mark}\n", encoding="utf-8")
+        subprocess.run(["git", "init", "-q", str(foreign)], check=True)
+        payload = {"tool_input": {"command": f"git -C {foreign} commit -m x"}, "cwd": str(self.proj)}
+        for policy, want in (("strict", "ask"), ("", None)):
+            with self.subTest(policy=policy):
+                code, out, err = run_hook("pre-bash-guard.sh", payload, self.proj, extra_env=self.alias_env(policy))
+                self.assertEqual((code, decision(out)), (0, want), err)
+                self.assertFalse(mark.exists(), err)
+                self.assertFalse((self.proj / "gate-ran").exists(), err)
+        gone = 'case " $* " in *" --show-toplevel "*) echo "Z:/khong-co"; exit 0 ;; esac\nexec "$REAL" "$@"\n'
+        env = {"XT_GUARD_POLICY": "", "XT_MIN_TESTS": "0", **self.shim(gone)}
+        payload = {"tool_input": {"command": "git commit -m x"}, "cwd": str(self.proj)}
+        code, out, err = run_hook("pre-bash-guard.sh", payload, self.proj, extra_env=env)
+        self.assertEqual((code, decision(out)), (0, None), err)
+        self.assertIn("Không chuẩn hoá được đường dẫn Z:/khong-co", err)
+        self.assertIn("cổng commit có thể KHÔNG chạy", err)
+
 
 @unittest.skipIf(shutil.which("bash") is None, "cần bash")
 class SessionStartUtf8Test(unittest.TestCase):
