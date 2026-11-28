@@ -1393,3 +1393,10 @@
 - Chọn: Giữ 8 192 byte lúc này; mở task đổi cách nạp: hook SessionStart nạp theo ưu tiên mục và cắt mục Quyết định trước, đo trần bằng ký tự, kèm ADR mới.
 - Lý do (tiêu chí chất lượng cuối): Tài liệu hook Claude Code đọc 2026-11-28: additionalContext trần 10 000 ký tự, vượt thì chỉ còn đường dẫn tệp và 2 000 ký tự đầu, không có cấu hình nào nâng. Đã thử 40 960 byte ở ADR-0089 và gây AUD-HAR-461 mức đỏ, ADR-0091 hạ lại. Đo hôm nay: additionalContext 7 989 ký tự, còn 1 811 ký tự tới 9 800 khi vòng tự động tắt; khi khối Autopilot đạt 2 400 ký tự thì ngân sách PROGRESS còn khoảng 6 600 ký tự, thấp hơn 7 294 ký tự hiện có, nên nâng số chỉ làm phần cuối bị cắt nhiều hơn.
 - Đường lùi: Không đổi mã ở quyết định này; bỏ T-5120 nếu chủ dự án chọn giữ nguyên cách nạp.
+
+### D-653 · 2026-11-28T20:59:07+00:00 · Nhận bản kế hoạch tối ưu X-Templates ngày 29/11 (18 gói P01-P18, K01-K06) vào lộ trình thế nào?
+
+- Phương án: (1) Đăng ký cả 18 gói thành task mới, chạy theo lịch bốn cửa của bản đề xuất · (2) Gắn gói vào task đã có nhà; chỉ đăng ký mới đối soát, hợp đồng đo SPEC, concurrency CI theo PR, audit danh tính bằng chứng CI và baseline A; gói còn lại giữ điều kiện Revision 4
+- Chọn: Gắn gói vào task đã có nhà; chỉ đăng ký mới đối soát, hợp đồng đo SPEC, concurrency CI theo PR, audit danh tính bằng chứng CI và baseline A; gói còn lại giữ điều kiện Revision 4
+- Lý do (tiêu chí chất lượng cuối): Đối soát ở d08f4a40: 11 gói đã có T-ID (T-5009-5011, T-5072, T-5113, T-5116, T-5120, T-5213...), đăng ký lại sẽ trùng ID và chép backlog. Revision 4 dòng 107 đã đặt điều kiện cho C17/C16/C21 (cần lịch 11, 12 merge và số đo chi phí thật). Nhận K01, K02, K03, K06; K04 về T-5113, K05 giữ mốc 400K. Năm task mới nhỏ, đảo ngược được, không chạm guard.py và xt.py.
+- Đường lùi: Bỏ PLAN-optimize-2026-11-29; các task cũ không đổi
