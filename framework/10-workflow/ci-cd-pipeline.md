@@ -3,7 +3,7 @@ title: CI/CD: job gate, required check, cache, bảo mật pipeline
 kind: module
 prefix: WF-CI
 applies_to: [all]
-updated: 2026-11-24
+updated: 2026-11-29
 ---
 
 # CI/CD: job gate, required check, cache, bảo mật pipeline
@@ -102,7 +102,7 @@ trình duyệt — thêm khi số đo đòi, không thêm từ đầu.
 - [ ] `WF-CI-005` **MUST** Action bên thứ ba ghim full commit SHA (kèm comment version); Dependabot ecosystem `github-actions` bật; chi tiết chuỗi cung ứng ở [`../12-security/supply-chain.md`](../12-security/supply-chain.md). → Kiểm: `pinact`/zizmor `unpinned-uses` = 0; `dependabot.yml` có `github-actions`. · Nguồn: GitHub Security hardening (pin SHA)
 - [ ] `WF-CI-006` **MUST@L** Không `continue-on-error: true` trên job bảo mật/cổng (secret scan, dependency audit, authz test); ngoại lệ phải ghi lý do + ngày hết hạn. → Kiểm: fitness function đọc YAML: job có nhãn gate không có `continue-on-error`. · Nguồn: catalog 23 §3.3 (authz-gate không được `continue-on-error`), P7
 - [ ] `WF-CI-007` **MUST@L** Phiên bản runtime và toolchain ghim một nơi (`.nvmrc`/`.node-version`, `.python-version`/`pyproject`, `go.mod`, `.tool-versions`/`mise.toml`) và CI đọc từ đó; cài bằng lockfile (`npm ci`, `uv sync --frozen`, `go mod download`, `./mvnw -B`). → Kiểm: workflow dùng `node-version-file`/`python-version-file`; không hard-code version trong YAML. · Nguồn: P5
-- [ ] `WF-CI-008` **MUST@L** `concurrency` theo workflow + ref với `cancel-in-progress: true` cho PR (không cho `main`/release). → Kiểm: `concurrency.group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}`. · Nguồn: GitHub Control the concurrency of workflows
+- [ ] `WF-CI-008` **MUST@L** `concurrency` theo workflow + ref với `cancel-in-progress: true` cho PR (không cho `main`/release). → Kiểm: `concurrency.group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}` (theo số PR, không theo `head_ref`: hai PR từ hai fork có thể trùng tên nhánh). · Nguồn: GitHub Control the concurrency of workflows
 - [ ] `WF-CI-009` **MUST@L** Mỗi job có `timeout-minutes` (mặc định 360 phút là quá dài); cổng commit tổng < 10–15 phút, đo và theo dõi. → Kiểm: mọi job có `timeout-minutes`; metric thời gian job. · Nguồn: P10
 - [ ] `WF-CI-010` **MUST@L** Cache dependency theo hash lockfile (`setup-*` built-in hoặc `actions/cache` với `key: ${{ runner.os }}-<tool>-${{ hashFiles('**/lockfile') }}` + `restore-keys`); cache browser/tool nặng (Playwright) theo phiên bản. → Kiểm: log CI có `Cache restored`; thời gian cài < 1 phút khi hit. · Nguồn: GitHub Caching dependencies (10 GB/repo, dọn sau 7 ngày không dùng)
 - [ ] `WF-CI-011` **MUST@L** Secrets của pipeline: credential cloud ngắn hạn qua OIDC theo `SEC-SECRET-009` ([`../12-security/secrets-management.md`](../12-security/secrets-management.md), nhà); góc riêng của CI: secrets deploy prod đặt trong `environment` có required reviewers. → Kiểm: workflow deploy có `id-token: write` + `aws-actions/configure-aws-credentials`/tương đương role; environment `production` có reviewer. · Nguồn: GitHub Security hardening (OIDC), Managing environments

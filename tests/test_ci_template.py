@@ -284,7 +284,10 @@ class CiTemplateTest(unittest.TestCase):
         continue-on-error."""
         self.assertRegex(self.text, r"(?m)^permissions:\n  contents: read\n")
         self.assertNotRegex(self.text, r"(?m)^    permissions:")  # không job nào nới quyền
-        self.assertIn("group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}", self.text)
+        self.assertIn(
+            "group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}",
+            self.text,
+        )
         self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", self.text)
         self.assertNotIn("continue-on-error", self.text)
         for name, body in self.jobs.items():
