@@ -99,17 +99,21 @@ class InstallNewTest(unittest.TestCase):
         note = (
             f"Áp dụng từ phiên bản v{version} của dự án X-Templates (https://github.com/{xt_distribution.CANONICAL})."
         )
+        start = "\n".join(install.numbered(install.new_next_steps("notes", install.load_pack("web-api-ts"))))
         self.assertEqual(
             readme,
             "# notes\n\n> Sổ ghi chú cho nhóm\n\n"
-            "Tài liệu dự án: [PROJECT.md](PROJECT.md) · tiến độ: [PROGRESS.md](PROGRESS.md).\n\n---\n\n" + note + "\n",
+            "Tài liệu dự án: [PROJECT.md](PROJECT.md) · tiến độ: [PROGRESS.md](PROGRESS.md).\n\n"
+            f"## Bắt đầu\n\n{start}\n\n---\n\n" + note + "\n",
         )
         self.assertEqual(xt_distribution.stray_mentions(readme), [])
         self.assertIn(note, (self.target / ".xtemplates/README.md").read_text(encoding="utf-8"))
         self.assertEqual(self.git("ls-files", "README.md").stdout, "README.md\n")
         (self.target / "README.md").write_text("# notes\n\nMô tả riêng.\n", encoding="utf-8")
-        with redirect_stderr(io.StringIO()):
+        reinstall = io.StringIO()
+        with redirect_stderr(reinstall):
             self.assertEqual(install.main([str(self.target), "--with-github", "--no-git-hooks"]), 0)
+        self.assertIn("list profiles", reinstall.getvalue())  # ACC-111-4: cài thường giữ câu "Xong. Bước tiếp"
         self.assertEqual((self.target / "README.md").read_text(encoding="utf-8"), "# notes\n\nMô tả riêng.\n")
         doctor = subprocess.run(
             [sys.executable, str(self.target / ".xtemplates/scripts/xt.py"), "doctor", "--offline", "--json"],
@@ -119,6 +123,38 @@ class InstallNewTest(unittest.TestCase):
             check=False,
         )
         self.assertNotIn("github-text", doctor.stdout)
+
+    def test_acc_111_readme_and_stdout_share_next_steps(self) -> None:
+        """ACC-111-1/2/3: README có 6 bước; stdout kết thúc bằng đúng các bước đó; không còn câu `list profiles`."""
+        code, output = self.run_new()
+        self.assert_created(code, output)
+        readme = (self.target / "README.md").read_text(encoding="utf-8")
+        section = readme.split("## Bắt đầu\n\n", 1)[1].split("\n\n", 1)[0].splitlines()
+        self.assertEqual([line.split(". ", 1)[0] for line in section], [str(n) for n in range(1, 7)])
+        self.assertIn("`cd notes`", section[0])
+        self.assertIn("pnpm install --frozen-lockfile", section[1])
+        self.assertIn("`pnpm dev`", section[2])
+        self.assertIn("http://127.0.0.1:4317", section[2])
+        tail = output.rstrip("\n").splitlines()[-7:]
+        self.assertEqual(tail[0], "[install] Xong. Dự án notes đã sẵn sàng. Bước kế:")
+        self.assertEqual(tail[1:], [f"[install]   {line}" for line in section])
+        self.assertNotIn("list profiles", output)
+
+    def test_acc_111_unsafe_or_missing_pack_values_drop_steps(self) -> None:
+        """ACC-111-5/6: thiếu khoá → 4 bước; giá trị có backtick, xuống dòng, quá dài hay không phải chuỗi → bỏ bước."""
+        self.assertEqual(len(install.new_next_steps("notes", {})), 4)
+        self.assertEqual(len(install.new_next_steps("notes", {"xt_yaml": "không phải dict"})), 4)
+        for dev in ("a`b", "pnpm\ndev", "pnpm\rdev", "x" * 201, "", 7):
+            with self.subTest(dev=dev):
+                steps = install.new_next_steps("notes", {"xt_yaml": {"dev": dev, "preview": "http://h"}})
+                self.assertFalse(any("Chạy bản dev" in step for step in steps))
+                self.assertEqual(sum(step.count("`") % 2 for step in steps), 0)
+        steps = install.new_next_steps("notes", {"xt_yaml": {"dev": "pnpm dev", "preview": "a`b"}})
+        self.assertIn("Chạy bản dev: `pnpm dev`", steps)
+        self.assertTrue(install.new_next_steps("a`b", {})[0].startswith("Mở agent"))
+        self.target.mkdir()
+        install.new_project_readme(self.target, "notes", "ý", install.new_next_steps("notes", {}))
+        self.assertNotIn("\n\n\n", (self.target / "README.md").read_text(encoding="utf-8"))
 
     def test_readme_is_copy_if_absent(self) -> None:
         self.target.mkdir()
@@ -130,7 +166,7 @@ class InstallNewTest(unittest.TestCase):
                     path.symlink_to(self.tmp / "missing")
                 else:
                     path.write_text("riêng\n", encoding="utf-8")
-                install.new_project_readme(self.target, "notes", "ý tưởng")
+                install.new_project_readme(self.target, "notes", "ý tưởng", [])
                 self.assertTrue(
                     path.is_symlink() if existing == "link" else path.read_text(encoding="utf-8") == "riêng\n"
                 )

@@ -2955,6 +2955,7 @@ def install(
     no_git_hooks: bool = False,
     pack: dict[str, Any] | None = None,
     _new_cwd: bool = False,
+    done_hint: bool = True,
 ) -> int:
     target = target if _new_cwd else target.resolve()
     error = (
@@ -3003,10 +3004,11 @@ def install(
     report_stage(target, stage_init)
     report_upgrade_steps(previous, version)  # cuối: khối bước làm tay đứng ngay trước "Xong."
 
-    log(
-        "Xong. Bước tiếp: `python3 .xtemplates/scripts/xt.py doctor` (audit khung vừa cài), đọc AGENTS.md, điền xt.yaml, "
-        "rồi `python3 .xtemplates/scripts/xt.py list profiles` → compose BLUEPRINT.md."
-    )
+    if done_hint:  # `--new` tự compose và in khối bước kế riêng (T-5111)
+        log(
+            "Xong. Bước tiếp: `python3 .xtemplates/scripts/xt.py doctor` (audit khung vừa cài), đọc AGENTS.md, điền "
+            "xt.yaml, rồi `python3 .xtemplates/scripts/xt.py list profiles` → compose BLUEPRINT.md."
+        )
     return 0
 
 
@@ -3126,9 +3128,42 @@ def quoted_idea(idea: str) -> str:
     return "\n".join("> " + line for line in idea.split("\n"))
 
 
-def new_project_readme(target: Path, name: str, idea: str) -> None:
-    """README gốc của `--new` mô tả dự án (WF-DOC-021): tên, ý tưởng (trích dẫn), liên kết tài liệu, chân trang là ghi chú
-    nguồn duy nhất. Copy-if-absent — README đã có không bị đụng."""
+NEXT_STEP_MAX = 200
+
+
+def safe_step_value(value: object) -> str | None:
+    """Giá trị từ gói là dữ liệu: chỉ nhận chuỗi 1…200 ký tự in được, không backtick — không an toàn thì bỏ, không thoát."""
+    if isinstance(value, str) and 0 < len(value) <= NEXT_STEP_MAX and "`" not in value and value.isprintable():
+        return value
+    return None
+
+
+def new_next_steps(name: str, pack: dict[str, Any]) -> list[str]:
+    """T-5111: bước kế sau `--new` (`name` = tên thư mục), mỗi bước một dòng Markdown; README và stdout dùng chung."""
+    raw = pack.get("xt_yaml")
+    config: dict[str, Any] = raw if isinstance(raw, dict) else {}
+    setup, dev, preview = (safe_step_value(config.get(key)) for key in ("setup", "dev", "preview"))
+    folder = safe_step_value(name)
+    steps = [f"Vào thư mục dự án: `cd {folder}`"] if folder else []
+    if setup:
+        steps.append(f"Cài phụ thuộc: `{setup}`")
+    if dev:
+        steps.append(f"Chạy bản dev: `{dev}`" + (f", rồi mở {preview}" if preview else ""))
+    steps += [
+        "Mở agent trong thư mục dự án và gọi `/factory` (Claude Code); host khác đọc `AGENTS.md`",
+        "Xem tiến độ trên trình duyệt: `python3 .xtemplates/scripts/xt.py app`",
+        "Luật và quyết định: `AGENTS.md`, `PROJECT.md`, `BLUEPRINT.md`",
+    ]
+    return steps
+
+
+def numbered(steps: list[str]) -> list[str]:
+    return [f"{number}. {step}" for number, step in enumerate(steps, 1)]
+
+
+def new_project_readme(target: Path, name: str, idea: str, steps: list[str]) -> None:
+    """README gốc của `--new` mô tả dự án (WF-DOC-021): tên, ý tưởng (trích dẫn), liên kết tài liệu, mục `Bắt đầu` từ
+    `new_next_steps` (T-5111), chân trang là ghi chú nguồn duy nhất. Copy-if-absent — README đã có không bị đụng."""
     readme = target / "README.md"
     if readme.exists() or readme.is_symlink():
         return
@@ -3136,7 +3171,10 @@ def new_project_readme(target: Path, name: str, idea: str) -> None:
     label = installed_label(target / ".xtemplates") or source_version()
     note = adopted_note(label, source.get("repo") if isinstance(source, dict) else None)
     links = "Tài liệu dự án: [PROJECT.md](PROJECT.md) · tiến độ: [PROGRESS.md](PROGRESS.md)."
-    readme.write_text(f"# {name}\n\n{quoted_idea(idea)}\n\n{links}\n\n---\n\n{note}\n", encoding="utf-8")
+    start = "\n".join(numbered(steps))
+    readme.write_text(
+        f"# {name}\n\n{quoted_idea(idea)}\n\n{links}\n\n## Bắt đầu\n\n{start}\n\n---\n\n{note}\n", encoding="utf-8"
+    )
 
 
 def new_bootstrap(
@@ -3148,6 +3186,7 @@ def new_bootstrap(
     identity: dict[str, str] | None = None,
     root_check: Callable[[], None] | None = None,
     adapters: list[str] | None = None,
+    directory: str | None = None,
 ) -> int:
     """D-452: một commit trước hook; manifest dự kiến giống hệt manifest sau khi hook thực sự có mặt."""
     check = root_check or (lambda: None)
@@ -3168,6 +3207,7 @@ def new_bootstrap(
         no_git_hooks=True,
         pack=pack,
         _new_cwd=root_check is not None,
+        done_hint=False,
     )
     if code:
         return code
@@ -3178,7 +3218,7 @@ def new_bootstrap(
         return 1
     check()
     new_project_document(target, name, idea)
-    new_project_readme(target, name, idea)
+    new_project_readme(target, name, idea, new_next_steps(directory or target.resolve().name, pack))
     xt = [sys.executable, str(target / ".xtemplates/scripts/xt.py")]
     check()
     new_command(target, [*xt, "compose", "--profile", pack["profiles"][0], "--scale", scale, "--out", "BLUEPRINT.md"])
@@ -3247,7 +3287,7 @@ def new_inplace_bootstrap(
                     raise OSError("--new: gốc hoặc claim đã bị thay trong lúc bootstrap")
 
             with new_project_environment() as identity:
-                code = new_bootstrap(Path("."), pack, name, idea, scale, identity, check, adapters)
+                code = new_bootstrap(Path("."), pack, name, idea, scale, identity, check, adapters, destination.name)
             complete = code == 0
             return code
         finally:
@@ -3297,6 +3337,9 @@ def install_new(
         log(f"✗ --new: {detail}")
         return 1 if isinstance(exc, subprocess.SubprocessError) else 2
     log(f"✓ dự án mới: {destination} — main, một commit; chạy doctor thành công")
+    log(f"Xong. Dự án {slug} đã sẵn sàng. Bước kế:")
+    for line in numbered(new_next_steps(destination.name, pack)):
+        log(f"  {line}")
     return 0
 
 
