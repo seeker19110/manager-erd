@@ -1,7 +1,7 @@
 ---
 title: Vòng đời dự án và các cổng
 kind: method
-updated: 2026-11-26
+updated: 2026-11-29
 ---
 
 # Vòng đời dự án và các cổng
@@ -65,6 +65,17 @@ updated: 2026-11-26
 | **S** | Prototype, công cụ nội bộ, MVP chưa có người dùng thật | G2–G4 gộp thành một tài liệu ngắn; chỉ **sàn** bắt buộc: MUST của baseline + hồ sơ + gói ngành; MUST của module chuyên sâu và mọi `MUST@M`/`MUST@L` thành SHOULD (ADR-0003) |
 | **M** | Production có người dùng thật, đội nhỏ | Đủ 9 GĐ; mọi `MUST` và `MUST@M` bắt buộc — tối đa 4 mỗi module (ADR-0004) |
 | **L** | Quy mô lớn, nhiều đội, dữ liệu nhạy cảm, ngành bị quản lý | Thêm `MUST@L`; review bảo mật độc lập; diễn tập DR; tuân thủ có kiểm toán |
+
+## Chọn đường theo cỡ việc
+
+Quy mô S/M/L ở trên là cỡ **dự án**; bảng này chọn đường cho **một việc**. Không phải việc nào cũng cần `/autopilot`: chọn đường nhẹ nhất mà vẫn giữ cột cuối.
+
+| Đường | Dùng khi (cả hai điều kiện) | Cách chạy | Được bỏ | Không bao giờ bỏ |
+|---|---|---|---|---|
+| Sửa thẳng | Một lát nhỏ không đổi giao ước công khai; không chạm [nhóm rủi ro của làn nhanh](../11-autonomous-loop/stop-points-and-escalation.md#vị-từ-làn-nhanh-được-tự-merge-ở-l2--đủ-cả-5-thiếu-một-là-làn-chuẩn) | Sửa → cổng commit → PR nháp | PLAN, SPEC, ADR | Gate (`xt.yaml`); PR nháp và review khi `pr next` đòi ([`LOOP-STOP-022`](../11-autonomous-loop/stop-points-and-escalation.md)); CHANGELOG ([`conventions.md`](conventions.md)); không bí mật ([`BASE-SEC-002`](../01-baseline/security-minimum.md)) |
+| Một phiên có PLAN ngắn | Một mục tiêu, vài task độc lập, xong trong một phiên | PLAN 1–5 task, `loop` | SPEC dài, audit delta | Như đường trên, cộng `loop record` cho mỗi task ([vòng tự động](../11-autonomous-loop/README.md)) |
+| Đợt `/autopilot` | Nhiều lát có phụ thuộc hoặc nhiều PR | `/autopilot` | — | Như đường trên, cộng audit delta cuối đợt ([ánh xạ](#ánh-xạ-sang-chế-độ-tự-động)) |
+| Vòng đời `/factory` | Từ ý tưởng tới phát hành, xuyên giai đoạn sản phẩm | `/factory` | — | Toàn bộ cổng G0–G8 theo [quy mô dự án](#quy-mô-sml--làm-nhẹ-đi-chứ-không-bỏ) |
 
 ## Ánh xạ sang chế độ tự động
 

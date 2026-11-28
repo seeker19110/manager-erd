@@ -6,6 +6,7 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- T-5112: `framework/00-method/lifecycle.md` thêm mục "Chọn đường theo cỡ việc" (bốn đường: sửa thẳng, một phiên có PLAN ngắn, đợt `/autopilot`, vòng đời `/factory`; mỗi đường ghi cái được bỏ và cái không bao giờ bỏ); `AGENTS.md` mẫu và `README.md` trỏ tới. Không thêm ID checklist.
 - T-5067 (AUD-HAR-584): khi bộ luật phát sinh lỗi nội bộ, adapter guard `core` dùng quyết định dự phòng của chế độ đã chuẩn hoá, cùng chính sách với Bash.
 - Kiểm mẫu SRM giữ cùng quyết định khi nhân các trọng số tỷ lệ với cùng một hệ số hữu hạn (AUD-HAR-589).
 - `verify-render --strict` ghi nhận phần tương phản chưa đo khi vượt trần, đo văn bản gán trực tiếp qua slot và báo cấu hình axe không chọn quy tắc (AUD-A11Y-009 đến 011).

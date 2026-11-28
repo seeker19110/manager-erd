@@ -67,6 +67,8 @@ Browse the full [framework index](framework/README.md). The [changelog](CHANGELO
 
 The installer and CLI require **CPython 3.13 or newer** and a POSIX environment. Linux is covered by CI; macOS is not currently covered. On Windows, use WSL2 or a DevContainer/Docker environment. See the [Vietnamese section](#tiếng-việt) for filesystem and runtime details.
 
+Not every task needs `/autopilot`: see [Chọn đường theo cỡ việc](framework/00-method/lifecycle.md#chọn-đường-theo-cỡ-việc) (Vietnamese; four paths from a direct fix to the full `/factory` lifecycle).
+
 Create a new project in a new or empty directory:
 
 ```bash
@@ -232,6 +234,8 @@ và một lượt duyệt với cách thử. Để giao cả vòng đời, dùng
 Agent có thể bắt đầu từ ý tưởng hoặc tiếp tục repo hiện có theo sổ giai đoạn, PLAN và bằng chứng phát hành.
 Mặc định audit và diễn tập ở giai đoạn 2, tối ưu và thử lại ở giai đoạn 3 trước lần phát hành production đầu tiên, rồi vận hành và thử nghiệm tăng trưởng. Sản phẩm đang chạy có thể dùng số liệu vận hành làm mốc.
 Xem [quy trình factory](.claude/skills/factory/SKILL.md) và [gói web-api-ts](framework/templates/packs/web-api-ts/README.md).
+
+Không phải việc nào cũng cần `/autopilot`: xem [Chọn đường theo cỡ việc](framework/00-method/lifecycle.md#chọn-đường-theo-cỡ-việc).
 
 Để tự tạo repo khởi đầu với cùng gói, dùng CPython 3.13 trở lên và thay `/đường/dẫn/dự-án` bằng thư mục mới hoặc rỗng.
 

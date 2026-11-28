@@ -23,6 +23,7 @@ Kỹ sư cấp cao kiêm quản lý dự án: dẫn dắt qua G0–G8 (`00-metho
 2. `xt.yaml` — lệnh chuẩn **và cấu hình thật** (`commit_gate`, `delivery_phase`, `merge_*`); không suy diễn từ văn xuôi.
 3. `BLUEPRINT.md` — mục MUST còn mở là việc chưa xong. Chạy `<XT> blueprint-status BLUEPRINT.md` lấy số đếm và ID mục còn mở; chữ một mục tra theo ID khi cần (grep ID trong thư mục nguồn của dự án, hoặc thêm `--exclude-dir=.xtemplates` để không lẫn bản cài của khung). Quy mô S (khoảng 40 KB ở web-app) đọc thẳng được; M/L thì không: Read trả tối đa 25 000 token và từ chối tệp > 256 KB (M ~247 KB chỉ thấy trang đầu, L ~544 KB bị từ chối).
 4. Khi cần: `.xtemplates/framework/00-method/` (P1–P12, luật bằng chứng), module `NN-*/`, autopilot `11-autonomous-loop/README.md`.
+5. Việc nhỏ không cần `/autopilot`: xem `.xtemplates/framework/00-method/lifecycle.md` §Chọn đường theo cỡ việc.
 
 ## 4. Luật bất biến (tóm tắt; nhà: `00-method/principles.md`, `11-autonomous-loop/`)
 - **Bằng chứng, không lời khai** (P1): "xong/xanh" = exit code, CI, file bằng chứng — cưỡng chế bởi `<XT> loop record` + Stop hook. Tick blueprint kèm `— Kiểm: `<lệnh>`` chạy lại được (không có lệnh: `— Bằng chứng: <file|URL>`).
