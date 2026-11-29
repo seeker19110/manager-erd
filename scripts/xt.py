@@ -3198,8 +3198,7 @@ def _verify_blueprint(base: Path, st: Dict[str, Any], timeout: int) -> List[Dict
 def final_check(base: Path, ledger: Optional[Path] = None) -> Optional[str]:
     """Lý do chưa được dừng vì chưa kiểm lại cuối trên cây hiện tại; None nếu đã xanh và khớp (hoặc không phải git).
     `ledger`: thư mục sổ máy chứa bản ghi verify (mặc định `.autopilot/` của `base`; worktree khác — AUD-HAR-369)."""
-    fp = tree_fingerprint(base)
-    if fp is None:
+    if (fp := tree_fingerprint(base)) is None:
         return None
     rec = _read_json_obj((ledger or state_dir(base)) / VERIFIED_FILE) or {}
     if rec.get("fingerprint") == fp and rec.get("ok") is True:
@@ -5944,7 +5943,9 @@ def _doctor_orchestration(base: Path) -> List[Finding]:
         out.append(
             Finding("orchestration", "warn", msg + "; đổi `model:` thành `inherit` hoặc tầng của khung (LOOP-ORCH-022)")
         )
-    return out + _doctor_review_tiers(base) + _doctor_harness_settings(base)
+    from xt_review_ceiling import doctor_findings as ceiling_findings
+
+    return out + _doctor_review_tiers(base) + _doctor_harness_settings(base) + ceiling_findings(Finding, base)
 
 
 MODEL_TIERS_RELS = (
@@ -5969,8 +5970,6 @@ def _doctor_review_tiers(base: Path) -> List[Finding]:
             break
     anthropic = (doc.get("vendors") or {}).get("anthropic") or {}
     alias_tier = {v.get("alias"): t for t, v in anthropic.items() if isinstance(v, dict) and v.get("alias")}
-    from xt_review_ceiling import doctor_findings as ceiling_findings
-
     out = []
     for p in sorted((base / ".claude" / "agents").glob("reviewer*.md")):
         m = AGENT_MODEL_RE.search(_read_text_or_empty(p))
@@ -5978,7 +5977,7 @@ def _doctor_review_tiers(base: Path) -> List[Finding]:
         if have and have != want:
             msg = f"{p.name} ghim model ở bậc '{have}' nhưng xt.yaml reviewer_tier là '{want}'"
             out.append(Finding("orchestration", "warn", msg + " — đổi `model:` hoặc `reviewer_tier` (ADR-0098)"))
-    return out + ceiling_findings(Finding, base)
+    return out
 
 
 SETTINGS_LOCAL_REL = ".claude/settings.local.json"  # quyền/đường dẫn máy cá nhân — không commit (LOOP-HARNESS-032)
@@ -9807,8 +9806,7 @@ def _loop_decide(args: argparse.Namespace, base: Path) -> int:
     if problems:
         print("✗ " + "; ".join(problems), file=sys.stderr)
         return 2
-    log = _decision_log(base, args.log)
-    if log is None:
+    if (log := _decision_log(base, args.log)) is None:
         return 2
     body = (
         "- Phương án: " + " · ".join(f"({i}) {o}" for i, o in enumerate(options, 1)) + "\n"
@@ -9865,8 +9863,7 @@ def _loop_decide_prod(args: argparse.Namespace, base: Path) -> int:
     if not choice:
         print("✗ --choice không được rỗng — ghi quyết định của chủ dự án", file=sys.stderr)
         return 2
-    log = _decision_log(base, args.log)
-    if log is None:
+    if (log := _decision_log(base, args.log)) is None:
         return 2
     try:
         texts = decision_texts(base.resolve(), log)
@@ -17651,7 +17648,10 @@ def _ledger_clean_valid(r: Dict[str, Any]) -> bool:
     vals = {k: r.get(k) for k in ("reviewer_model", "author_model", *REVIEW_EFFORT_KEYS)}
     if not all(v is None or isinstance(v, str) for v in vals.values()):
         return False
-    return _review_models_error(argparse.Namespace(clean=True, **vals)) is None
+    from xt_review_ceiling import reviewer_ceiling_error
+
+    ns = argparse.Namespace(clean=True, **vals)
+    return _review_models_error(ns) is None and reviewer_ceiling_error(ns, MODEL_TIER, model_family) is None
 
 
 def _republish_cmd(n: object, r: Dict[str, Any]) -> str:

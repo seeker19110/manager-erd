@@ -36,9 +36,12 @@ def reviewer_ceiling_error(
     return None
 
 
-def _settings_env(base: Path) -> Dict[str, Any]:
+SETTINGS_FILES = ("settings.json", "settings.local.json")
+
+
+def _settings_env(base: Path, name: str) -> Dict[str, Any]:
     try:
-        env = json.loads((base / ".claude" / "settings.json").read_text(encoding="utf-8")).get("env")
+        env = json.loads((base / ".claude" / name).read_text(encoding="utf-8")).get("env")
     except (OSError, ValueError, AttributeError):
         return {}
     return env if isinstance(env, dict) else {}
@@ -51,7 +54,7 @@ def doctor_findings(finding: Callable[..., Any], base: Path, environ: Optional[M
     out = []
     for where, value in (
         ("môi trường", environ.get(ENV_KEY)),
-        (".claude/settings.json env", _settings_env(base).get(ENV_KEY)),
+        *((f".claude/{n} env", _settings_env(base, n).get(ENV_KEY)) for n in SETTINGS_FILES),
     ):
         if isinstance(value, str) and over_ceiling(value.strip().lower()):
             msg = f"{ENV_KEY}={value} ({where}) vượt trần reviewer '{EFFORT_CEILING}' — biến này đè frontmatter hai vai reviewer"

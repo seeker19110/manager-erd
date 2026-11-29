@@ -443,7 +443,7 @@ class ReviewSourceTest(unittest.TestCase):
             "pr": 7,
             "autonomy": 3,
         }
-        local = {"head": "H", "clean": True, "at": "1", "reviewer_model": "fable", "author_model": "opus"}
+        local = {"head": "H", "clean": True, "at": "1", "reviewer_model": "opus", "author_model": "sonnet"}
         rec = xt.with_published({"reviews": [local]}, [])
         act = xt.pr_next(d, False, rec)["action"]
         self.assertFalse(act == "merge" and not xt.merge_eligibility(d, [])["eligible"])
@@ -465,23 +465,23 @@ class ReviewSourceTest(unittest.TestCase):
     def test_unpublished_review_steps(self):
         d = {"pr": 7, "head": HEAD, "verdict": "merge", "lane": "chuẩn", "hard": [], "autonomy": 3}
         d.update({"reasons": ["L3"], "next": "x"})
-        clean = {"reviewer_model": "claude-fable-5-1", "author_model": "claude-opus-5-5", **mark(True)}
+        clean = {"reviewer_model": "claude-opus-5-5", "author_model": "claude-sonnet-5-5", **mark(True)}
         r = xt.pr_next(d, False, xt.with_published({"reviews": [clean]}, []))
         self.assertEqual(r["action"], "republish-review")
         self.assertEqual(
             r["do"],
-            f"xt.py pr reviewed --pr 7 --head {HEAD} --clean --reviewer-model claude-fable-5-1"
-            " --author-model claude-opus-5-5",
+            f"xt.py pr reviewed --pr 7 --head {HEAD} --clean --reviewer-model claude-opus-5-5"
+            " --author-model claude-sonnet-5-5",
         )
         eff = {
             **clean,
             "reviewer_model": "opus",
-            "reviewer_effort": "max",
-            "author_effort": "high",
+            "reviewer_effort": "high",
+            "author_effort": "medium",
         }  # D-161: kèm effort
         self.assertTrue(
             xt.pr_next(d, False, xt.with_published({"reviews": [eff]}, []))["do"].endswith(
-                "--reviewer-model opus --author-model claude-opus-5-5 --reviewer-effort max --author-effort high"
+                "--reviewer-model opus --author-model claude-sonnet-5-5 --reviewer-effort high --author-effort medium"
             )
         )
         r = xt.pr_next(d, True, xt.with_published({"reviews": [clean]}, []))  # đang bật: tắt trước
@@ -506,9 +506,24 @@ class ReviewSourceTest(unittest.TestCase):
         stale = (
             {**mark(True)},
             {**clean, "reviewer_model": "sonnet"},
-            {**clean, "reviewer_model": "opus", "reviewer_effort": "high", "author_effort": "high"},
+            {
+                **clean,
+                "reviewer_model": "opus",
+                "author_model": "claude-opus-5-5",
+                "reviewer_effort": "high",
+                "author_effort": "high",
+            },
             {**clean, "reviewer_effort": 3},
             {**clean, "reviewer_model": "claude"},
+            # T-5071 (ADR-0110): dấu cục bộ chưa đăng quá trần reviewer không được đề nghị đăng lại (lệnh sẽ exit 2 mãi)
+            {**clean, "reviewer_model": "claude-fable-5-1", "author_model": "claude-opus-5-5"},
+            {
+                **clean,
+                "reviewer_model": "opus",
+                "author_model": "opus",
+                "reviewer_effort": "max",
+                "author_effort": "high",
+            },
         )
         for rec in stale:
             r = xt.pr_next(d, False, xt.with_published({"reviews": [rec]}, []))

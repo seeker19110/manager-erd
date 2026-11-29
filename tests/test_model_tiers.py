@@ -227,6 +227,34 @@ class ModelTiersTest(unittest.TestCase):
             settings.unlink()
             self.assertEqual(self.doctor(base, {}), [])
 
+    def test_doctor_reads_local_settings_too(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            (base / ".claude").mkdir()
+            (base / ".claude" / "settings.local.json").write_text(
+                '{"env": {"CLAUDE_CODE_EFFORT_LEVEL": "max"}}', encoding="utf-8"
+            )
+            found = self.doctor(base, {})
+            self.assertEqual(len(found), 1)
+            self.assertIn("settings.local.json", found[0][2])
+
+    def test_orchestration_doctor_reports_without_reviewer_tier(self):
+        """Review #936: cấu hình mặc định không khai `reviewer_tier`; cảnh báo phải chạy cả khi đó."""
+        import os
+        import tempfile
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            clean = {k: v for k, v in os.environ.items() if k != "CLAUDE_CODE_EFFORT_LEVEL"}
+            with mock.patch.dict(os.environ, clean, clear=True):
+                self.assertEqual([f for f in xt._doctor_orchestration(base) if "EFFORT_LEVEL" in f.msg], [])
+            with mock.patch.dict(os.environ, {"CLAUDE_CODE_EFFORT_LEVEL": "max"}):
+                found = [f for f in xt._doctor_orchestration(base) if "EFFORT_LEVEL" in f.msg]
+            self.assertEqual([f.level for f in found], ["warn"])
+
     def test_doctor_defaults_to_process_environment(self):
         import os
         import tempfile
