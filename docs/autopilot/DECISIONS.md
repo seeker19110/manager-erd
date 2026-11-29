@@ -1414,3 +1414,10 @@
 - Chọn: Không có ngoại lệ trong guard: agent luôn mở nháp, hotfix do người tự chạy ở terminal của họ
 - Lý do (tiêu chí chất lượng cuối): Tiêu chí 1: biến môi trường do chính agent đặt được nên là đường lách; khoá xt.yaml agent cũng sửa được. Phương án 3 không tạo bề mặt lách, đơn giản nhất, dễ đạt 0 dòng ròng ở guard.py; hotfix thật vốn do người quyết.
 - Đường lùi: Nếu cần agent mở PR không nháp: thêm khoá ở xt.yaml bằng ADR nối và một nhánh đọc khoá trong guard
+
+### D-656 · 2026-11-29T10:33:53+00:00 · Nhận hồ sơ đề xuất Agent Engineering Framework (AEF) ngày 29/11 vào lộ trình thế nào để không trùng?
+
+- Phương án: (1) Nhận nguyên: ADR mới chọn B, đăng ký các pha P0-P7 và 22 ca nghiệm thu thành task · (2) Đối soát: giữ mọi task đã có nhà, chỉ đăng ký ba phần chưa có nhà (hợp đồng năng lực host máy đọc, placement chỉ quan sát, ca lease/fencing cho worker) với phụ thuộc vào số đo; phần còn lại ghi điều kiện mở lại; chưa viết ADR · (3) Không nhận: lưu hồ sơ làm tham khảo
+- Chọn: Đối soát: giữ mọi task đã có nhà, chỉ đăng ký ba phần chưa có nhà (hợp đồng năng lực host máy đọc, placement chỉ quan sát, ca lease/fencing cho worker) với phụ thuộc vào số đo; phần còn lại ghi điều kiện mở lại; chưa viết ADR
+- Lý do (tiêu chí chất lượng cuối): (1) đúng: hồ sơ tự ghi chưa chạy gate và chưa có số đo, nên placement/dispatch trước baseline A (T-5218) và sổ lát (T-5011) là kết luận không có bằng chứng (P1, LOOP-ORCH-020). (2) đường lùi: chỉ thêm SPEC, không đổi dispatch, không đổi cổng. (3) đơn giản: ADR-0064/0068/0097 đã chốt hướng B (lõi nhẹ, adapter, không control plane tập trung) nên ADR mới chỉ nhân đôi; ADR viết khi SPEC placement có số. Phương án 1 tạo backlog song song với PLAN-optimize-2026-11-29, PLAN-factory-e2e và PLAN-approach
+- Đường lùi: Đóng T-5220..T-5222 bằng ghi chú Ngừng dùng; hồ sơ vẫn ở research để mở lại
