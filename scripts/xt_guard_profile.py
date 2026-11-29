@@ -2,7 +2,8 @@
 giữa các họ và hằng dùng chung nhiều họ. Số đo cho việc quyết cụm tách và cụm nạp lười (ADR-0090, ADR-0091, T-3984).
 
 Chỉ đọc: không ghi tệp, không chạy mã của tệp được đo. Cạnh gọi là xấp xỉ theo tên: tên cục bộ trùng tên định nghĩa
-cấp tệp bị tính nhầm. Exit 0 khi đo được, 2 khi đối số hoặc tệp đầu vào không đọc được."""
+cấp tệp bị tính nhầm. Hằng IN HOA và bí danh cấp tệp (`ten = TEN_KHAC`) là nút của đồ thị: biểu thức khởi tạo của
+chúng được theo như thân hàm (T-5072, AUD-ARCH-019). Exit 0 khi đo được, 2 khi đối số hoặc tệp đầu vào không đọc được."""
 
 from __future__ import annotations
 
@@ -96,12 +97,35 @@ def definition_lines(defs: list[Definition]) -> dict[str, int]:
     return dict(lines)
 
 
-def dependency_edges(defs: list[Definition], constants: frozenset[str]) -> dict[str, set[str]]:
-    """Mỗi định nghĩa cấp tệp đọc những định nghĩa hoặc hằng cấp tệp nào (xấp xỉ theo tên, bỏ tự gọi)."""
-    known = frozenset(d.name for d in defs) | constants
+def initialisers(tree: ast.Module) -> dict[str, list[ast.expr]]:
+    """Vế phải của hằng IN HOA cấp tệp và của bí danh `ten = TEN_KHAC` (vế phải là một tên trần); gán bộ không tính,
+    khai báo kiểu không có giá trị bị bỏ. Tên gán nhiều lần giữ mọi vế phải."""
+    out: dict[str, list[ast.expr]] = defaultdict(list)
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            pairs = [(t, node.value) for t in node.targets]
+        elif isinstance(node, ast.AnnAssign) and node.value is not None:
+            pairs = [(node.target, node.value)]
+        else:
+            continue
+        for target, value in pairs:
+            if isinstance(target, ast.Name) and (target.id.isupper() or isinstance(value, ast.Name)):
+                out[target.id].append(value)
+    return dict(out)
+
+
+def dependency_edges(
+    defs: list[Definition], constants: frozenset[str], inits: dict[str, list[ast.expr]] | None = None
+) -> dict[str, set[str]]:
+    """Mỗi định nghĩa, hằng hoặc bí danh cấp tệp đọc những tên cấp tệp nào (xấp xỉ theo tên, bỏ tự gọi). `inits` là
+    biểu thức khởi tạo của hằng/bí danh: thiếu thì hằng là nút lá như trước."""
+    inits = inits or {}
+    known = frozenset(d.name for d in defs) | constants | inits.keys()
     edges: dict[str, set[str]] = {}
     for d in defs:
         edges.setdefault(d.name, set()).update(referenced(d, known) - {d.name})
+    for name, values in inits.items():
+        edges.setdefault(name, set()).update({r for v in values for r in referenced(v, known)} - {name})
     return edges
 
 
@@ -142,7 +166,7 @@ def closure_report(path: Path, specs: list[str], top: int = DEFAULT_TOP) -> dict
     constants = declared_constants(tree)
     lines = definition_lines(defs)
     seeds = resolve_seeds(specs, {d.name: family(d.name) for d in defs})
-    edges = dependency_edges(defs, constants)
+    edges = dependency_edges(defs, constants, initialisers(tree))
     closed = transitive_closure(seeds, edges)
     members = {n for n in closed if n in lines}
     baggage = sorted(members - seeds, key=lambda n: (-lines[n], n))
@@ -160,6 +184,32 @@ def closure_report(path: Path, specs: list[str], top: int = DEFAULT_TOP) -> dict
         "entry_points": entries[:top],
         "entry_total": len(entries),
     }
+
+
+def symbols_for(base: Path, files: list[str]) -> dict[str, list[dict[str, Any]]]:
+    """Định nghĩa cấp tệp (tên, loại, dòng đầu, số dòng) của từng tệp `.py` trong `files`, cho `xt.py context --symbols`.
+    Cùng bộ phân tích với `--closure`; đọc lại mỗi lần, không cache bền. Bỏ qua tệp không phải `.py`, thư mục, tệp
+    thiếu, tệp ngoài `base` (kể cả qua symlink) và tệp không phân tích được: thiếu khoá = không có dữ liệu."""
+    root = base.resolve()
+    out: dict[str, list[dict[str, Any]]] = {}
+    for rel in files:
+        path = (root / rel).resolve()
+        if path.suffix != ".py" or not path.is_relative_to(root) or not path.is_file():
+            continue
+        try:
+            tree = ast.parse(path.read_bytes(), str(path))
+        except (OSError, SyntaxError, ValueError, RecursionError, MemoryError):
+            continue
+        out[rel] = [
+            {
+                "name": d.name,
+                "kind": "class" if isinstance(d, ast.ClassDef) else "def",
+                "line": d.lineno,
+                "lines": span(d),
+            }
+            for d in top_level_definitions(tree)
+        ]
+    return out
 
 
 def compile_runs(source: bytes, name: str, repeat: int, clock: Callable[[], float]) -> list[float]:
