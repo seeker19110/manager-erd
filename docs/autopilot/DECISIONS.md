@@ -1435,3 +1435,10 @@
 - Chọn: Chấp nhận có hạn, mở lại khi thêm nhà hoặc đổi số bậc
 - Lý do (tiêu chí chất lượng cuối): Tiêu chí 1: chưa tái hiện; hiện hai nhà cùng tối đa 4 nên không lọt reviewer bậc cao. Tiêu chí 3: sửa sớm là thêm mã cho giả thuyết. Mở lại khi bảng bậc đổi.
 - Đường lùi: Đổi dòng sổ về mở và sửa theo hướng đã ghi
+
+### D-659 · 2026-11-29T15:37:21+00:00 · Nhận bản 'Kế hoạch tối ưu AEF toàn diện — UACM Cache-First Continuous Intelligence' (29/11) vào lộ trình thế nào?
+
+- Phương án: (1) Nhận nguyên: đăng ký bảy pha P0-P6 (F01-H05) và 21 ca kiểm thành task, viết ADR và schema bộ nhớ ngay · (2) Đối soát: giữ mọi việc đã có nhà; đăng ký tám task cho phần chưa có nhà theo ba đợt (làm ngay: mẫu đo cache từ transcript, SPEC-uacm chỉ quan sát, test bất biến qua compaction, audit đường dữ liệu vào context bền; sau sổ lát: lớp token cache trong SPEC và mã, quan sát compaction; sau baseline A: giao thức phiên dài); phần tác động hành vi và bộ nhớ dài hạn ghi điều kiện mở lại
+- Chọn: Đối soát: giữ mọi việc đã có nhà; đăng ký tám task cho phần chưa có nhà theo ba đợt (làm ngay: mẫu đo cache từ transcript, SPEC-uacm chỉ quan sát, test bất biến qua compaction, audit đường dữ liệu vào context bền; sau sổ lát: lớp token cache trong SPEC và mã, quan sát compaction; sau baseline A: giao thức phiên dài); phần tác động hành vi và bộ nhớ dài hạn ghi điều kiện mở lại
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 (đúng): bản đề xuất tự ghi chưa đo, chưa chạy Gate; đối soát ở 2e3d29cd cho thấy 3 lớp token cache, bản ghi quan sát compaction, phiên bản checkpoint và threat model context chưa có nhà, còn 11 nhóm khác đã có T-ID. Hệ số đọc cache thật theo model (0,025-0,1 lần giá vào, đọc 2026-11-29) khác giả định 10% của bản đề xuất nên mô hình chi phí nén phải dựa số đo. Tiêu chí 2: đợt 0 chỉ thêm tài liệu, test và sổ audit, không đổi hành vi. Tiêu chí 3: không lập sổ hay controller thứ hai, giữ Revision 4 dòng 107, D-610, D-628, ADR-0009.
+- Đường lùi: Bỏ PLAN-uacm-2026-11-29, ghi Ngừng dùng cho T-5224..T-5231; task cũ không đổi
