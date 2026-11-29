@@ -114,6 +114,13 @@ def initialisers(tree: ast.Module) -> dict[str, list[ast.expr]]:
     return dict(out)
 
 
+def local_bindings(node: ast.AST, names: frozenset[str]) -> set[str]:
+    """Tên trong `names` mà `node` tự gán (Store/Del) hoặc nhận làm tham số: ở đó tên là biến cục bộ, không phải bí
+    danh cấp tệp (AUD-HAR-609). Xấp xỉ theo tên: tên vừa bị gán vừa đọc bí danh ở cùng định nghĩa bị coi là cục bộ."""
+    bound = {n.id for n in ast.walk(node) if isinstance(n, ast.Name) and not isinstance(n.ctx, ast.Load)}
+    return (bound | {a.arg for a in ast.walk(node) if isinstance(a, ast.arg)}) & names
+
+
 def dependency_edges(
     defs: list[Definition], constants: frozenset[str], inits: dict[str, list[ast.expr]] | None = None
 ) -> dict[str, set[str]]:
@@ -122,8 +129,9 @@ def dependency_edges(
     inits = inits or {}
     known = frozenset(d.name for d in defs) | constants | inits.keys()
     edges: dict[str, set[str]] = {}
+    aliases = frozenset(inits) - constants - {d.name for d in defs}  # bí danh chữ thường: dễ trùng tên cục bộ
     for d in defs:
-        edges.setdefault(d.name, set()).update(referenced(d, known) - {d.name})
+        edges.setdefault(d.name, set()).update(referenced(d, known) - local_bindings(d, aliases) - {d.name})
     for name, values in inits.items():
         edges.setdefault(name, set()).update({r for v in values for r in referenced(v, known)} - {name})
     return edges

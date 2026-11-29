@@ -223,6 +223,20 @@ class ClosureTest(unittest.TestCase):
         self.assertEqual(r["closure_defs"], 2)  # user, real_fn
         self.assertEqual(gp.closure_report(path, ["lone"], 10)["constants"], [])  # `plain` không phải hằng hay bí danh
 
+    def test_alias_shadowed_by_local_or_parameter_adds_no_edge(self):
+        """AUD-HAR-609: tham số/biến cục bộ trùng tên bí danh không kéo cạnh; đọc bí danh thật vẫn kéo."""
+        src = (
+            "alias_fn = real_fn\n"
+            "\n\ndef real_fn():\n    return 1\n"
+            "\n\ndef by_param(alias_fn):\n    return alias_fn\n"
+            "\n\ndef by_local():\n    alias_fn = 2\n    return alias_fn\n"
+            "\n\ndef by_alias():\n    return alias_fn()\n"
+        )
+        path = write(self.tmp, "shadow.py", src)
+        self.assertEqual(gp.closure_report(path, ["by_param"], 10)["closure_defs"], 1)
+        self.assertEqual(gp.closure_report(path, ["by_local"], 10)["closure_defs"], 1)
+        self.assertEqual(gp.closure_report(path, ["by_alias"], 10)["closure_defs"], 2)  # by_alias, real_fn
+
     def test_symbols_for_lists_definitions_and_skips_unusable_files(self):
         """T-5072: cùng bộ phân tích với `--closure`; tệp không dùng được bị bỏ, không làm lệnh lỗi."""
         root = Path(self.tmp)
