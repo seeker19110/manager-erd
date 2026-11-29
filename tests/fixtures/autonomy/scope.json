@@ -1079,6 +1079,12 @@
    "ids": [
     "AUD-HAR-563"
    ]
+  },
+  {
+   "reason": "Test hạ tầng (môi trường của phiên chạy test lọt vào bộ test doctor): không phải quyết định cho hoặc chặn mô phỏng bằng corpus. Đỡ bằng chạy tests.test_doctor với CLAUDE_CODE_EFFORT_LEVEL đặt ở mức vượt trần.",
+   "ids": [
+    "AUD-TEST-171"
+   ]
   }
  ]
 }
