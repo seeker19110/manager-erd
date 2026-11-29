@@ -45,6 +45,7 @@ ARTIFACT_SCRIPTS = (
     "xt_shard.py",
     "xt_merge_queue.py",
     "xt_review_ceiling.py",
+    "xt_guard_profile.py",
 )
 PACKAGES = ("xt_app", "xt_checks")
 SHEBANG = b"#!/usr/bin/env python3\n"

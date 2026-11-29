@@ -1092,6 +1092,13 @@
     "AUD-HAR-602",
     "AUD-HAR-603"
    ]
+  },
+  {
+   "reason": "Rà lô #936–#938: hồi quy import mô-đun anh em của `xt.py context` (606) và tên model bậc cao nhất viết lệch dấu tách (607) do tests.test_xt_cli.ContextPackTest (chạy `python3 -I` với `xt.py` đứng một mình) và tests.test_model_tiers kiểm; không phải quyết định hook/merge nên corpus review.json/guard.json không mô phỏng được.",
+   "ids": [
+    "AUD-HAR-606",
+    "AUD-HAR-607"
+   ]
   }
  ]
 }

@@ -186,6 +186,9 @@ class ModelTiersTest(unittest.TestCase):
             "gpt-6.2-astra-preview",
             "openrouter/anthropic/claude-fable-5-2-20261101",
             "OpenAI/GPT-6.2-ASTRA",
+            "GPT 6.2 Astra",  # rà lô: tên hiển thị, dấu gạch/gạch dưới/chấm khác nhau
+            "gpt-6-2-astra",
+            "gpt_6.2_astra",
         ):
             self.assertIn("bậc cao nhất", self.err(reviewer_model=model) or "", model)
         for model in ("tier:top-1", "sonnet", "gpt-6.2-sol", "gpt-6.2-sol-preview", "", "lạ"):

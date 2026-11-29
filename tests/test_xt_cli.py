@@ -3565,6 +3565,17 @@ class ContextPackTest(TmpDirCase):
         )  # src/d (thư mục) và nope.py (thiếu) không có khoá
         self.assertEqual(run_main("context", "--task", "T-001", "--symbols")[0], 0)  # chế độ chữ không đổi
 
+    def test_context_without_symbols_runs_when_profile_module_is_missing(self):
+        """Hồi quy rà lô: import `xt_guard_profile` chỉ khi có `--symbols`, và qua `_sibling_imports` (python3 -I)."""
+        lone = self.tmp / "lone"
+        lone.mkdir()
+        shutil.copy(Path(xt.__file__), lone / "xt.py")
+        env = {**os.environ, "CLAUDE_PROJECT_DIR": str(self.tmp)}
+        cmd = [sys.executable, "-I", str(lone / "xt.py"), "context", "--task", "T-001", "--json"]
+        self.assertEqual(subprocess.run(cmd, env=env, capture_output=True, text=True).returncode, 0)
+        sym = subprocess.run([*cmd, "--symbols"], env=env, capture_output=True, text=True)
+        self.assertNotEqual(sym.returncode, 0)  # thiếu mô-đun thì chỉ --symbols hỏng, và nói rõ
+
     def test_context_pack_text_without_gate_and_unicode_bytes(self):
         rc, out, _ = run_main("context", "--task", "T-002")
         self.assertEqual(rc, 0)
