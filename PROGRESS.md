@@ -19,7 +19,7 @@
 6. [PLAN-harden](docs/autopilot/PLAN-harden-2026-11-24.md): T-5001–5008, T-5014–5016 đã merge (#797–#799). Còn AUD-HAR-567 phần pseudo/cuộn lồng. T-5020/5017/5018 chờ admin, người thử hoặc môi trường thật; cổng ký còn NO-GO.
 7. Giữ cổng: C901 ≤ 10, `mypy --strict`, coverage dòng + nhánh 100 %, `changelog-check`, trần byte (`tests/test_docs_budget.py`, ADR-0043), không ngưỡng thời gian/CPU cứng (BASE-GATE-005), quy ước tên định danh ở `scripts/AGENTS.md` — không `noqa`/pragma; nới trần chỉ bằng ADR (ADR-0092).
 8. **Dễ tiếp cận, đa host** ([PLAN](docs/autopilot/PLAN-approach-2026-11-28.md), D-650…D-652; [đối chiếu](research/2026-11-28-external-roadmap-assessment.md)): `T-5115` xong; 9 task mở.
-9. **Tối ưu có bằng chứng** ([PLAN](docs/autopilot/PLAN-optimize-2026-11-29.md), D-653): 5 task mới.
+9. **Tối ưu có bằng chứng** ([PLAN](docs/autopilot/PLAN-optimize-2026-11-29.md), D-653): 5 task mới. AEF ([PLAN](docs/autopilot/PLAN-aef-2026-11-29.md), D-656): 3 SPEC, còn lại đã có nhà.
 
 ## Quyết định
 > Chi tiết ở `docs/adr/` và `docs/autopilot/DECISIONS.md` (D-NNN); ở đây chỉ giữ điều chưa có nhà khác.
