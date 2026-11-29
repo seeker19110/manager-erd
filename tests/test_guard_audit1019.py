@@ -474,13 +474,13 @@ class ReviewMarkerForgeTest(unittest.TestCase):
             for cmd in (
                 f"gh pr comment 5 -F {plain}",
                 f"cat {f}",  # đọc file có dấu, không đăng
-                "gh pr create -t 'fix: x' --body \"$(cat <<'EOF'\nthân thường\nEOF\n)\"",
+                "gh pr create --draft -t 'fix: x' --body \"$(cat <<'EOF'\nthân thường\nEOF\n)\"",
                 f"gh pr view 5 && grep -c xt-review {f}",  # gh chỉ đọc
                 # chỉ nhắc tên file có dạng dấu (sổ, corpus, test) — không phải nguồn thân (review #354)
-                'gh pr create --title "fix(guard): x" --body "Sổ docs/ops/AUDIT-STATUS.md cập nhật"',
-                'git add docs/ops/AUDIT-STATUS.md && git commit -m "docs: sổ" && gh pr create --title "docs: sổ" --body x',
+                'gh pr create --draft --title "fix(guard): x" --body "Sổ docs/ops/AUDIT-STATUS.md cập nhật"',
+                'git add docs/ops/AUDIT-STATUS.md && git commit -m "docs: sổ" && gh pr create --draft --title "docs: sổ" --body x',
                 'gh pr comment 354 --body "Đã sửa, xem tests/test_guard_audit1019.py"',
-                "gh pr create -t 'fix: x' --body \"$(cat <<'EOF'\nxem tests/fixtures/autonomy/guard.json\nEOF\n)\"",
+                "gh pr create --draft -t 'fix: x' --body \"$(cat <<'EOF'\nxem tests/fixtures/autonomy/guard.json\nEOF\n)\"",
             ):
                 with self.subTest(cmd):
                     self.assertEqual(final(cmd), "")
@@ -841,9 +841,9 @@ class ReviewMarkerForgeTest(unittest.TestCase):
         self.assertEqual(guard.mcp_decision("mcp__github__create_or_update_file", push, str(ROOT))[0], "")
         commit_mark = {**push, "content": MARK}  # file chứa dấu thật không phải comment PR — steward không đọc
         self.assertEqual(guard.mcp_decision("mcp__github__create_or_update_file", commit_mark, str(ROOT))[0], "")
-        mention = {"body": "dấu `xt-review v1` qua `gh pr comment` bị chặn"}  # thân PR nói về luật, không mang dấu
+        mention = {"body": "dấu `xt-review v1` qua `gh pr comment` bị chặn", "draft": True}  # thân PR nói về luật
         self.assertEqual(guard.mcp_decision("mcp__github__create_pull_request", mention, str(ROOT))[0], "")
-        self.assertEqual(final("gh pr create -t 'fix: x' -b 'dấu `xt-review v1` bị chặn'"), "")
+        self.assertEqual(final("gh pr create --draft -t 'fix: x' -b 'dấu `xt-review v1` bị chặn'"), "")
 
 
 class ReviewMarkerReview361Test(unittest.TestCase):

@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- T-5077 (ADR-0119, `LOOP-STOP-031`): guard chặn `gh pr create` thiếu `--draft` và MCP `create_pull_request` thiếu `draft: true` khi `xt.yaml` khai `merge_queue: fifo`; không ngoại lệ trong guard. Dự án đích: PR mở không nháp sẽ bị chặn sau khi cài lại khung.
+
 ## [3.37.0] - 2026-11-29
 
 Gồm 156 commit kể từ v3.36.0: hàng đợi PR theo số (`LOOP-STOP-031`, ADR-0105), tuyến review theo bậc model (ADR-0110), lease CPU và huỷ có kiểm soát (ADR-0113, ADR-0115), gói kiểm tĩnh `static-check` (ADR-0099), cổng thiết kế và eval, concurrency CI theo số PR (T-5216) cùng các sửa harness và guard. Audit delta `78ad81d..4e2b07a9` ([báo cáo](docs/ops/AUDIT-REPORT-2026-11-29-delta.md)): 1 🔴 đã sửa (AUD-CODE-070), 11 🟠 chấp nhận có hạn (D-654), 27 🟢 mở. Dự án đích nhận bản qua `install.py`/`upgrade open-pr` do chính họ chạy (D-610); đọc các dòng "Dự án đích:" bên dưới trước khi nâng.

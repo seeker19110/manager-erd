@@ -388,7 +388,7 @@ STDIN_DENY = (
 STDIN_ALLOW = (
     "cat > notes.txt <<'EOF'\nhello git world\nEOF",
     "git commit -F - <<'EOF'\nfix: dọn rm tạm\nEOF",
-    "gh pr create --title 'docs: ghi chú' --body-file - <<'EOF'\nfind lỗi, sửa env\nEOF",
+    "gh pr create --draft --title 'docs: ghi chú' --body-file - <<'EOF'\nfind lỗi, sửa env\nEOF",
     "psql -d x <<'EOF'\nselect 1;\nEOF",
     "make -f build.mk all",
     "make test",

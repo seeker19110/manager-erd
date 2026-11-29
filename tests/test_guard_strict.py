@@ -2273,7 +2273,7 @@ class GuardWrittenFileReuseTest(unittest.TestCase):
             "(( a > b )) && echo b; for ((i=0; i>3; i++)); do echo 3; done",  # `>` số học không phải ghi
             "rm -rf out && mkdir out && ls out",  # xoá không tạo nội dung
             "pgrep -o -f gate; tail -f /dev/null",
-            "echo hi > x.md; gh pr comment 5 -F x.md; gh issue create --body-file=x.md; gh pr create -F - < x.md",
+            "echo hi > x.md; gh pr comment 5 -F x.md; gh issue create --body-file=x.md; gh pr create --draft -F - < x.md",
             "pytest > audit.log; echo audit=$?",  # tên gốc bỏ đuôi của tệp dữ liệu không phải tên mô-đun
             "echo '{}' > a.json; python3 -c 'import sys; print(sys.argv)' b.json a.json",
         )
