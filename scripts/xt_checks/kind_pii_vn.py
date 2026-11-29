@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import csv
 import re
+import unicodedata
 from pathlib import Path
 
 from . import Finding, read_text
@@ -19,16 +20,21 @@ OPTS = ("allow_domains", "ignore")
 _B = r"(?<![\w-])"
 _E = r"(?![\w-])"
 CCCD = re.compile(_B + r"(?:00[1-9]|0[1-8]\d|09[0-6])[0-3]\d{8}" + _E)
-PHONE = re.compile(_B + r"(?:\+?84|0)[35789]\d{8}" + _E)
+# Số có thể tách nhóm bằng dấu cách, chấm hay gạch nối (`0912 345 678`): mỗi chỗ nối nhận tối đa một ký tự (rà audit 3.37.0).
+PHONE = re.compile(_B + r"(?:\+?84[ .-]?|0)[35789]\d(?:[ .-]?\d){7}" + _E)
 # Phần trước `@` chặn ở 64 ký tự (giới hạn RFC 5321): mỗi vị trí chỉ quét tối đa 64 nên dòng dài base64/hex vẫn tuyến tính mà
 # không cần neo lookbehind (neo làm mất email dính liền sau ký tự khác — rà #776 lượt hai).
 EMAIL = re.compile(r"[\w.+-]{1,64}+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*)")
-PAIR = re.compile(r"""(?<![\w-])["']?([\w-]++)["']?\s*[:=]\s*("[^"]*"|'[^']*'|[^\s,;}]+)""")
+# Khoá trong nháy được có khoảng trắng (`"Số điện thoại": …`), dài tối đa 64 ký tự để quét vẫn tuyến tính.
+PAIR = re.compile(r"""(?<![\w-])(?:"([^"\n]{1,64})"|'([^'\n]{1,64})'|([\w-]++))\s*[:=]\s*("[^"]*"|'[^']*'|[^\s,;}]+)""")
 ALLOW = re.compile(r"xt-allow:([\sA-Z0-9,]*)")
 LINE_BREAK = re.compile(r"\r\n|\r|\n")
 BOM = chr(0xFEFF)
 DOC_DOMAINS = ("example.com", "example.org", "example.net", "test", "invalid", "localhost")
-SENSITIVE = frozenset({"cccd", "cmnd", "sodienthoai", "sdt", "phone", "email", "hoten", "diachi", "ngaysinh"})
+SENSITIVE = frozenset(
+    {"cccd", "cmnd", "sodienthoai", "sdt", "phone", "email", "hoten", "diachi", "ngaysinh"}
+    | {"phonenumber", "fullname", "address", "dateofbirth"}
+)
 HIDDEN = re.compile(r"x{3,}|\*|\[redacted\]", re.IGNORECASE)
 
 
@@ -37,7 +43,10 @@ def _mask(value: str) -> str:
 
 
 def _norm(name: str) -> str:
-    return name.lower().replace("_", "").replace("-", "")
+    """Tên khoá/cột → dạng so: bỏ dấu tiếng Việt (`Số điện thoại`, `SĐT` → `sodienthoai`, `sdt`), chữ thường, bỏ `_`, `-`
+    và khoảng trắng — trước đây tiêu đề có dấu hay có khoảng trắng lọt cổng (rà audit 3.37.0 🔴)."""
+    bare = "".join(c for c in unicodedata.normalize("NFD", name) if not unicodedata.combining(c))
+    return re.sub(r"[\s_-]+", "", bare.replace("đ", "d").replace("Đ", "D").lower())
 
 
 def _unmasked(value: str) -> bool:
@@ -57,10 +66,9 @@ def _hits(line: str, allowed: tuple[str, ...]) -> list[tuple[str, str]]:
         if not _domain_ok(m.group(1), allowed):
             found.append(("PII003", "email chưa che: " + _mask(m.group())))
     for m in PAIR.finditer(line):
-        if _norm(m.group(1)) in SENSITIVE and _unmasked(m.group(2)):
-            found.append(
-                ("PII004", f"khoá nhạy cảm '{m.group(1)}' có giá trị chưa che: " + _mask(m.group(2).strip("\"'")))
-            )
+        key, value = m.group(1) or m.group(2) or m.group(3), m.group(4)
+        if _norm(key) in SENSITIVE and _unmasked(value):
+            found.append(("PII004", f"khoá nhạy cảm '{key}' có giá trị chưa che: " + _mask(value.strip("\"'"))))
     return found
 
 

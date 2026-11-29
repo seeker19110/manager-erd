@@ -2,6 +2,10 @@
  "note": "ID bắt buộc (REC §2 + 🔴/🟠 đã sửa) mà corpus autonomy-bench không phủ, kèm lý do; thêm ca thì gỡ ID khỏi đây.",
  "out_of_scope": [
   {
+   "reason": "Bộ kiểm tĩnh pii-vn không thuộc corpus autonomy (guard/PR/CI); fixture CSV/JSON có tiêu đề tiếng Việt có dấu và SĐT tách nhóm nằm trong tests.test_check_pii_vn.",
+   "ids": ["AUD-CODE-070"]
+  },
+  {
    "reason": "Corpus guard không có cách mô phỏng ngoại lệ trong bộ quyết định của adapter core. Gate dùng mock RuntimeError và ca đọc đối chứng: `python3 -m unittest tests.test_hooks.TypedDecisionTest`.",
    "ids": ["AUD-HAR-584"]
   },
