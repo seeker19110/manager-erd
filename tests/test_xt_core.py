@@ -1829,6 +1829,9 @@ class LoopRecordBranchesTest(TmpMixin, RealAutopilotUntouchedMixin, unittest.Tes
             xt.loop_record("T-001", ["sh -c 'echo sa; exit 1'"], self.base, "executor-mech")
         v = xt.loop_verdict(self.base)
         self.assertEqual((v["tier"], v["executor"], v["escalated"]), ("mech", None, False))
+        with redirect_stdout(out), redirect_stderr(err):  # AUD-HAR-613: ngưỡng ESCALATE_AFTER, không cộng thêm cho mech
+            xt.loop_record("T-001", ["sh -c 'echo sb; exit 1'"], self.base, "executor-mech")
+        self.assertTrue(xt.loop_verdict(self.base)["escalated"])
 
     def test_deep_parallel_task_red_twice_not_escalated(self):
         """AUD-TEST-041: task `(topo: parallel; exec: deep)` đã ở tầng sâu — đỏ 2 lần (lần chạy không phải của

@@ -71,9 +71,9 @@ class CleanReviewByTierTest(unittest.TestCase):
 
     def test_effort_comes_from_config_for_the_same_bucket(self):
         a = args()
-        cfg = {"author_tier": "top-1", "reviewer_tier": "top-1", "author_effort": "high", "reviewer_effort": "max"}
+        cfg = {"author_tier": "top-1", "reviewer_tier": "top-1", "author_effort": "medium", "reviewer_effort": "high"}
         self.assertIsNone(xt._review_models_error(a, cfg))
-        self.assertEqual((a.reviewer_effort, a.author_effort), ("max", "high"))
+        self.assertEqual((a.reviewer_effort, a.author_effort), ("high", "medium"))  # reviewer ≤ trần (AUD-HAR-611)
 
     def test_wrong_tier_config_is_refused(self):
         err = xt._review_models_error(args(), {"author_tier": "top", "reviewer_tier": "top-1"})

@@ -1932,7 +1932,7 @@ def executor_choice(t: Dict[str, Any], base: Path, st: Dict[str, Any]) -> Dict[s
     # `executor` (D-605), rồi ESCALATE_AFTER lần đỏ nữa → sâu
     planned = str(t.get("tier", "default"))
     deep_already = topology == "parallel" and planned == "deep"
-    escalated = not deep_already and len(fails) >= ESCALATE_AFTER + (planned == "mech")
+    escalated = not deep_already and len(fails) >= ESCALATE_AFTER + (topology == "parallel" and planned == "mech")
     mech_up = planned == "mech" and topology == "parallel" and bool(fails) and not escalated
     tier = "deep" if escalated else "default" if mech_up else planned
     executor = EXECUTOR_AGENTS[tier] if escalated or topology == "parallel" else None
@@ -17963,7 +17963,7 @@ def review_family_config_error(keys: Dict[str, str]) -> Optional[str]:
     bad = [k for k in REVIEW_EFFORT_KEYS if keys.get(k) and keys[k] not in EFFORTS]
     if bad:
         return f"xt.yaml: {bad[0]} '{keys[bad[0]]}' không thuộc các mức effort {'/'.join(EFFORTS)}"
-    tier_err = review_tier_config_error(keys)
+    tier_err = review_tier_config_error(keys) or __import__("xt_review_ceiling").config_error(keys)  # trần ADR-0110
     if tier_err:
         return tier_err
     a, r = keys.get("author_model_family", ""), keys.get("reviewer_model_family", "")

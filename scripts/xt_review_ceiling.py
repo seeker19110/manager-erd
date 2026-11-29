@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import unicodedata
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Mapping, Optional
 
@@ -16,6 +18,14 @@ ENV_KEY = "CLAUDE_CODE_EFFORT_LEVEL"
 def over_ceiling(effort: Optional[str]) -> bool:
     """Effort khai có vượt trần không; giá trị lạ (không thuộc bậc nào) coi như không vượt — nơi khác đã từ chối."""
     return effort in EFFORT_ORDER and EFFORT_ORDER.index(str(effort)) > EFFORT_ORDER.index(EFFORT_CEILING)
+
+
+def config_error(keys: Mapping[str, str]) -> Optional[str]:
+    """`reviewer_effort` ở xt.yaml vượt trần ADR-0110 thì `ci-check` từ chối, khớp `pr reviewed --clean` (AUD-HAR-611)."""
+    effort = keys.get("reviewer_effort")
+    if over_ceiling(effort):
+        return f"xt.yaml: reviewer_effort '{effort}' vượt trần '{EFFORT_CEILING}' (ADR-0110, D-623)"
+    return None
 
 
 def reviewer_ceiling_error(
@@ -42,12 +52,21 @@ def is_top_model(model: str, tiers: Mapping[str, int], family: Callable[[str], O
     Thiên về từ chối: tên lạ chứa ID bậc cao nhất cũng bị coi là bậc cao nhất — chỉ chặn thêm reviewer, không mở thêm."""
     top = max(tiers.values())
     tail = _squash(model.rsplit("/", 1)[-1])
-    return tiers.get(family(model) or "", 0) == top or any(_squash(k) in tail for k, v in tiers.items() if v == top)
+    marks = {m for k, v in tiers.items() if v == top for m in (_squash(k), _signature(k))}
+    return tiers.get(family(model) or "", 0) == top or any(m in tail for m in marks)
 
 
 def _squash(name: str) -> str:
-    """Bỏ mọi ký tự không phải chữ/số để `GPT 6.2 Astra`, `gpt-6-2-astra`, `gpt_6.2_astra` cùng một dạng (AUD-HAR-604)."""
-    return "".join(c for c in name.lower() if c.isalnum())
+    """Chuẩn hoá NFKC rồi bỏ mọi ký tự không phải chữ/số: `GPT 6.2 Astra`, `gpt-6-2-astra`, `gpt_6.2_astra` và số toàn
+    khổ `gpt-6.２-astra` cùng một dạng (AUD-HAR-604, AUD-HAR-610)."""
+    return "".join(c for c in unicodedata.normalize("NFKC", name).lower() if c.isalnum())
+
+
+def _signature(model_id: str) -> str:
+    """Đoạn chữ cuối (≥ 4 chữ cái) của ID model — `astra` của `gpt-6.2-astra` — để tên viết tắt (`GPT Astra`,
+    `astra-gpt-6.2`) vẫn bị nhận; ID một từ như `fable` thì chính nó. Rỗng nếu không có đoạn chữ đủ dài."""
+    runs = [r for r in re.findall(r"[a-z]+", unicodedata.normalize("NFKC", model_id).lower()) if len(r) >= 4]
+    return runs[-1] if runs else ""
 
 
 SETTINGS_FILES = ("settings.json", "settings.local.json")
