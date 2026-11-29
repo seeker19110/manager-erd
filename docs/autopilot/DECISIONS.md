@@ -1449,3 +1449,10 @@
 - Chọn: A: PLAN gọn hai lát rồi cổng ký
 - Lý do (tiêu chí chất lượng cuối): Chỉ hàng release-check FAIL chặn cổng ký; việc build ở PLAN riêng (tiêu chí 1-3)
 - Đường lùi: Xoá PLAN-harden-2026-11-29, quay lại PLAN-upgrade
+
+### D-661 · 2026-11-29T16:54:25+00:00 · Xử lý phát hiện rà lô sau 3.37.0 (AUD-HAR-610..616)
+
+- Phương án: (1) A: sửa 🟠 trần reviewer (610/611) và 🟢 exec-mech (613); chấp nhận có hạn 614/615/616 và 612 đã sửa ở #942 · (2) B: sửa hết kể cả guard gh api và --symbols
+- Chọn: A: sửa 🟠 trần reviewer (610/611) và 🟢 exec-mech (613); chấp nhận có hạn 614/615/616 và 612 đã sửa ở #942
+- Lý do (tiêu chí chất lượng cuối): 615 là nợ ADR-0119 đã biết, guard.py ở trần dòng cần ADR; 614/616 không gây sai kết quả; 610/611 chặn đường lách trần reviewer (tiêu chí 1)
+- Đường lùi: Mở lại dòng sổ thành mở, tạo task sửa
