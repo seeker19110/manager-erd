@@ -200,6 +200,71 @@ class ClosureTest(unittest.TestCase):
         self.assertEqual([b["name"] for b in r["baggage"]], ["util_x"])  # dòng bằng nhau → theo tên
         self.assertEqual(r["baggage_total"], 2)
 
+    def test_closure_follows_constant_initialisers_and_aliases(self):
+        """T-5072 (AUD-ARCH-019): hằng dựng từ hằng khác và bí danh được theo, không dừng ở hằng đầu tiên."""
+        src = (
+            "BASE = ('a', 'b')\n"
+            "OTHER = 1\n"
+            "TABLE = {**{c: 1 for c in BASE}, 'x': OTHER}\n"
+            "TYPED: dict = dict(TABLE)\n"
+            "NOVALUE: int\n"
+            "SELF = SELF_REF = 3\n"
+            "alias_fn = real_fn\n"
+            "plain = 5\n"
+            "left, PAIR = BASE, OTHER\n"
+            "TABLE = {**TABLE, 'y': SELF}\n"  # gán lại: giữ cả hai vế phải
+            "\n\ndef real_fn():\n    return TYPED\n"
+            "\n\ndef user():\n    return alias_fn()\n"
+            "\n\ndef lone():\n    return plain\n"
+        )
+        path = write(self.tmp, "init.py", src)
+        r = gp.closure_report(path, ["user"], 10)
+        self.assertEqual(r["constants"], ["BASE", "OTHER", "SELF", "TABLE", "TYPED", "alias_fn"])
+        self.assertEqual(r["closure_defs"], 2)  # user, real_fn
+        self.assertEqual(gp.closure_report(path, ["lone"], 10)["constants"], [])  # `plain` không phải hằng hay bí danh
+
+    def test_symbols_for_lists_definitions_and_skips_unusable_files(self):
+        """T-5072: cùng bộ phân tích với `--closure`; tệp không dùng được bị bỏ, không làm lệnh lỗi."""
+        root = Path(self.tmp)
+        (root / "pkg").mkdir()
+        write(self.tmp, "pkg/mod.py", "def a():\n    return 1\n\n\nasync def b():\n    pass\n\n\nclass C:\n    pass\n")
+        write(self.tmp, "pkg/bad.py", "def (:\n")
+        (root / "pkg" / "nul.py").write_bytes(b"x = 1\x00\n")
+        write(self.tmp, "notes.txt", "def x(): pass")
+        outside = tempfile.TemporaryDirectory()
+        self.addCleanup(outside.cleanup)
+        write(outside.name, "secret.py", "def leaked():\n    pass\n")
+        (root / "link.py").symlink_to(Path(outside.name) / "secret.py")
+        files = ["pkg/mod.py", "pkg/bad.py", "pkg/nul.py", "pkg", "notes.txt", "nope.py", "link.py", "../x.py"]
+        got = gp.symbols_for(root, files)
+        self.assertEqual(list(got), ["pkg/mod.py"])
+        self.assertEqual(
+            got["pkg/mod.py"],
+            [
+                {"name": "a", "kind": "def", "line": 1, "lines": 2},
+                {"name": "b", "kind": "def", "line": 5, "lines": 2},
+                {"name": "C", "kind": "class", "line": 9, "lines": 2},
+            ],
+        )
+
+    def test_symbols_for_skips_unreadable_and_overflowing_sources(self):
+        root = Path(self.tmp)
+        write(self.tmp, "deep.py", "x = 1\n")
+        with mock.patch.object(gp.ast, "parse", side_effect=RecursionError):
+            self.assertEqual(gp.symbols_for(root, ["deep.py"]), {})
+        with mock.patch.object(Path, "read_bytes", side_effect=OSError):
+            self.assertEqual(gp.symbols_for(root, ["deep.py"]), {})
+
+    def test_initialisers_ignore_unpacking_and_bare_annotations(self):
+        tree = gp.ast.parse("A = 1\nb: int\nc, D = 1, 2\ne = f\nG: int = 2\n")
+        self.assertEqual(sorted(gp.initialisers(tree)), ["A", "G", "e"])
+
+    def test_edges_without_initialisers_keep_constants_as_leaves(self):
+        tree = gp.ast.parse("A = 1\nB = A\n\n\ndef f():\n    return B\n")
+        defs, consts = gp.top_level_definitions(tree), gp.declared_constants(tree)
+        self.assertEqual(gp.dependency_edges(defs, consts), {"f": {"B"}})
+        self.assertEqual(gp.dependency_edges(defs, consts, gp.initialisers(tree))["B"], {"A"})
+
     def test_unknown_seed_is_an_error(self):
         for spec in ("nope", "family:nope", "LIMIT"):  # hằng không phải định nghĩa nên không làm hạt giống
             with self.subTest(spec=spec), self.assertRaises(ValueError):
@@ -306,6 +371,11 @@ class RealGuardTest(unittest.TestCase):
         lines = [f["lines"] for f in result["families"]]
         self.assertEqual(lines, sorted(lines, reverse=True))
         self.assertGreater(result["compile_ms"]["median"], 0)
+
+    def test_policy_closure_reaches_the_tables_policy_is_built_from(self):
+        """AUD-ARCH-019: `POLICY` dựng từ `REASON_CODES` và `MERGE_BLOCK_CODES`; bao đóng phải kéo cả hai vào."""
+        r = gp.closure_report(ROOT / ".claude" / "hooks" / "guard.py", ["policy_action"], 5)
+        self.assertLessEqual({"POLICY", "REASON_CODES", "MERGE_BLOCK_CODES"}, set(r["constants"]))
 
 
 if __name__ == "__main__":

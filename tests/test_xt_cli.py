@@ -3548,6 +3548,23 @@ class ContextPackTest(TmpDirCase):
         self.assertTrue(d["spec"].startswith("Làm A"))
         self.assertNotIn("Gate", d["spec"])
 
+    def test_context_pack_symbols_are_opt_in_and_from_py_files_only(self):
+        """T-5072: `--symbols` thêm định nghĩa cấp tệp của tệp .py trong files; mặc định không có khoá `symbols`."""
+        (self.tmp / "src" / "a.py").write_text("def f():\n    return 1\n\n\nclass K:\n    pass\n", encoding="utf-8")
+        self.assertNotIn("symbols", json.loads(run_main("context", "--task", "T-001", "--json")[1]))
+        rc, out, _ = run_main("context", "--task", "T-001", "--json", "--symbols")
+        self.assertEqual(rc, 0)
+        self.assertEqual(
+            json.loads(out)["symbols"],
+            {
+                "src/a.py": [
+                    {"name": "f", "kind": "def", "line": 1, "lines": 2},
+                    {"name": "K", "kind": "class", "line": 5, "lines": 2},
+                ]
+            },
+        )  # src/d (thư mục) và nope.py (thiếu) không có khoá
+        self.assertEqual(run_main("context", "--task", "T-001", "--symbols")[0], 0)  # chế độ chữ không đổi
+
     def test_context_pack_text_without_gate_and_unicode_bytes(self):
         rc, out, _ = run_main("context", "--task", "T-002")
         self.assertEqual(rc, 0)

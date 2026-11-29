@@ -3106,8 +3106,7 @@ def loop_verify(base: Optional[Path] = None, run_all: bool = False) -> int:
     `mode == "all"` (verify một phần chỉ dùng giữa vòng — D-084): bắt cả
     bằng chứng sửa tay lẫn task sau làm hỏng Gate của task trước."""
     base = base or project_dir()
-    timeout = _record_timeout()
-    if timeout is None:
+    if (timeout := _record_timeout()) is None:
         return 2
     st = read_state(base) or {}
     plan = base / st.get("plan", "docs/autopilot/PLAN.md")
@@ -3267,8 +3266,7 @@ def loop_record(
 ) -> int:
     base = base or project_dir()
     st = read_state(base) or {}
-    timeout = _record_timeout()
-    if timeout is None:
+    if (timeout := _record_timeout()) is None:
         return 2
     waiting = open_dependencies(task, base, st)
     if waiting:  # tick theo thứ tự `sau:` (T-1511): dependency chưa đóng thì chưa có bằng chứng cho task này
@@ -8033,8 +8031,7 @@ def _validate_today(args: argparse.Namespace) -> Optional[_dt.date]:
 
 
 def cmd_validate(args: argparse.Namespace) -> int:
-    today = _validate_today(args)
-    if today is None:
+    if (today := _validate_today(args)) is None:
         return 2
     errors = validate(args.framework)
     if errors:
@@ -9626,7 +9623,9 @@ def cmd_context(args: argparse.Namespace) -> int:
     if task is None:
         print(f"✗ {args.task} không có trong {plan.name}", file=sys.stderr)
         return 2
-    pack = context_pack(task, base)
+    from xt_guard_profile import symbols_for
+
+    pack = {**context_pack(task, base), **({"symbols": symbols_for(base, task["files"])} if args.symbols else {})}
     if args.json:
         print(json.dumps(pack, ensure_ascii=False))
         return 0
@@ -23272,6 +23271,7 @@ def build_parser() -> argparse.ArgumentParser:
     pcx = sub.add_parser("context", help="gói ngữ cảnh một task: ID yêu cầu, spec, Gate, files, số byte (REC-11)")
     pcx.add_argument("--task", required=True, type=_task_id)
     pcx.add_argument("--plan", help="PLAN đọc (mặc định: PLAN của vòng, rồi docs/autopilot/PLAN.md)")
+    pcx.add_argument("--symbols", action="store_true", help="thêm `symbols`: định nghĩa cấp tệp của tệp .py")
     pcx.add_argument("--json", action="store_true")
     pcx.set_defaults(fn=cmd_context)
     ppl = sub.add_parser("plan", help="đọc PLAN: chia task mở thành đợt song song (T-1901)")
