@@ -17825,7 +17825,7 @@ def mcp_title(tool_name: str, tool_input: Dict[str, object], root: str) -> str:
 # của cờ khác) chứng minh được là nháp; mọi dạng khác (cờ gộp với cờ có giá trị `-dt x`, `$VAR`) bị chặn, viết `--draft`.
 MERGE_QUEUE_FIFO_RE = re.compile(r"^merge_queue:[ \t]*([\"']?)fifo\1[ \t]*(?:#.*)?$", re.M)
 MCP_PR_CREATE_RE = re.compile(r"mcp__.+__create_pull_request")
-GH_PR_SHORT_VALUE_RE = re.compile(r"-[defw]*[tbFBHalmprTR]")
+GH_PR_SHORT_VALUE = "tbFBHalmprTR"  # chữ cờ ngắn của `gh pr create` ăn giá trị
 DRAFT_WHY = (
     "PR phải mở nháp (LOOP-STOP-031, D-655): `gh pr create --draft` hoặc MCP `create_pull_request` với `draft: true`; "
     "chỉ PR số nhỏ nhất cùng nhánh đích mới `gh pr ready`; hotfix không nháp do người tự chạy ngoài phiên agent"
@@ -17847,13 +17847,30 @@ def _gh_pr_not_draft(args: List[str]) -> bool:
             skip = False
             if x == "--":
                 break
-        elif key == "--draft" or re.fullmatch(r"-[fw]*d", key) or (not sep and re.fullmatch(r"-[fw]*d[fw]*", x)):
-            drafted = not sep or val in PFLAG_TRUE
-        else:
-            skip = not sep and (
-                x in GH_PR_VALUE_FLAGS or x in ("-t", "--title") or bool(GH_PR_SHORT_VALUE_RE.fullmatch(x))
-            )
+        elif x.startswith("--"):
+            if key == "--draft":
+                drafted = not sep or val in PFLAG_TRUE
+            else:
+                skip = not sep and (x in GH_PR_VALUE_FLAGS or x == "--title")
+        elif x.startswith("-") and len(x) > 1:
+            ok, drafted, skip = _gh_short_cluster(x, drafted)
+            if not ok:
+                return True  # chữ cờ lạ trong cụm: danh sách đóng, không đoán
     return not drafted
+
+
+def _gh_short_cluster(x: str, drafted: bool) -> Tuple[bool, bool, bool]:
+    """Cụm cờ ngắn như pflag (từng chữ): `d e f w` là bool, `=` sau chữ bool đặt giá trị cho chính chữ đó; chữ ăn giá trị
+    (`GH_PR_SHORT_VALUE`) nuốt phần còn lại hoặc token kế. → (chữ đều biết, drafted mới, token kế là giá trị)."""
+    for i, c in enumerate(x[1:], 1):
+        if c in GH_PR_SHORT_VALUE:
+            return True, drafted, i == len(x) - 1
+        if c not in "defw":
+            return False, drafted, False
+        if x[i + 1 : i + 2] == "=":
+            return True, (x[i + 2 :] in PFLAG_TRUE) if c == "d" else drafted, False
+        drafted = drafted or c == "d"
+    return True, drafted, False
 
 
 def draft_rule(commands: List[Tuple[List[str], Optional[str]]], root: str) -> str:

@@ -48,7 +48,7 @@ class GuardPrDraftTest(unittest.TestCase):
             "gh pr create -b '--draft' -t 'fix: a'",  # `--draft` là giá trị của `-b`
             "gh pr create --title --draft",  # `--draft` là giá trị của `--title`
             "gh pr create -ft --draft",  # `-t` gộp: token kế là giá trị
-            "gh pr create -dt 'fix: a'",  # cờ gộp với cờ có giá trị: danh sách đóng, viết `--draft`
+            "gh pr create -td 'fix: a'",  # `-t` nuốt `d` làm tiêu đề: không nháp
             "gh pr create -R o/r --title 'fix: a'",
             "gh pr create $FLAGS --title 'fix: a'",
             "gh pr create -t 'fix: a' -- --draft",  # sau `--` không còn là cờ
@@ -60,6 +60,12 @@ class GuardPrDraftTest(unittest.TestCase):
             "gh pr create -d -d=0 -t 'fix: a'",
             "gh pr create -d -t 'fix: a' -d=f",
             "gh pr create -et --draft -b x",  # `-e` gộp với `-t`: `--draft` là giá trị
+            "gh pr create --draft -dd=false -t 'fix: a'",  # chữ trước `=` quyết định giá trị (pflag từng chữ)
+            "gh pr create --draft -dfd=false -t 'fix: a'",
+            "gh pr create --draft -wdd=0 -t 'fix: a'",
+            "gh pr create --draft -ed=false -t 'fix: a'",
+            "gh pr create --draft -ded=f -t 'fix: a'",
+            "gh pr create --draft -x -t 'fix: a'",  # chữ cờ lạ: danh sách đóng
         ):
             with self.subTest(cmd):
                 self.assertTrue(self.draft_denied(cmd, d))
@@ -77,9 +83,36 @@ class GuardPrDraftTest(unittest.TestCase):
             "gh pr -R o/r create --draft --title 'fix: a'",
             "gh pr create -R o/r --draft -t 'fix: a'",
             "gh pr create --draft=false --draft -t 'fix: a'",  # lần cuối là nháp
+            "gh pr create -dt 'fix: a'",  # cụm gộp: `d` bool rồi `t` ăn token kế
+            "gh pr create -dd -t 'fix: a'",
+            "gh pr create -ed -t 'fix: a'",
+            "gh pr create -d=true -t 'fix: a'",
+            "gh pr create -fd=1 -t 'fix: a'",
+            "gh pr create -d=false -d -t 'fix: a'",
+            "gh pr create -dtfix -R o/r",  # `-t` nuốt phần còn lại `fix`; nháp đứng trước
         ):
             with self.subTest(cmd):
                 self.assertFalse(self.draft_denied(cmd, d))
+
+    def test_short_cluster_matches_pflag_model(self):
+        """Bộ sinh biến thể (LOOP-HARNESS /complete c): mọi cụm `-[defw]{1,3}` có/không `=giá trị` sau `--draft`/trước nó."""
+        import itertools
+
+        d = self.repo(FIFO + "pr_title_check: off\n")
+        for n in (1, 2, 3):
+            for letters in itertools.product("dfw", repeat=n):  # `e` bị luật --editor chặn trước
+                for tail in ("", "=true", "=false", "=0"):
+                    cluster = "-" + "".join(letters) + tail
+                    # mô hình pflag: chữ `d` đặt true; `=` sau chữ cuối đặt giá trị cho chữ đó
+                    val = False
+                    for i, c in enumerate(letters):
+                        if c == "d":
+                            val = tail != "=false" and tail != "=0" if i == n - 1 else True
+                    for pre in ("", "--draft "):
+                        want = val if pre == "" else (val if "d" in letters else True)
+                        cmd = f"gh pr create {pre}{cluster} -t 'fix: a'"
+                        with self.subTest(cmd):
+                            self.assertEqual(self.draft_denied(cmd, d), not want)
 
     def test_other_pr_commands_untouched(self):
         d = self.repo()
