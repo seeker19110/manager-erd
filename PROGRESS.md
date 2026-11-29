@@ -4,7 +4,7 @@
 
 ## Đang làm
 
-- 2026-11-29 **3.37.0 cắt bản** (D-654): 156 commit từ v3.36.0; [audit delta](docs/ops/AUDIT-REPORT-2026-11-29-delta.md) sáu lô — 1 🔴 sửa (AUD-CODE-070, #926), 11 🟠 chấp nhận hạn 2026-12-15/31, 27 🟢 mở. Sau phát hành: sửa AUD-HAR-595/596 (guard), mở lại #925 (T-5219); T-5041 vẫn mở. 3.36.0: tag `v3.36.0` ở `42f3c64b`.
+- 2026-11-29 **3.37.0 cắt bản** (D-654): 156 commit từ v3.36.0; [audit delta](docs/ops/AUDIT-REPORT-2026-11-29-delta.md) sáu lô — 1 🔴 sửa (AUD-CODE-070, #926), 11 🟠 chấp nhận hạn 2026-12-15/31, 27 🟢 mở. **Đã phát hành**: tag `v3.37.0` ở `297e7bf5` (workflow_dispatch 2026-11-29; App phát hành mới + bypass ruleset tag; `release-verify` hợp lệ). Sau phát hành: sửa AUD-HAR-595/596 (guard), mở lại #925 (T-5219); T-5041 vẫn mở. 3.36.0: tag `v3.36.0` ở `42f3c64b`.
 - **Factory**: [MVP ghi chú](docs/ops/FACTORY-PILOT-1.md) có bốn ca xanh (#699); quyền triển khai, trần duyệt và G7 đã nối (#701); `feedback routine-check` (#700). Điều kiện vận hành và số đo còn thiếu ở [PLAN](docs/autopilot/PLAN-factory-e2e.md).
 - **Guard** (#704, D-530): chặn đường lách tag phiên bản (`--follow-tags`, `fetch` vào `refs/tags/`, cụm cờ `gh release`, glob) — AUD-SEC-996/997 (#704), 999 (#707) đã sửa. Nợ 🟢: AUD-HAR-449/450/451/455/456, AUD-SEC-998, AUD-TEST-133/135, AUD-XFEAT-050.
 - Dự án đích ([registry](docs/ops/registry.json)): X-Company, xboss, dhcb, x-shop và hotel-manager ở 3.34.0; X-Scanner giữ 3.29.0 (D-609); X-Agents loại khỏi đích (D-610). [Pilot lọc tầng](research/2026-11-20-hotel-floor-pilot.md) từ checkout đến merge mất 18 phút 11 giây. Còn mở bài kiểm host Codex/Gemini.
@@ -12,7 +12,7 @@
 
 ## Tiếp theo
 1. **Tối ưu khung** ([PLAN](docs/autopilot/PLAN-optimize-2026-11-26.md), D-608/D-609/D-610; [nghiên cứu](research/2026-11-26-framework-optimization.md) 10 hướng, 31 lát): đợt 1 `T-5032`…`T-5037` không chạm tệp nóng; còn lại ở "Đợt sau". Dự án đích hoãn nâng (D-610).
-2. **Kế hoạch cải tiến** ([PLAN](docs/autopilot/PLAN-improve-2026-11-23.md), D-544): đợt 1–2 xong, phát hành 3.36.0. Còn: T-4007 (#868 đã merge; còn kiểm App và phạm vi ruleset tag); tách sâu `guard.py` ([PLAN](docs/autopilot/PLAN-guard-split-2026-11-22.md), D-542) về đợt 4. Phiên `stored` merge tài liệu `framework/` vào `main` làm lệch vân tay GO-NO-GO — dừng chúng khi đang cắt bản. Ngoài PLAN: stored XT-H-117…139; `pre-push.sh`; AUD-HAR-436; AUD-TEST-126.
+2. **Kế hoạch cải tiến** ([PLAN](docs/autopilot/PLAN-improve-2026-11-23.md), D-544): đợt 1–2 xong, phát hành 3.36.0. Còn: T-4007 xong (App + bypass ruleset tag chạy thật, 2026-11-29); tách sâu `guard.py` ([PLAN](docs/autopilot/PLAN-guard-split-2026-11-22.md), D-542) về đợt 4. Phiên `stored` merge tài liệu `framework/` vào `main` làm lệch vân tay GO-NO-GO — dừng chúng khi đang cắt bản. Ngoài PLAN: stored XT-H-117…139; `pre-push.sh`; AUD-HAR-436; AUD-TEST-126.
 3. Hạn: 2026-12-31 rà stored; **2027-01-21** xét lại hàng rào guard + đánh giá sandbox Bash opt-in (D-331/D-332, ADR-0072) và các chấp nhận AUD-SEC-406/931/943/955/965.
 4. Ruleset `main` đủ 5 check; hai ruleset tag active từ 2026-11-28. Việc của người: T-4007; xoá stash `d497-dup`, `d498-dup-x9`; `XT_STEWARD_TOKEN`, Dependabot security updates (RUNBOOK-PR-STEWARD §1).
 5. Còn: máy hoá `LOOP-HARNESS-031`, `LOOP-STOP-030`; task `[perf]` trong `loop` (D-041); URL phiên do máy chủ MCP gắn vào thân PR; ép báo "đã đo/chưa đo" cho UI (`LOOP-DESIGN-021`); tách khung khỏi đích bằng `.pyz` ([PLAN](docs/autopilot/PLAN-tool-independence-2026-11-24.md), ADR-0097: P0–P1 xong).
