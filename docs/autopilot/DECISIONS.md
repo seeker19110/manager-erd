@@ -1407,3 +1407,10 @@
 - Chọn: Cắt ngay: sửa 🔴 (AUD-CODE-070, #926), chấp nhận 11 🟠 có hạn 2026-12-31, AUD-HAR-541 giữ mở vì ruleset tag đã active
 - Lý do (tiêu chí chất lượng cuối): Chủ dự án đặt phát hành lên trước (2026-11-29). Không còn 🔴 mở; 🟠 đều có tái hiện, đã ghi sổ kèm hạn; hai 🟠 guard (pyc loader, PowerShell) sửa ngay sau phát hành. T-5041 chờ để đóng AUD-HAR-541, nhưng hai ruleset tag active từ 2026-11-28 là lớp đỡ phía máy chủ. Dự án đích nhận bản qua upgrade do chính họ chạy (D-610), đảo ngược được bằng ghim bản cũ.
 - Đường lùi: Không tạo tag; hoặc phát hành 3.37.1 sửa các 🟠; dự án đích giữ 3.36.0
+
+### D-655 · 2026-11-29T05:48:16+00:00 · T-5077: ngoại lệ hotfix cho luật mở PR nháp (LOOP-STOP-031) khai thế nào để guard biết?
+
+- Phương án: (1) Biến môi trường tiền tố lệnh · (2) Khoá trong xt.yaml do chủ dự án đặt · (3) Không có ngoại lệ trong guard: agent luôn mở nháp, hotfix do người tự chạy ở terminal của họ
+- Chọn: Không có ngoại lệ trong guard: agent luôn mở nháp, hotfix do người tự chạy ở terminal của họ
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1: biến môi trường do chính agent đặt được nên là đường lách; khoá xt.yaml agent cũng sửa được. Phương án 3 không tạo bề mặt lách, đơn giản nhất, dễ đạt 0 dòng ròng ở guard.py; hotfix thật vốn do người quyết.
+- Đường lùi: Nếu cần agent mở PR không nháp: thêm khoá ở xt.yaml bằng ADR nối và một nhánh đọc khoá trong guard
