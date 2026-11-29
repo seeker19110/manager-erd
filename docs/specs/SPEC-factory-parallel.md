@@ -232,10 +232,34 @@ Chính là F-134; công bố trong báo cáo pilot và `PROGRESS.md` §Bàn giao
   (3) worktree thường đang chạy vòng riêng (`loop_root`) có bị coi nhầm là worktree song song không; (4) hai lời gọi tạo
   ref khác tên rồi liệt kê lại có luôn cho đúng một bên thắng không; (5) trailer chi phí có sống qua squash-merge không
   (không cần — chỉ đọc trên nhánh — nhưng phải thử khi nhánh bị rebase).
+- [ ] **[chặn F-133 — T-5222, thêm 2026-11-29; T-3850 phải trả lời trước khi chuyển Approved]:** bốn câu hỏi về vòng đời
+  worker, mỗi câu kèm ca Given/When/Then (đánh số W-1…W-4; chưa là S-4xx vì chưa Approved). F-133 giữ **Draft**.
+  1. **Fencing epoch ở bước công bố.** Epoch (lượt `N` trong tên ref) kiểm khi công bố kết quả (đẩy commit, ghi bằng
+     chứng, mở PR), không chỉ lúc nhận việc.
+     - W-1 · Given worker lượt 1 còn sống sau khi phiên điều phối `reassign` tạo lượt 2 · When worker cũ cố đẩy commit
+       hoặc ghi bằng chứng · Then bị từ chối vì epoch 1 < epoch hiện hành 2; bằng chứng của epoch cũ không được nhận vào
+       sổ, không tick task. *Phủ một phần bởi D-424:* worker cũ đẩy lên nhánh lượt cũ không ảnh hưởng lượt mới; **chưa
+       phủ:** chặn ghi vào vùng bằng chứng dùng chung và chặn mở PR.
+  2. **Worker chết sau push, trước ACK.** Mất ACK không được dẫn tới retry mù.
+     - W-2 · Given worker đã đẩy commit xanh (có thể đã mở PR) rồi chết trước khi ghi ACK · When điều phối giao lại ·
+       Then trước khi retry đối soát ba thứ: nhánh lượt hiện hành, PR có nhãn `xt-parallel` của lát, attempt cuối ở
+       trailer; thấy PR rồi thì nhận lại PR đó, không tạo PR thứ hai. *D-424 phủ:* giao lại từ đầu nhánh lượt trước và
+       chi phí cộng dồn; **chưa phủ:** đối soát PR trùng.
+  3. **Hết hạn lease khác với đã kill.**
+     - W-3 · Given lease hết hạn, tiến trình worker chưa chắc đã dừng · When điều phối gửi SIGTERM mà nhóm tiến trình
+       con vẫn chạy · Then lease vẫn do worker cũ giữ, không giao lại · And When SIGKILL nhưng chưa chứng minh được đã
+       dọn xong (nhóm tiến trình, worktree, khoá) · Then trạng thái ghi `unknown`, không ghi `released`; giao lại chỉ
+       sau khi người hoặc điều phối có D-NNN. *F-131/D-424 phủ:* quá hạn chỉ được báo, không tự tiếp quản (S-411);
+       **chưa phủ:** phân biệt SIGTERM/SIGKILL và trạng thái `unknown`.
+  4. **Thao tác atomic trên GitHub có đủ mạnh không.**
+     - W-4 · Given T-3850 thử (S-410 điểm 4) mà tạo ref nguyên tử không luôn cho đúng một bên thắng, hoặc không kèm
+       được kiểm epoch ở bước công bố · When thiết kế worker · Then giữ **một coordinator phát lease** (điều phối
+       headless đã có ở §2.3), worker không tự giành; mất mạng tới coordinator thì worker dừng, không làm tiếp.
+       *Phủ một phần:* ca "Mất mạng" ở §4 (không coi là đã nhận khi chưa liệt kê lại được).
 - [ ] Agent teams — [không chặn] — không dùng: còn thử nghiệm và không chạy ở chế độ headless.
 
 ## 11. DoR / DoD
-- DoR: T-3850 có ADR và kết quả thử năm điểm [chặn] ở §10; F-131, F-133 đã chuyển Approved (đổi dòng Trạng thái).
+- DoR: T-3850 có ADR và kết quả thử năm điểm [chặn] ở §10, và trả lời W-1…W-4 (T-5222); F-131, F-133 đã chuyển Approved (đổi dòng Trạng thái).
 - DoD: S-401…S-420 có test xanh; `orchestration-and-subagents.md`, mẫu PLAN, mẫu `xt.yaml`, skill `/autopilot`, CHANGELOG
   cập nhật; PLAN-factory-e2e khai lại `files:` cho các lát còn mở.
 
@@ -243,3 +267,4 @@ Chính là F-134; công bố trong báo cáo pilot và `PROGRESS.md` §Bàn giao
 | Phiên bản | Ngày | Gì | Duyệt |
 |---|---|---|---|
 | 1 | 2026-11-11 | tạo; sửa theo hai lượt review độc lập: đơn vị song song, nhận việc nguyên tử, trần đọc ở nhánh chính và tính theo lát, sổ do lệnh ghi, định nghĩa `escaped` (D-423); bỏ tự tiếp quản, bỏ tick trong worktree, worktree do `xt.py` tạo, F-131/F-133 về Draft chờ thử thật (D-424) | D-422, D-423, D-424 |
+| 2 | 2026-11-29 | T-5222: §10 thêm bốn câu hỏi mở và ca W-1…W-4 cho worker (fencing epoch ở bước công bố, mất ACK, SIGTERM/SIGKILL, coordinator); F-133 giữ Draft | D-656 |
