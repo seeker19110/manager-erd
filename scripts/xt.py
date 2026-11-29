@@ -5969,6 +5969,8 @@ def _doctor_review_tiers(base: Path) -> List[Finding]:
             break
     anthropic = (doc.get("vendors") or {}).get("anthropic") or {}
     alias_tier = {v.get("alias"): t for t, v in anthropic.items() if isinstance(v, dict) and v.get("alias")}
+    from xt_review_ceiling import doctor_findings as ceiling_findings
+
     out = []
     for p in sorted((base / ".claude" / "agents").glob("reviewer*.md")):
         m = AGENT_MODEL_RE.search(_read_text_or_empty(p))
@@ -5976,7 +5978,7 @@ def _doctor_review_tiers(base: Path) -> List[Finding]:
         if have and have != want:
             msg = f"{p.name} ghim model ở bậc '{have}' nhưng xt.yaml reviewer_tier là '{want}'"
             out.append(Finding("orchestration", "warn", msg + " — đổi `model:` hoặc `reviewer_tier` (ADR-0098)"))
-    return out
+    return out + ceiling_findings(Finding, base)
 
 
 SETTINGS_LOCAL_REL = ".claude/settings.local.json"  # quyền/đường dẫn máy cá nhân — không commit (LOOP-HARNESS-032)
@@ -18397,19 +18399,18 @@ def _pr_reviewed_key(args: argparse.Namespace, base: Path) -> Optional[str]:
             file=sys.stderr,
         )
         return None
-    if args.inconclusive:
-        args.clean = False
+    args.clean = args.clean and not args.inconclusive
+    from xt_review_ceiling import reviewer_ceiling_error
+
     err = _review_models_error(args, {k: v for k, v in _xt_keys(base).items() if k in REVIEW_KEYS})
-    if err:
+    if err := err or reviewer_ceiling_error(args, MODEL_TIER, model_family):
         print(f"✗ {err}", file=sys.stderr)
         return None
-    key = _pr_key(args.pr)
-    if key is None:
+    if (key := _pr_key(args.pr)) is None:
         return None
     # chỉ review sạch cần miễn trừ bot (lỗi chặn/không kết luận không mở merge — không để REST lỗi làm mất chúng)
     bot = args.clean and args.author_model in TRUSTED_BOTS
-    bot_err = _bot_author_error(str(args.pr), key, args.head, args.author_model) if bot else ""
-    if bot_err:
+    if bot and (bot_err := _bot_author_error(str(args.pr), key, args.head, args.author_model)):
         print(f"✗ {bot_err}", file=sys.stderr)
         return None
     return key

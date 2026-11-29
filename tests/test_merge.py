@@ -2164,7 +2164,7 @@ class PrNextTest(unittest.TestCase):
         )
 
 
-MODELS = ("--reviewer-model", "claude-fable-5-1", "--author-model", "claude-opus-5-5")  # bậc cao hơn (D-161)
+MODELS = ("--reviewer-model", "claude-opus-5-5", "--author-model", "claude-sonnet-5-5")  # bậc cao hơn, không bậc top
 
 
 class PrNextCliTest(unittest.TestCase):
@@ -3116,7 +3116,7 @@ class PrNextCliTest(unittest.TestCase):
         self.assertEqual(run("--blocking")[0], 0)  # báo lỗi chặn không cần khai model
         self.assertEqual(run("--clean", *MODELS)[0], 0)
         last = xt.read_reviews(self.base)["7"]["reviews"][-1]
-        self.assertEqual((last["reviewer_model"], last["author_model"]), ("claude-fable-5-1", "claude-opus-5-5"))
+        self.assertEqual((last["reviewer_model"], last["author_model"]), ("claude-opus-5-5", "claude-sonnet-5-5"))
         self.assertEqual(xt.model_family("claude-sonnet-5-5"), "sonnet")
         self.assertEqual(xt.model_family("My-Model 2"), "mymodel")
         for name, fam in (("phi-4", "phi"), ("o3-mini", "o3"), ("GLM 4.5", "glm"), ("phi4", "phi"), ("glm4.5", "glm")):
@@ -3143,7 +3143,7 @@ class PrNextCliTest(unittest.TestCase):
                          ("ollama.qwen3-coder", "qwen3-coder"), ("llama-server:qwen3-coder", "qwen3-coder"),
                          ("Ollama Qwen3-Coder", "qwen3-coder"), ("ollama", "qwen3-coder"), ("ollama:llamacpp:qwen3-coder", "qwen3-coder")):  # fmt: skip  # AUD-SEC-105: tiền tố bộ chạy không phải họ
             self.assertEqual(run(rev, aut), 2, (rev, aut))
-        self.assertEqual(run("openrouter/anthropic/claude-fable-5-1", "anthropic/claude-opus-4-1"), 0)
+        self.assertEqual(run("openrouter/anthropic/claude-opus-5-5", "anthropic/claude-sonnet-4-1"), 0)
         self.assertEqual(run("ollama-gemma3:27b", "gemma3:27b"), 2)  # cùng họ gemma sau khi bỏ tiền tố
         self.assertEqual(run("ollama:gemma3:27b", "llama3.1:70b"), 0)  # khác nhà cung cấp vẫn nhận
         cfg = {"author_model_family": "opus", "reviewer_model_family": "haiku/reviewer"}
@@ -3178,23 +3178,24 @@ class PrNextCliTest(unittest.TestCase):
         self.assertNotIn("7", xt.read_reviews(self.base))  # bị từ chối: không ghi gì vào sổ
         with self.assertRaises(SystemExit):  # effort ngoài 5 mức: argparse từ chối
             run("--reviewer-model", "opus", *opus, "--reviewer-effort", "ultra", "--author-effort", "low")
-        self.assertEqual(run("--reviewer-model", "claude-fable-5-1", *opus)[0], 0)  # bậc cao hơn
-        self.assertEqual(run("--reviewer-model", "Fable 5.1", "--author-model", "Opus 5.5")[0], 0)  # tên có dấu cách
+        self.assertEqual(run("--reviewer-model", "claude-fable-5-1", *opus)[0], 2)  # bậc top: trần ADR-0110 từ chối
+        self.assertEqual(run("--reviewer-model", "Opus 5.5", "--author-model", "Sonnet 5.5")[0], 0)  # tên có dấu cách
         sp = xt.pr_next(  # review #249: lệnh đăng lại trích dẫn giá trị (shlex) — tên có dấu cách không gãy lệnh
             {"pr": 7, "head": self.head, "verdict": "merge", "lane": "chuẩn", "hard": []},
             False,
             xt.with_published({"reviews": [last()]}, []),
         )["do"]
-        self.assertIn("--reviewer-model 'Fable 5.1' --author-model 'Opus 5.5'", sp)
+        self.assertIn("--reviewer-model 'Opus 5.5' --author-model 'Sonnet 5.5'", sp)
         self.assertEqual(run(*shlex.split(sp.split(" --clean", 1)[1]))[0], 0)  # chạy lại đúng lệnh đó: nhận
         self.assertNotIn("reviewer_effort", last())
         rev = ("--reviewer-effort", "low", "--author-effort", "max")
         self.assertEqual(run("--reviewer-model", "opus", "--author-model", "sonnet", *rev)[0], 0)  # so bậc trước effort
         self.assertEqual((last()["reviewer_effort"], last()["author_effort"]), ("low", "max"))
-        hi = ("--reviewer-effort", "max", "--author-effort", "high")
+        hi = ("--reviewer-effort", "high", "--author-effort", "medium")
         self.assertEqual(run("--reviewer-model", "opus", *opus, *hi)[0], 0)  # cùng họ, effort reviewer cao hơn
         self.assertEqual((last()["reviewer_model"], last()["reviewer_effort"], last()["author_effort"]),
-                         ("opus", "max", "high"))  # fmt: skip
+                         ("opus", "high", "medium"))  # fmt: skip
+        self.assertEqual(run("--reviewer-model", "opus", *opus, "--reviewer-effort", "max", "--author-effort", "high")[0], 2)  # trần ADR-0110  # fmt: skip
         self.assertEqual(run("--reviewer-model", "gpt-5", "--author-model", "gpt-5", *hi)[0], 0)  # họ không bậc
         for reviewer, author, author_effort, expected in (
             ("gpt-6.2-sol", "gpt-6.1-terra", "high", 0),  # bậc trước effort
@@ -3255,35 +3256,35 @@ class PrNextCliTest(unittest.TestCase):
         def run(*extra: str) -> tuple:
             return run_main("pr", "reviewed", "--pr", "7", "--head", self.head, "--clean", *extra)
 
-        cfg = "merge_autonomy: L3\nauthor_model_family: opus\nauthor_effort: high\nreviewer_effort: max\n"
+        cfg = "merge_autonomy: L3\nauthor_model_family: opus\nauthor_effort: medium\nreviewer_effort: high\n"
         (self.base / "xt.yaml").write_text(cfg, encoding="utf-8")
         rc, _, err = run("--reviewer-model", "claude-opus-5-5")
         self.assertEqual(rc, 2)
         self.assertIn("cùng họ", err)
         self.assertIn("effort ?", err)  # effort reviewer cấu hình không áp cho model khai bằng cờ
         self.assertNotIn("7", xt.read_reviews(self.base))
-        self.assertEqual(run("--reviewer-model", "claude-opus-5-5", "--reviewer-effort", "max")[0], 0)
+        self.assertEqual(run("--reviewer-model", "claude-opus-5-5", "--reviewer-effort", "high")[0], 0)
         last = xt.read_reviews(self.base)["7"]["reviews"][-1]
         self.assertEqual(
-            (last["reviewer_effort"], last["author_model"], last["author_effort"]), ("max", "opus", "high")
+            (last["reviewer_effort"], last["author_model"], last["author_effort"]), ("high", "opus", "medium")
         )
         (self.base / "xt.yaml").write_text(cfg + "reviewer_model_family: claude-opus-5-5\n", encoding="utf-8")
         self.assertEqual(run()[0], 0)  # model và effort cùng từ cấu hình → dùng
         last = xt.read_reviews(self.base)["7"]["reviews"][-1]
-        self.assertEqual((last["reviewer_model"], last["reviewer_effort"]), ("claude-opus-5-5", "max"))
+        self.assertEqual((last["reviewer_model"], last["reviewer_effort"]), ("claude-opus-5-5", "high"))
 
     def test_reviewed_rerun_with_effort_is_idempotent(self):
         """D-161: effort là một phần danh tính người rà — chạy lại cùng effort không thêm bản ghi, đổi effort thì thêm."""
         args = ("pr", "reviewed", "--pr", "7", "--head", self.head, "--clean", "--reviewer-model", "opus")
-        same = (*args, "--author-model", "claude-opus-5-5", "--author-effort", "medium")
-        self.assertEqual(run_main(*same, "--reviewer-effort", "high")[0], 0)
-        rc, out, _ = run_main(*same, "--reviewer-effort", "high")
+        same = (*args, "--author-model", "claude-opus-5-5", "--author-effort", "low")
+        self.assertEqual(run_main(*same, "--reviewer-effort", "medium")[0], 0)
+        rc, out, _ = run_main(*same, "--reviewer-effort", "medium")
         self.assertEqual(rc, 0)
         self.assertIn("đã ghi trước đó", out)
         self.assertEqual(len(xt.read_reviews(self.base)["7"]["reviews"]), 1)
-        self.assertEqual(run_main(*same, "--reviewer-effort", "max")[0], 0)
+        self.assertEqual(run_main(*same, "--reviewer-effort", "high")[0], 0)
         reviews = xt.read_reviews(self.base)["7"]["reviews"]
-        self.assertEqual([r["reviewer_effort"] for r in reviews], ["high", "max"])
+        self.assertEqual([r["reviewer_effort"] for r in reviews], ["medium", "high"])
         self.assertEqual(self.published.call_count, 2)
 
     def test_done_prints_no_command(self):

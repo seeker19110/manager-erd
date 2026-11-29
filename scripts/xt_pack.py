@@ -44,6 +44,7 @@ ARTIFACT_SCRIPTS = (
     "xt_cpu_share.py",
     "xt_shard.py",
     "xt_merge_queue.py",
+    "xt_review_ceiling.py",
 )
 PACKAGES = ("xt_app", "xt_checks")
 SHEBANG = b"#!/usr/bin/env python3\n"

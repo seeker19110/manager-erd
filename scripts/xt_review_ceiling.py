@@ -1,0 +1,59 @@
+"""Trần reviewer của ADR-0110 (T-5071): effort không quá `high`, không dùng model bậc cao nhất. Chỉ stdlib; `xt.py` gọi vào
+đây để không tăng dòng. Dấu review cũ ở effort `max` không bị đọc lại ở đây (lịch sử giữ nguyên)."""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Mapping, Optional
+
+EFFORT_ORDER = ("low", "medium", "high", "xhigh", "max")
+EFFORT_CEILING = "high"
+ENV_KEY = "CLAUDE_CODE_EFFORT_LEVEL"
+
+
+def over_ceiling(effort: Optional[str]) -> bool:
+    """Effort khai có vượt trần không; giá trị lạ (không thuộc bậc nào) coi như không vượt — nơi khác đã từ chối."""
+    return effort in EFFORT_ORDER and EFFORT_ORDER.index(str(effort)) > EFFORT_ORDER.index(EFFORT_CEILING)
+
+
+def reviewer_ceiling_error(
+    args: Any, tiers: Mapping[str, int], family: Callable[[str], Optional[str]]
+) -> Optional[str]:
+    """Lỗi khi review **sạch** vượt trần ADR-0110; None = nhận. Gọi sau khi `args` đã điền model/effort từ cấu hình.
+    `--blocking`/`--inconclusive` không mở merge nên không bị chặn ở đây."""
+    if not getattr(args, "clean", False):
+        return None
+    if over_ceiling(args.reviewer_effort):
+        return (
+            f"reviewer effort '{args.reviewer_effort}' vượt trần '{EFFORT_CEILING}' (ADR-0110, D-623) — chạy reviewer ở "
+            f"effort {EFFORT_CEILING} hoặc thấp hơn; kết luận không chắc thì `pr reviewed --inconclusive`"
+        )
+    model = args.reviewer_model or ""
+    if model == "tier:top" or (tiers.get(family(model) or "", 0) == max(tiers.values())):
+        return f"reviewer '{model}' ở bậc cao nhất — ADR-0110 (D-623) không dùng bậc cao nhất cho reviewer"
+    return None
+
+
+def _settings_env(base: Path) -> Dict[str, Any]:
+    try:
+        env = json.loads((base / ".claude" / "settings.json").read_text(encoding="utf-8")).get("env")
+    except (OSError, ValueError, AttributeError):
+        return {}
+    return env if isinstance(env, dict) else {}
+
+
+def doctor_findings(finding: Callable[..., Any], base: Path, environ: Optional[Mapping[str, str]] = None) -> List[Any]:
+    """Cảnh báo khi `CLAUDE_CODE_EFFORT_LEVEL` (môi trường hoặc `env` của settings dự án) vượt trần: biến này đè
+    frontmatter `effort: high` của hai vai reviewer. Fail-open: không đọc được thì bỏ qua."""
+    environ = os.environ if environ is None else environ
+    out = []
+    for where, value in (
+        ("môi trường", environ.get(ENV_KEY)),
+        (".claude/settings.json env", _settings_env(base).get(ENV_KEY)),
+    ):
+        if isinstance(value, str) and over_ceiling(value.strip().lower()):
+            msg = f"{ENV_KEY}={value} ({where}) vượt trần reviewer '{EFFORT_CEILING}' — biến này đè frontmatter hai vai reviewer"
+            out.append(finding("orchestration", "warn", msg + " (ADR-0110, T-5071)"))
+    return out

@@ -965,6 +965,7 @@ def install_framework(xt_dir: Path, label: str | None, repo: object = None) -> s
         "xt_cpu_share.py",
         "xt_shard.py",
         "xt_merge_queue.py",
+        "xt_review_ceiling.py",
     )
     scripts = xt_dir / "scripts"
     # Chuẩn bị cả các gói CLI trước khi thay tệp của bản đang cài.

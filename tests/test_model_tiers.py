@@ -160,6 +160,83 @@ class ModelTiersTest(unittest.TestCase):
         for vendor in TIERS["unverified_vendors"]:
             self.assertTrue(TIERS["unverified_vendors"][vendor])
 
+    # ADR-0110 (T-5071): máy cưỡng chế trần reviewer — effort ≤ high, không bậc cao nhất.
+    def err(self, **kw):
+        import argparse
+
+        from xt_review_ceiling import reviewer_ceiling_error
+
+        ns = argparse.Namespace(clean=True, reviewer_model="opus", reviewer_effort="high")
+        for k, v in kw.items():
+            setattr(ns, k, v)
+        return reviewer_ceiling_error(ns, xt.MODEL_TIER, xt.model_family)
+
+    def test_within_ceiling_is_accepted(self):
+        for effort in (None, "low", "medium", "high"):
+            self.assertIsNone(self.err(reviewer_effort=effort), effort)
+
+    def test_effort_above_high_is_refused(self):
+        for effort in ("xhigh", "max"):
+            self.assertIn("vượt trần", self.err(reviewer_effort=effort) or "", effort)
+
+    def test_top_tier_reviewer_is_refused(self):
+        for model in ("fable", "claude-fable-5-2", "tier:top", "gpt-6.2-astra"):
+            self.assertIn("bậc cao nhất", self.err(reviewer_model=model) or "", model)
+        for model in ("tier:top-1", "sonnet", "gpt-6.2-sol", "", "lạ"):
+            self.assertIsNone(self.err(reviewer_model=model), model)
+
+    def test_only_clean_marks_are_limited(self):
+        self.assertIsNone(self.err(clean=False, reviewer_effort="max", reviewer_model="fable"))
+
+    def test_unknown_effort_is_left_to_other_checks(self):
+        self.assertIsNone(self.err(reviewer_effort="ultra"))
+
+    def doctor(self, base, environ):
+        from xt_review_ceiling import doctor_findings
+
+        return doctor_findings(lambda *a: a, base, environ)
+
+    def test_doctor_reports_env_above_ceiling(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            self.assertEqual(self.doctor(base, {}), [])
+            self.assertEqual(self.doctor(base, {"CLAUDE_CODE_EFFORT_LEVEL": "high"}), [])
+            found = self.doctor(base, {"CLAUDE_CODE_EFFORT_LEVEL": " MAX "})
+            self.assertEqual([f[1] for f in found], ["warn"])
+            self.assertIn("ADR-0110", found[0][2])
+
+    def test_doctor_reads_project_settings_env(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            (base / ".claude").mkdir()
+            settings = base / ".claude" / "settings.json"
+            for text, count in (
+                ('{"env": {"CLAUDE_CODE_EFFORT_LEVEL": "xhigh"}}', 1),
+                ('{"env": {"CLAUDE_CODE_EFFORT_LEVEL": "medium"}}', 0),
+                ('{"env": {"CLAUDE_CODE_EFFORT_LEVEL": 5}}', 0),
+                ('{"env": "x"}', 0),
+                ("[]", 0),
+                ("không phải JSON", 0),
+            ):
+                settings.write_text(text, encoding="utf-8")
+                self.assertEqual(len(self.doctor(base, {})), count, text)
+            settings.unlink()
+            self.assertEqual(self.doctor(base, {}), [])
+
+    def test_doctor_defaults_to_process_environment(self):
+        import os
+        import tempfile
+        from unittest import mock
+
+        from xt_review_ceiling import doctor_findings
+
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"CLAUDE_CODE_EFFORT_LEVEL": "max"}):
+            self.assertEqual(len(doctor_findings(lambda *a: a, Path(d))), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

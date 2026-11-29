@@ -31,7 +31,7 @@ STANDARD = [
     {"path": "src/cart/total.py", "additions": 400, "deletions": 0},
     {"path": "tests/test_total.py", "additions": 10, "deletions": 0},
 ]
-MODELS = ("--reviewer-model", "claude-fable-5-1", "--author-model", "claude-opus-5-5")  # bậc cao hơn (D-161)
+MODELS = ("--reviewer-model", "claude-opus-5-5", "--author-model", "claude-sonnet-5-5")  # bậc cao hơn, không bậc top
 
 
 LIVE_INTENT = {"host": "github.com", "repo": "o/r", "pr": 7, "expected_head": HEAD}
