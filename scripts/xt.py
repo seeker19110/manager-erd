@@ -1540,17 +1540,14 @@ def update_loop_state(base: Path, fn: StateFn, retries: int = 3) -> Optional[Dic
     return update_state(base, lambda cur: fn(cur) if cur else None, retries) or None
 
 
-EXEC_TIER_RE = re.compile(r"\bexec:\s*(default|deep)\b")  # `(exec: deep)` trong dòng task → tầng executor (ADR-0029)
+EXEC_TIER_RE = re.compile(r"\bexec:\s*(mech|default|deep)\b")  # `(exec: deep)` → tầng executor (ADR-0029)
 TOPO_RE = re.compile(
     r"\btopo:\s*(self|review|parallel|audit)\b"
 )  # `(topo: …)` → cấu hình agent (ADR-0061, LOOP-ORCH-024)
 TOPO_DEFAULT = "self"  # thiếu `topo:` = phiên chính tự làm, không giao executor
 WAVE_MAX_DEFAULT = 4  # `plan waves --max` mặc định (ADR-0061)
 WAVE_MAX_HARD = 5  # trần cứng LOOP-ORCH-008: `--max` lớn hơn bị từ chối (AUD-XFEAT-041)
-EXECUTOR_AGENTS = {
-    "default": "executor",
-    "deep": "executor-deep",
-}  # tên agent trong .claude/agents/, không phải tên model
+EXECUTOR_AGENTS = {"mech": "executor-mech", "default": "executor", "deep": "executor-deep"}  # tên agent
 ESCALATE_AFTER = 2  # tầng mặc định đỏ từng này lần cùng task trong vòng này → tầng sâu (LOOP-ORCH-014: lần 2 đổi cách)
 PLAN_SECTION_RE = re.compile(r"^#{2,3} (.+?)\s*$")  # mục `## …`/`### …` của PLAN = mốc/lát chứa task
 
@@ -1931,17 +1928,19 @@ def executor_choice(t: Dict[str, Any], base: Path, st: Dict[str, Any]) -> Dict[s
     since_green = runs[greens[-1] + 1 :] if greens else runs  # chỉ chuỗi đỏ sau lần xanh cuối (review #169)
     fails = [r for r in since_green if r.get("executor") != EXECUTOR_AGENTS["deep"]]
     topology = str(t.get("topology") or TOPO_DEFAULT)
-    # `exec: deep` chỉ có nghĩa khi `parallel` (đã ở tầng sâu → không chuyển cấp); task tự làm ghi `exec: deep` vẫn
-    # chuyển cấp sau 2 lần đỏ như task thường (review #379)
-    deep_already = topology == "parallel" and t.get("tier", "default") == "deep"
-    escalated = not deep_already and len(fails) >= ESCALATE_AFTER
-    tier = "deep" if escalated else str(t.get("tier", "default"))
+    # `exec: deep` chỉ có nghĩa khi `parallel` (đã sâu → không chuyển cấp; review #379); `exec: mech` đỏ một lần →
+    # `executor` (D-605), rồi ESCALATE_AFTER lần đỏ nữa → sâu
+    planned = str(t.get("tier", "default"))
+    deep_already = topology == "parallel" and planned == "deep"
+    escalated = not deep_already and len(fails) >= ESCALATE_AFTER + (planned == "mech")
+    mech_up = planned == "mech" and topology == "parallel" and bool(fails) and not escalated
+    tier = "deep" if escalated else "default" if mech_up else planned
     executor = EXECUTOR_AGENTS[tier] if escalated or topology == "parallel" else None
     return {
         "topology": topology,
         "tier": tier,
         "executor": executor,
-        "escalated": escalated,
+        "escalated": escalated or mech_up,
         "default_failures": len(fails),
     }
 
@@ -2175,11 +2174,11 @@ def _dispatch_note(v: Dict[str, Any], build: bool) -> str:
     không gọi reviewer/audit giữa nhịp vét việc (AUD-HAR-412)."""
     if v["escalated"]:
         return (
-            f" — chuyển cấp: tầng mặc định đỏ {v['default_failures']} lần → giao `{v['executor']}` kèm diff + evidence lỗi"
-            " + giả thuyết đã loại (LOOP-ORCH-014)"
+            f" — chuyển cấp: tầng {'mặc định' if v['tier'] == 'deep' else 'cơ học'} đỏ {v['default_failures']} lần → giao"
+            f" `{v['executor']}` kèm diff + evidence lỗi + giả thuyết đã loại (LOOP-ORCH-014)"
         )
-    if v["executor"] and v["tier"] == "deep":
-        return f" — tầng sâu theo PLAN (`exec: deep`): giao `{v['executor']}`"
+    if v["executor"] and v["tier"] in ("mech", "deep"):
+        return f" — tầng {'sâu' if v['tier'] == 'deep' else 'cơ học'} theo PLAN (`exec: {v['tier']}`): giao `{v['executor']}`"
     if v["executor"]:
         return f" — `topo: parallel`: giao `{v['executor']}`"
     if v["topology"] == TOPO_DEFAULT:
@@ -10810,7 +10809,7 @@ def _wave_label(t: Dict[str, Any]) -> str:
     """Nhãn task trong dòng đợt: topology khác `self` (`[parallel]`, `[review]`, `[audit]`); `(deep)` chỉ khi `parallel`
     — task tự làm ghi `exec: deep` không được giao agent nào (AUD-DOC-149)."""
     topo = str(t.get("topology", TOPO_DEFAULT))
-    deep = " (deep)" if topo == "parallel" and t["tier"] == "deep" else ""
+    deep = f" ({t['tier']})" if topo == "parallel" and t["tier"] != "default" else ""
     return str(t["id"]) + ("" if topo == TOPO_DEFAULT else f" [{topo}]") + deep
 
 
