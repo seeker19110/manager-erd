@@ -1099,6 +1099,12 @@
     "AUD-HAR-606",
     "AUD-HAR-607"
    ]
+  },
+  {
+   "reason": "Rà #942 ở head: bao đóng thiếu cạnh thật khi `local_bindings` che nhầm bí danh (612) do tests.test_guard_profile kiểm; không phải quyết định hook/merge nên corpus review.json/guard.json không mô phỏng được.",
+   "ids": [
+    "AUD-HAR-612"
+   ]
   }
  ]
 }

@@ -237,6 +237,21 @@ class ClosureTest(unittest.TestCase):
         self.assertEqual(gp.closure_report(path, ["by_local"], 10)["closure_defs"], 1)
         self.assertEqual(gp.closure_report(path, ["by_alias"], 10)["closure_defs"], 2)  # by_alias, real_fn
 
+    def test_shadowing_never_hides_a_real_alias_edge(self):
+        """Rà #942: chỉ phạm vi của chính hàm che bí danh; global/nonlocal, hàm-lambda-comprehension lồng và lớp giữ cạnh."""
+        head = "alias_fn = real_fn\n\n\ndef real_fn():\n    return 1\n"
+        cases = {
+            "glob": "def f():\n    global alias_fn\n    alias_fn = alias_fn\n    return alias_fn()\n",
+            "inner": "def f():\n    def inner(alias_fn):\n        return alias_fn\n    return alias_fn()\n",
+            "comp": "def f(xs):\n    ys = [alias_fn for alias_fn in xs]\n    return alias_fn(ys)\n",
+            "lam": "def f():\n    g = lambda alias_fn: alias_fn\n    return alias_fn()\n",
+            "cls": "class f:\n    def a(self, alias_fn):\n        return alias_fn\n\n    def b(self):\n        return alias_fn()\n",
+        }
+        for name, body in cases.items():
+            with self.subTest(name):
+                path = write(self.tmp, f"keep_{name}.py", head + "\n\n" + body)
+                self.assertEqual(gp.closure_report(path, ["f"], 10)["closure_defs"], 2)  # f, real_fn
+
     def test_symbols_for_lists_definitions_and_skips_unusable_files(self):
         """T-5072: cùng bộ phân tích với `--closure`; tệp không dùng được bị bỏ, không làm lệnh lỗi."""
         root = Path(self.tmp)

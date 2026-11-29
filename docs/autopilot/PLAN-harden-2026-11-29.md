@@ -15,6 +15,9 @@
 
 - [x] `T-5232` AUD-HAR-608: `context --symbols` không kèm `--json` in thêm dòng `symbols` ở chế độ chữ (nguồn: audit:AUD-HAR-608) (files: scripts/xt.py, tests/test_xt_cli.py, tests/fixtures/autonomy/scope.json, docs/ops/AUDIT-STATUS.md, CHANGELOG.md; topo: review) — Gate: `python3 -m unittest tests.test_xt_cli.ContextPackTest tests.test_docs_budget`
 - [x] `T-5233` AUD-HAR-609: `dependency_edges` bỏ tên bị che bởi tham số/biến cục bộ khỏi bí danh để không kéo cạnh xấp xỉ (sau: T-5232; nguồn: audit:AUD-HAR-609) (files: scripts/xt_guard_profile.py, tests/test_guard_profile.py, tests/fixtures/autonomy/scope.json, docs/ops/AUDIT-STATUS.md, CHANGELOG.md; topo: review) — Gate: `python3 -m unittest tests.test_guard_profile`
+- [ ] `T-5234` AUD-HAR-610: `is_top_model` chuẩn hoá NFKC và khớp từ đặc trưng của họ gpt/codex để tên viết tắt hoặc số toàn khổ không lọt trần reviewer (nguồn: audit:AUD-HAR-610) (files: scripts/xt_review_ceiling.py, tests/test_model_tiers.py, docs/ops/AUDIT-STATUS.md, CHANGELOG.md; topo: review) — Gate: `python3 -m unittest tests.test_model_tiers`
+- [ ] `T-5235` AUD-HAR-611: `review_family_config_error` từ chối `reviewer_effort` vượt trần của ADR-0110 để cấu hình và `pr reviewed` thống nhất (sau: T-5234; nguồn: audit:AUD-HAR-611) (files: scripts/xt.py, scripts/xt_review_ceiling.py, tests/test_merge.py, tests/test_model_tiers.py, docs/ops/AUDIT-STATUS.md, CHANGELOG.md; topo: review) — Gate: `python3 -m unittest tests.test_merge tests.test_model_tiers tests.test_docs_budget`
+- [ ] `T-5236` AUD-HAR-613: ngưỡng chuyển tầng sâu của task `(exec: mech)` chỉ cộng 1 khi topology là parallel (sau: T-5235; nguồn: audit:AUD-HAR-613) (files: scripts/xt.py, tests/test_xt_cli.py, docs/ops/AUDIT-STATUS.md, CHANGELOG.md; topo: review) — Gate: `python3 -m unittest tests.test_xt_cli tests.test_docs_budget`
 
 ## Cổng ký
 

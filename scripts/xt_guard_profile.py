@@ -114,11 +114,37 @@ def initialisers(tree: ast.Module) -> dict[str, list[ast.expr]]:
     return dict(out)
 
 
-def local_bindings(node: ast.AST, names: frozenset[str]) -> set[str]:
-    """Tên trong `names` mà `node` tự gán (Store/Del) hoặc nhận làm tham số: ở đó tên là biến cục bộ, không phải bí
-    danh cấp tệp (AUD-HAR-609). Xấp xỉ theo tên: tên vừa bị gán vừa đọc bí danh ở cùng định nghĩa bị coi là cục bộ."""
-    bound = {n.id for n in ast.walk(node) if isinstance(n, ast.Name) and not isinstance(n.ctx, ast.Load)}
-    return (bound | {a.arg for a in ast.walk(node) if isinstance(a, ast.arg)}) & names
+_NESTED_SCOPES = (ast.Lambda, ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
+
+
+def _own_scope_names(body: list[ast.stmt]) -> tuple[set[str], set[str]]:
+    """(tên gán ở phạm vi của chính hàm, tên khai `global`/`nonlocal`); không đi vào hàm/lớp/lambda/comprehension lồng."""
+    bound: set[str] = set()
+    declared: set[str] = set()
+    stack: list[ast.AST] = list(body)
+    while stack:
+        n = stack.pop()
+        if isinstance(n, (ast.Global, ast.Nonlocal)):
+            declared.update(n.names)
+        elif isinstance(n, ast.Name) and not isinstance(n.ctx, ast.Load):
+            bound.add(n.id)
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            bound.add(n.name)
+        elif not isinstance(n, _NESTED_SCOPES):
+            stack.extend(ast.iter_child_nodes(n))
+    return bound, declared
+
+
+def local_bindings(node: Definition, names: frozenset[str]) -> set[str]:
+    """Tên trong `names` mà hàm `node` gán ở phạm vi của chính nó hoặc nhận làm tham số: ở đó tên là biến cục bộ, không
+    phải bí danh cấp tệp (AUD-HAR-609). Thiên về giữ cạnh: lớp, tên khai `global`/`nonlocal`, và mọi thứ nằm trong hàm,
+    lambda, comprehension lồng không bị coi là che (che nhầm làm bao đóng thiếu, giữ nhầm chỉ thừa cạnh)."""
+    if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        return set()
+    a = node.args
+    params = {x.arg for x in [*a.posonlyargs, *a.args, *a.kwonlyargs, a.vararg, a.kwarg] if x is not None}
+    bound, declared = _own_scope_names(node.body)
+    return ((bound | params) - declared) & names
 
 
 def dependency_edges(
