@@ -13,6 +13,7 @@
 - **Danh sách đóng.** `gh pr create` chỉ qua khi guard thấy cờ nháp ở vị trí cờ: `--draft`, `--draft=true` (và các giá trị `PFLAG_TRUE`), hay `-d` đứng một mình hoặc gộp với `f`/`w`. Cờ đặt nhiều lần lấy lần cuối như pflag (`--draft --draft=false` bị chặn). Giá trị của cờ khác (`-b --draft`, `--title --draft`) và mọi thứ sau `--` không tính là cờ. Cờ gộp với cờ có giá trị (`-dt x`) và chữ còn mở rộng lúc chạy (`$FLAGS`) bị chặn; lý do ghi rõ viết `--draft`. MCP: chỉ `draft` đúng bằng `true` (chuỗi `"true"`, số `1` đều bị chặn).
 - **Phạm vi.** Chỉ áp khi `xt.yaml` của dự án khai tường minh `merge_queue: fifo` (mẫu cài sẵn và repo khung đều khai). Guard không import `xt.py` nên không đọc được mặc định "bật"; repo không khai khoá, hay khai `off`, không bị ảnh hưởng.
 - **Không có ngoại lệ trong guard** (D-655): biến môi trường do chính agent đặt được và khoá `xt.yaml` agent cũng sửa được, đều là đường lách. Hotfix không nháp do người tự chạy ở terminal của họ, ngoài phiên agent.
+- Giới hạn đã biết (review 2026-11-29): mở PR bằng `gh api repos/*/pulls`, GraphQL `createPullRequest` hay `curl` chưa bị luật nháp chặn; việc riêng, ghi nợ 🟠. Cờ ngắn nhận giá trị qua `=` (`-d=false`) được tính như cờ nháp.
 - Ngoài phạm vi: `xt.py upgrade open-pr` và workflow `xt-field.yml` mở PR không nháp, là việc riêng sau T-5075.
 
 Nâng `LINE_CAPS` của `.claude/hooks/guard.py` từ 24.689 lên 24.736, đúng số đo sau sửa. Trần của các tệp khác giữ nguyên.

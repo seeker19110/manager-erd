@@ -55,6 +55,11 @@ class GuardPrDraftTest(unittest.TestCase):
             "gh pr -R o/r create --title 'fix: a'",
             "gh pr create --draft --draft=false -t 'fix: a'",  # cờ đặt nhiều lần: lần cuối thắng (pflag)
             "gh pr create -d --draft=false -t 'fix: a'",
+            "gh pr create --draft -d=false -t 'fix: a'",  # cờ ngắn nhận giá trị qua `=`
+            "gh pr create --draft -fd=false -t 'fix: a'",
+            "gh pr create -d -d=0 -t 'fix: a'",
+            "gh pr create -d -t 'fix: a' -d=f",
+            "gh pr create -et --draft -b x",  # `-e` gộp với `-t`: `--draft` là giá trị
         ):
             with self.subTest(cmd):
                 self.assertTrue(self.draft_denied(cmd, d))

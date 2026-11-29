@@ -17825,7 +17825,7 @@ def mcp_title(tool_name: str, tool_input: Dict[str, object], root: str) -> str:
 # của cờ khác) chứng minh được là nháp; mọi dạng khác (cờ gộp với cờ có giá trị `-dt x`, `$VAR`) bị chặn, viết `--draft`.
 MERGE_QUEUE_FIFO_RE = re.compile(r"^merge_queue:[ \t]*([\"']?)fifo\1[ \t]*(?:#.*)?$", re.M)
 MCP_PR_CREATE_RE = re.compile(r"mcp__.+__create_pull_request")
-GH_PR_SHORT_VALUE_RE = re.compile(r"-[dfw]*[tbFBHalmprTR]")
+GH_PR_SHORT_VALUE_RE = re.compile(r"-[defw]*[tbFBHalmprTR]")
 DRAFT_WHY = (
     "PR phải mở nháp (LOOP-STOP-031, D-655): `gh pr create --draft` hoặc MCP `create_pull_request` với `draft: true`; "
     "chỉ PR số nhỏ nhất cùng nhánh đích mới `gh pr ready`; hotfix không nháp do người tự chạy ngoài phiên agent"
@@ -17847,7 +17847,7 @@ def _gh_pr_not_draft(args: List[str]) -> bool:
             skip = False
             if x == "--":
                 break
-        elif key == "--draft" or re.fullmatch(r"-[fw]*d[fw]*", x):
+        elif key == "--draft" or re.fullmatch(r"-[fw]*d", key) or (not sep and re.fullmatch(r"-[fw]*d[fw]*", x)):
             drafted = not sep or val in PFLAG_TRUE
         else:
             skip = not sep and (
