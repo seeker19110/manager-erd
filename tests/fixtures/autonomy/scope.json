@@ -1085,6 +1085,13 @@
    "ids": [
     "AUD-TEST-171"
    ]
+  },
+  {
+   "reason": "Trần reviewer của ADR-0110 ở `pr reviewed --clean` và cảnh báo `doctor`: `pr next` ra quyết định theo dấu đã đăng nên ca `republish-review` do corpus review.json ghim (review-xfeat011-local-unpublished dùng reviewer opus); phần `doctor` đọc môi trường và settings của repo thật, kiểm bằng tests.test_model_tiers (ReviewerCeiling*), tests.test_merge_review_source và tests.test_review_tiers, không mô phỏng được bằng corpus.",
+   "ids": [
+    "AUD-HAR-602",
+    "AUD-HAR-603"
+   ]
   }
  ]
 }
