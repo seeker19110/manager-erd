@@ -182,7 +182,13 @@ class ModelTiersTest(unittest.TestCase):
     def test_top_tier_reviewer_is_refused(self):
         for model in ("fable", "claude-fable-5-2", "tier:top", "gpt-6.2-astra"):
             self.assertIn("bậc cao nhất", self.err(reviewer_model=model) or "", model)
-        for model in ("tier:top-1", "sonnet", "gpt-6.2-sol", "", "lạ"):
+        for model in (  # AUD-HAR-604: biến thể do người khai tự ghi vẫn là bậc cao nhất
+            "gpt-6.2-astra-preview",
+            "openrouter/anthropic/claude-fable-5-2-20261101",
+            "OpenAI/GPT-6.2-ASTRA",
+        ):
+            self.assertIn("bậc cao nhất", self.err(reviewer_model=model) or "", model)
+        for model in ("tier:top-1", "sonnet", "gpt-6.2-sol", "gpt-6.2-sol-preview", "", "lạ"):
             self.assertIsNone(self.err(reviewer_model=model), model)
 
     def test_only_clean_marks_are_limited(self):

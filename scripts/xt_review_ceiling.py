@@ -31,9 +31,18 @@ def reviewer_ceiling_error(
             f"effort {EFFORT_CEILING} hoặc thấp hơn; kết luận không chắc thì `pr reviewed --inconclusive`"
         )
     model = args.reviewer_model or ""
-    if model == "tier:top" or (tiers.get(family(model) or "", 0) == max(tiers.values())):
+    if model == "tier:top" or is_top_model(model, tiers, family):
         return f"reviewer '{model}' ở bậc cao nhất — ADR-0110 (D-623) không dùng bậc cao nhất cho reviewer"
     return None
+
+
+def is_top_model(model: str, tiers: Mapping[str, int], family: Callable[[str], Optional[str]]) -> bool:
+    """Model thuộc bậc cao nhất của bảng: họ nhận diện được ở bậc cao nhất, hoặc tên chứa nguyên ID của một model ở bậc
+    đó (biến thể do người khai tự ghi như `gpt-6.2-astra-preview`, tiền tố nhà cung cấp, hậu tố ngày; AUD-HAR-604).
+    Thiên về từ chối: tên lạ chứa ID bậc cao nhất cũng bị coi là bậc cao nhất — chỉ chặn thêm reviewer, không mở thêm."""
+    top = max(tiers.values())
+    tail = model.lower().rsplit("/", 1)[-1]
+    return tiers.get(family(model) or "", 0) == top or any(k in tail for k, v in tiers.items() if v == top)
 
 
 SETTINGS_FILES = ("settings.json", "settings.local.json")
