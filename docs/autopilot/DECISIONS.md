@@ -1400,3 +1400,10 @@
 - Chọn: Gắn gói vào task đã có nhà; chỉ đăng ký mới đối soát, hợp đồng đo SPEC, concurrency CI theo PR, audit danh tính bằng chứng CI và baseline A; gói còn lại giữ điều kiện Revision 4
 - Lý do (tiêu chí chất lượng cuối): Đối soát ở d08f4a40: 11 gói đã có T-ID (T-5009-5011, T-5072, T-5113, T-5116, T-5120, T-5213...), đăng ký lại sẽ trùng ID và chép backlog. Revision 4 dòng 107 đã đặt điều kiện cho C17/C16/C21 (cần lịch 11, 12 merge và số đo chi phí thật). Nhận K01, K02, K03, K06; K04 về T-5113, K05 giữ mốc 400K. Năm task mới nhỏ, đảo ngược được, không chạm guard.py và xt.py.
 - Đường lùi: Bỏ PLAN-optimize-2026-11-29; các task cũ không đổi
+
+### D-654 · 2026-11-29T01:53:06+00:00 · Cắt 3.37.0 khi T-5041 chưa xong và audit delta 78ad81d..4e2b07a9 còn 11 🟠?
+
+- Phương án: (1) Cắt ngay: sửa 🔴 (AUD-CODE-070, #926), chấp nhận 11 🟠 có hạn 2026-12-31, AUD-HAR-541 giữ mở vì ruleset tag đã active · (2) Chờ T-5041 và sửa hết 11 🟠 rồi mới cắt
+- Chọn: Cắt ngay: sửa 🔴 (AUD-CODE-070, #926), chấp nhận 11 🟠 có hạn 2026-12-31, AUD-HAR-541 giữ mở vì ruleset tag đã active
+- Lý do (tiêu chí chất lượng cuối): Chủ dự án đặt phát hành lên trước (2026-11-29). Không còn 🔴 mở; 🟠 đều có tái hiện, đã ghi sổ kèm hạn; hai 🟠 guard (pyc loader, PowerShell) sửa ngay sau phát hành. T-5041 chờ để đóng AUD-HAR-541, nhưng hai ruleset tag active từ 2026-11-28 là lớp đỡ phía máy chủ. Dự án đích nhận bản qua upgrade do chính họ chạy (D-610), đảo ngược được bằng ghim bản cũ.
+- Đường lùi: Không tạo tag; hoặc phát hành 3.37.1 sửa các 🟠; dự án đích giữ 3.36.0

@@ -6,6 +6,10 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+## [3.37.0] - 2026-11-29
+
+Gồm 156 commit kể từ v3.36.0: hàng đợi PR theo số (`LOOP-STOP-031`, ADR-0105), tuyến review theo bậc model (ADR-0110), lease CPU và huỷ có kiểm soát (ADR-0113, ADR-0115), gói kiểm tĩnh `static-check` (ADR-0099), cổng thiết kế và eval, concurrency CI theo số PR (T-5216) cùng các sửa harness và guard. Audit delta `78ad81d..4e2b07a9` ([báo cáo](docs/ops/AUDIT-REPORT-2026-11-29-delta.md)): 1 🔴 đã sửa (AUD-CODE-070), 11 🟠 chấp nhận có hạn (D-654), 27 🟢 mở. Dự án đích nhận bản qua `install.py`/`upgrade open-pr` do chính họ chạy (D-610); đọc các dòng "Dự án đích:" bên dưới trước khi nâng.
+
 - `static-check pii-vn` nhận tiêu đề và khoá tiếng Việt có dấu hoặc có khoảng trắng (`Họ tên`, `Số điện thoại`, `SĐT`), các tên `phone_number`, `full_name`, `address`, `date_of_birth`, và số di động tách nhóm bằng dấu cách, chấm hay gạch nối (AUD-CODE-070). Dự án đích: tệp mẫu từng qua cổng có thể đỏ ở PII002/PII004 — che giá trị hoặc thêm `xt-allow: PII00N`.
 - T-5112: `framework/00-method/lifecycle.md` thêm mục "Chọn đường theo cỡ việc" (bốn đường: sửa thẳng, một phiên có PLAN ngắn, đợt `/autopilot`, vòng đời `/factory`; mỗi đường ghi cái được bỏ và cái không bao giờ bỏ); `AGENTS.md` mẫu và `README.md` trỏ tới. Không thêm ID checklist.
 - T-5111: `install.py --new` ghi mục `## Bắt đầu` trong README dự án mới (cài phụ thuộc, chạy bản dev, gọi `/factory`, mở `xt.py app`, nơi đọc luật). Kết thúc lệnh in đúng các bước đó. Câu "Xong. Bước tiếp … list profiles" chỉ còn ở cài thường. Giá trị lấy từ gói có backtick, xuống dòng hoặc dài quá 200 ký tự thì bỏ bước tương ứng.
