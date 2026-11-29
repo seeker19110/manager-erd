@@ -10468,7 +10468,7 @@ class GuardGhDynFlagTest(unittest.TestCase):
         "gh pr close 5$X",
         "gh api repos/$R",
         "gh pr comment 5 $X",
-        "gh pr create $X",
+        "gh pr create $X --draft",  # có --draft để thấy riêng BUDGET, không phải luật nháp (ADR-0119)
         "gh issue comment 5 $X",
         "gh pr edit 5 $X",
         "gh api --method DELETE$X repos/o/r",

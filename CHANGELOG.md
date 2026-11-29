@@ -6,6 +6,7 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- T-5077 (ADR-0119, `LOOP-STOP-031`): guard chặn `gh pr create` thiếu `--draft` và MCP `create_pull_request` thiếu `draft: true` khi `xt.yaml` khai `merge_queue: fifo`; không ngoại lệ trong guard. Dự án đích: PR mở không nháp sẽ bị chặn sau khi cài lại khung.
 - T-5070 (D-605): `(exec: mech)` trong PLAN giao `executor-mech` khi task `topo: parallel`; đỏ một lần `loop status` chuyển `executor`, thêm hai lần đỏ nữa chuyển `executor-deep`. `--executor` nhận `executor-mech`; nhãn đợt ghi `(mech)`. `xt.py` không tăng dòng (23 625/23 626).
 
 ## [3.37.0] - 2026-11-29

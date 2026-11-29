@@ -234,9 +234,9 @@ class QuotedSeparatorHeredocTest(_Case):  # AUD-HAR-365
     def test_deny(self):
         self.assert_code(
             (
-                "gh pr --title 'feat: a; b' create --body-file - <<'EOF'\nClaude-Session: x\nEOF",
-                "gh pr --title \"feat: a | b\" create --body-file - <<'EOF'\nClaude-Session: x\nEOF",
-                'gh pr --title "a \\" && b" create --body-file - <<\'EOF\'\nClaude-Session: x\nEOF',
+                "gh pr --title 'feat: a; b' create --draft --body-file - <<'EOF'\nClaude-Session: x\nEOF",
+                "gh pr --title \"feat: a | b\" create --draft --body-file - <<'EOF'\nClaude-Session: x\nEOF",
+                'gh pr --title "a \\" && b" create --draft --body-file - <<\'EOF\'\nClaude-Session: x\nEOF',
             ),
             "RULE_DENY",
         )
@@ -244,10 +244,10 @@ class QuotedSeparatorHeredocTest(_Case):  # AUD-HAR-365
     def test_allow(self):
         self.assert_runs(
             (
-                "gh pr --title 'feat: a; b' create --body-file - <<'EOF'\nok\nEOF",
+                "gh pr --title 'feat: a; b' create --draft --body-file - <<'EOF'\nok\nEOF",
                 "echo 'gh; pr' ; cat <<'EOF'\nClaude-Session: x\nEOF",
                 # heredoc của lệnh khác cùng chuỗi với `gh pr create`: không phải thân PR
-                "gh pr create --title 'feat: a; b' -b ok; cat <<'EOF'\nClaude-Session: x\nEOF",
+                "gh pr create --draft --title 'feat: a; b' -b ok; cat <<'EOF'\nClaude-Session: x\nEOF",
             )
         )
         self.assertEqual(guard._blank_quoted_seps('a;\'b;c\'\\;"d|e\\"&"'), 'a;\'b c\'\\;"d e\\" "')

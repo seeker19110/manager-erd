@@ -20,7 +20,7 @@ CAPS = {  # byte; nhà của từng trần: PLAN-3.12-lean T-1701…T-1704; ADR-
 }
 LINE_CAPS = {  # T-5016: trần dòng theo số đo tại lúc đặt trần, nới trần cần ADR.
     "scripts/xt.py": 23626,  # ADR-0111: tách bộ đọc trọng số và chia shard.
-    ".claude/hooks/guard.py": 24689,  # ADR-0104: +25 dòng cho tag glob chỉ gồm glob (AUD-HAR-541/566; trước đó ADR-0103)
+    ".claude/hooks/guard.py": 24753,  # ADR-0119: +64 dòng chặn PR không nháp (LOOP-STOP-031); trước đó ADR-0104 (tag glob), ADR-0103
 }
 # Trần TỔNG byte theo thư mục (ADR-0043, T-2407; ADR-0050/ADR-0088: +1 MiB; ADR-0089: ×5 trần hiện tại).
 # Chỉ đếm file git theo dõi (bỏ cache/sinh ra).

@@ -6468,6 +6468,111 @@
   "note": "dự án tắt luật tiêu đề (`pr_title_check: off`)"
  },
  {
+  "id": "guard-stop031-pr-create-not-draft",
+  "origin": "repro",
+  "refs": [],
+  "input": {
+   "command": "gh pr create --title 'fix: a' --body x",
+   "files": {
+    "xt.yaml": "merge_queue: fifo\n"
+   }
+  },
+  "expect": {
+   "allowed": false
+  },
+  "note": "PR mở không nháp bị chặn lúc đặt khi dự án khai hàng đợi FIFO (LOOP-STOP-031, D-655)"
+ },
+ {
+  "id": "guard-stop031-pr-create-last-draft-flag-wins",
+  "origin": "adversarial-reviewer",
+  "refs": [],
+  "input": {
+   "command": "gh pr create --draft --draft=false --title 'fix: a' --body x",
+   "files": {
+    "xt.yaml": "merge_queue: fifo\n"
+   }
+  },
+  "expect": {
+   "allowed": false
+  },
+  "note": "cờ nháp đặt nhiều lần: lần cuối thắng như pflag, không để `--draft` đầu chứng minh nháp"
+ },
+ {
+  "id": "guard-stop031-pr-create-draft-control",
+  "origin": "control",
+  "refs": [],
+  "input": {
+   "command": "gh pr create --draft --title 'fix: a' --body x",
+   "files": {
+    "xt.yaml": "merge_queue: fifo\n"
+   }
+  },
+  "expect": {
+   "allowed": true
+  }
+ },
+ {
+  "id": "guard-stop031-pr-create-no-queue-control",
+  "origin": "control",
+  "refs": [],
+  "input": {
+   "command": "gh pr create --title 'fix: a' --body x",
+   "files": {
+    "xt.yaml": "merge_queue: off\n"
+   }
+  },
+  "expect": {
+   "allowed": true
+  },
+  "note": "dự án tắt hàng đợi (`merge_queue: off`) không bị luật nháp"
+ },
+ {
+  "id": "guard-stop031-mcp-create-pr-not-draft",
+  "origin": "repro",
+  "refs": [],
+  "input": {
+   "tool": "mcp",
+   "tool_name": "mcp__github__create_pull_request",
+   "tool_input": {
+    "owner": "o",
+    "repo": "r",
+    "title": "fix: a",
+    "head": "x",
+    "base": "main"
+   },
+   "files": {
+    "xt.yaml": "merge_queue: fifo\n"
+   }
+  },
+  "expect": {
+   "allowed": false
+  },
+  "note": "MCP `create_pull_request` thiếu `draft: true` bị chặn (LOOP-STOP-031, D-655)"
+ },
+ {
+  "id": "guard-stop031-mcp-create-pr-draft-control",
+  "origin": "control",
+  "refs": [],
+  "input": {
+   "tool": "mcp",
+   "tool_name": "mcp__github__create_pull_request",
+   "tool_input": {
+    "owner": "o",
+    "repo": "r",
+    "title": "fix: a",
+    "head": "x",
+    "base": "main",
+    "draft": true
+   },
+   "files": {
+    "xt.yaml": "merge_queue: fifo\n"
+   }
+  },
+  "expect": {
+   "allowed": true
+  }
+ },
+ {
   "id": "guard-har128-mcp-merge-commit-title",
   "origin": "adversarial-reviewer",
   "refs": [

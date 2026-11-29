@@ -12447,6 +12447,7 @@ def mcp_decision(tool_name: str, tool_input: Dict[str, object], root: str) -> Tu
         return "deny", f"Lệnh bị khung chặn ({REVIEW_FORGE_WHY}): {tool_name}"
     hit = mcp_attribution(tool_name, tool_input, root) or mcp_title(tool_name, tool_input, root)
     hit = hit or _mcp_go_sign_why(tool_name, tool_input) or _mcp_main_write_why(tool_name, tool_input)
+    hit = hit or mcp_draft(tool_name, tool_input, root)
     if hit:
         return "deny", hit
     if not MCP_MERGE_RE.fullmatch(tool_name):
@@ -17818,6 +17819,70 @@ def mcp_title(tool_name: str, tool_input: Dict[str, object], root: str) -> str:
             f"dòng đầu ≤ {PR_TITLE_MAX} ký tự rồi gọi lại."
         )
     return ""
+
+
+# LOOP-STOP-031 (a), D-655: PR mở nháp. Danh sách đóng — chỉ `--draft`/`--draft=true`/`-d` đứng ở vị trí cờ (ngoài giá trị
+# của cờ khác) chứng minh được là nháp; mọi dạng khác (cờ gộp với cờ có giá trị `-dt x`, `$VAR`) bị chặn, viết `--draft`.
+MERGE_QUEUE_FIFO_RE = re.compile(r"^merge_queue:[ \t]*([\"']?)fifo\1[ \t]*(?:#.*)?$", re.M)
+MCP_PR_CREATE_RE = re.compile(r"mcp__.+__create_pull_request")
+GH_PR_SHORT_VALUE = "tbFBHalmprTR"  # chữ cờ ngắn của `gh pr create` ăn giá trị
+DRAFT_WHY = (
+    "PR phải mở nháp (LOOP-STOP-031, D-655): `gh pr create --draft` hoặc MCP `create_pull_request` với `draft: true`; "
+    "chỉ PR số nhỏ nhất cùng nhánh đích mới `gh pr ready`; hotfix không nháp do người tự chạy ngoài phiên agent"
+)
+
+
+def _gh_pr_not_draft(args: List[str]) -> bool:
+    """`gh pr create|new` mà guard không thấy cờ nháp nào ở vị trí cờ (sau `pr`, bỏ `-R/--repo x`; cờ ăn giá trị bóc theo
+    `GH_PR_VALUE_FLAGS` và `-t/--title`, dừng ở `--`); lệnh khác → False."""
+    rest = list(args)
+    while rest[:1] in (["-R"], ["--repo"]) or rest[:1] and rest[0].startswith("--repo="):
+        rest = rest[2:] if rest[0] in ("-R", "--repo") else rest[1:]
+    if rest[:1] not in (["create"], ["new"]):
+        return False
+    drafted, skip = False, False  # cờ nháp đặt nhiều lần: lần cuối thắng (pflag)
+    for x in rest[1:]:
+        key, sep, val = x.partition("=")
+        if skip or x == "--":
+            skip = False
+            if x == "--":
+                break
+        elif x.startswith("--"):
+            if key == "--draft":
+                drafted = not sep or val in PFLAG_TRUE
+            else:
+                skip = not sep and (x in GH_PR_VALUE_FLAGS or x == "--title")
+        elif x.startswith("-") and len(x) > 1:
+            ok, drafted, skip = _gh_short_cluster(x, drafted)
+            if not ok:
+                return True  # chữ cờ lạ trong cụm: danh sách đóng, không đoán
+    return not drafted
+
+
+def _gh_short_cluster(x: str, drafted: bool) -> Tuple[bool, bool, bool]:
+    """Cụm cờ ngắn như pflag (từng chữ): `d e f w` là bool, `=` sau chữ bool đặt giá trị cho chính chữ đó; chữ ăn giá trị
+    (`GH_PR_SHORT_VALUE`) nuốt phần còn lại hoặc token kế. → (chữ đều biết, drafted mới, token kế là giá trị)."""
+    for i, c in enumerate(x[1:], 1):
+        if c in GH_PR_SHORT_VALUE:
+            return True, drafted, i == len(x) - 1
+        if c not in "defw":
+            return False, drafted, False
+        if x[i + 1 : i + 2] == "=":
+            return True, (x[i + 2 :] in PFLAG_TRUE) if c == "d" else drafted, False
+        drafted = drafted or c == "d"
+    return True, drafted, False
+
+
+def draft_rule(commands: List[Tuple[List[str], Optional[str]]], root: str) -> str:
+    """Lý do chặn khi `gh pr create` không mở nháp, chỉ khi `xt.yaml` khai `merge_queue: fifo` (LOOP-STOP-031); không thì ""."""
+    bad = any(_gh_pr_not_draft(r) for a, _ in commands for r in _gh_pr_readings(normalize(a)))
+    return DRAFT_WHY if bad and MERGE_QUEUE_FIFO_RE.search(_read_head(_xt_yaml_for(root))) else ""
+
+
+def mcp_draft(tool_name: str, tool_input: Dict[str, object], root: str) -> str:
+    """`create_pull_request` qua MCP thiếu `draft: true`, chỉ khi `xt.yaml` khai `merge_queue: fifo`; không thì ""."""
+    bad = MCP_PR_CREATE_RE.fullmatch(tool_name) and tool_input.get("draft") is not True
+    return DRAFT_WHY if bad and MERGE_QUEUE_FIFO_RE.search(_read_head(_xt_yaml_for(root))) else ""
 
 
 def _track_exports(res: Dict[str, object], argv: List[str], n: List[str]) -> Tuple[str, ...]:
@@ -24300,7 +24365,7 @@ def _bash_decision(
     _carry_push_no_verify(res, budget)
     deny_reason = deny_reason or find_root_scan(cmd, root, cwd) or _commit_after_write(commands)
     deny_reason = deny_reason or (
-        ai_attribution(cmd, every, root) or title_rule(cmd, every, root)
+        ai_attribution(cmd, every, root) or title_rule(cmd, every, root) or draft_rule(every, root)
         if res["commit"]
         or GH_PR_TEXT_RE.search(cmd)
         or any(_gh_pr_readings(normalize(a)) or "<<" in cmd and _attribution_kinds(a) for a, _ in every)

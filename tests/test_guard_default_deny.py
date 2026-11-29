@@ -144,7 +144,7 @@ ALLOW = (
     'rm -f "$1" "$@"',
     "rm -f build/$((1+2)).txt",
     "git commit -m \"$(cat <<'EOF'\nfix: x\nEOF\n)\"",
-    "gh pr create --title 'fix: x' --body \"$(cat <<'EOF'\nbody\nEOF\n)\"",
+    "gh pr create --draft --title 'fix: x' --body \"$(cat <<'EOF'\nbody\nEOF\n)\"",
     'gh pr view "$(git branch --show-current)"',
     "ls | xargs -I{} echo {}",
     "git ls-files | xargs git add",
