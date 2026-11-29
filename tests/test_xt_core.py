@@ -1776,6 +1776,60 @@ class LoopRecordBranchesTest(TmpMixin, RealAutopilotUntouchedMixin, unittest.Tes
             with redirect_stderr(err):
                 xt.main(["loop", "record", "--task", "T-002", "--executor", "opus", "--", "true"])
 
+    def test_exec_mech_tier_ladder(self):
+        """D-605: `(topo: parallel; exec: mech)` giao `executor-mech`; đỏ một lần → `executor`; thêm ESCALATE_AFTER lần
+        đỏ → `executor-deep`. Task tự làm ghi `exec: mech` không giao agent nào; nhãn đợt ghi `(mech)`."""
+        write(
+            self.base / "docs" / "autopilot" / "PLAN.md",
+            """
+            ### Lát 1 — nền
+            - [ ] `T-001` việc cơ học (topo: parallel; exec: mech) — Gate: `true`
+            """,
+        )
+        st = xt.read_state(self.base)
+        st["started"] = "2026-10-19T00:00:00+00:00"
+        xt.write_state(st, self.base)
+        v = xt.loop_verdict(self.base)
+        self.assertEqual((v["tier"], v["executor"], v["escalated"]), ("mech", "executor-mech", False))
+        self.assertIn("tầng cơ học theo PLAN (`exec: mech`): giao `executor-mech`", v["reason"])
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            xt.loop_record("T-001", ["sh -c 'echo ma; exit 1'"], self.base, "executor-mech")
+        v = xt.loop_verdict(self.base)
+        self.assertEqual((v["tier"], v["executor"], v["escalated"]), ("default", "executor", True))
+        self.assertIn("chuyển cấp: tầng cơ học đỏ 1 lần → giao `executor`", v["reason"])
+        with redirect_stdout(out), redirect_stderr(err):
+            xt.loop_record("T-001", ["sh -c 'echo mb; exit 1'"], self.base, "executor")
+        self.assertEqual(xt.loop_verdict(self.base)["executor"], "executor")  # mech 1 + executor 1 < 3
+        with redirect_stdout(out), redirect_stderr(err):
+            xt.loop_record("T-001", ["sh -c 'echo mc; exit 1'"], self.base, "executor")
+        v = xt.loop_verdict(self.base)
+        self.assertEqual((v["tier"], v["executor"], v["escalated"]), ("deep", "executor-deep", True))
+        self.assertIn("chuyển cấp: tầng mặc định đỏ 3 lần → giao `executor-deep`", v["reason"])
+        with redirect_stdout(out):  # CLI nhận tên agent mới
+            self.assertEqual(
+                xt.main(["loop", "record", "--task", "T-001", "--executor", "executor-mech", "--", "true"]), 0
+            )
+        self.assertEqual(xt._wave_label({"id": "T-9", "topology": "parallel", "tier": "mech"}), "T-9 [parallel] (mech)")
+
+    def test_exec_mech_self_task_gets_no_agent(self):
+        """`exec: mech` mà không `topo: parallel` = phiên chính tự làm (LOOP-ORCH-024): không có `executor`."""
+        write(
+            self.base / "docs" / "autopilot" / "PLAN.md",
+            """
+            ### Lát 1 — nền
+            - [ ] `T-001` việc tự làm (exec: mech) — Gate: `true`
+            """,
+        )
+        st = xt.read_state(self.base)
+        st["started"] = "2026-10-19T00:00:00+00:00"
+        xt.write_state(st, self.base)
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            xt.loop_record("T-001", ["sh -c 'echo sa; exit 1'"], self.base, "executor-mech")
+        v = xt.loop_verdict(self.base)
+        self.assertEqual((v["tier"], v["executor"], v["escalated"]), ("mech", None, False))
+
     def test_deep_parallel_task_red_twice_not_escalated(self):
         """AUD-TEST-041: task `(topo: parallel; exec: deep)` đã ở tầng sâu — đỏ 2 lần (lần chạy không phải của
         `executor-deep`) KHÔNG báo "chuyển cấp" giả; `default_failures` vẫn đếm (khoá vế `not deep_already`)."""
