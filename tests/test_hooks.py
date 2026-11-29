@@ -3476,7 +3476,7 @@ class StopAndSessionTest(unittest.TestCase):
     def test_stop_guard_blocks_when_loop_active(self):
         tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
         (tmp / "scripts").mkdir()
-        for module in ("xt.py", "xt_merge_queue.py", "xt_merge_intent.py"):
+        for module in ("xt.py", "xt_merge_queue.py", "xt_merge_intent.py", "xt_review_ceiling.py"):
             shutil.copy(ROOT / "scripts" / module, tmp / "scripts" / module)
         (tmp / "docs" / "autopilot").mkdir(parents=True)
         (tmp / "docs" / "autopilot" / "PLAN.md").write_text("- [ ] `T-001` việc — Gate: `true`\n", encoding="utf-8")
@@ -3556,7 +3556,7 @@ class StopAndSessionTest(unittest.TestCase):
         tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp, True)
         (tmp / "scripts").mkdir()
-        for module in ("xt.py", "xt_merge_queue.py", "xt_merge_intent.py"):
+        for module in ("xt.py", "xt_merge_queue.py", "xt_merge_intent.py", "xt_review_ceiling.py"):
             shutil.copy(ROOT / "scripts" / module, tmp / "scripts" / module)
         (tmp / "docs" / "autopilot").mkdir(parents=True)
         (tmp / "docs" / "autopilot" / "PLAN.md").write_text("- [ ] `T-001` việc — Gate: `true`\n", encoding="utf-8")

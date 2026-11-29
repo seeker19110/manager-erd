@@ -1421,3 +1421,10 @@
 - Chọn: Đối soát: giữ mọi task đã có nhà, chỉ đăng ký ba phần chưa có nhà (hợp đồng năng lực host máy đọc, placement chỉ quan sát, ca lease/fencing cho worker) với phụ thuộc vào số đo; phần còn lại ghi điều kiện mở lại; chưa viết ADR
 - Lý do (tiêu chí chất lượng cuối): (1) đúng: hồ sơ tự ghi chưa chạy gate và chưa có số đo, nên placement/dispatch trước baseline A (T-5218) và sổ lát (T-5011) là kết luận không có bằng chứng (P1, LOOP-ORCH-020). (2) đường lùi: chỉ thêm SPEC, không đổi dispatch, không đổi cổng. (3) đơn giản: ADR-0064/0068/0097 đã chốt hướng B (lõi nhẹ, adapter, không control plane tập trung) nên ADR mới chỉ nhân đôi; ADR viết khi SPEC placement có số. Phương án 1 tạo backlog song song với PLAN-optimize-2026-11-29, PLAN-factory-e2e và PLAN-approach
 - Đường lùi: Đóng T-5220..T-5222 bằng ghi chú Ngừng dùng; hồ sơ vẫn ở research để mở lại
+
+### D-657 · 2026-11-29T11:15:54+00:00 · T-5071: làm hook Agent cùng lát hay tách?
+
+- Phương án: (1) Làm cả ba phần ngay, viết hook theo trường effort phỏng đoán · (2) Tách hook Agent thành T-5223, T-5071 làm trước hai phần máy kiểm đã xác minh
+- Chọn: Tách hook Agent thành T-5223, T-5071 làm trước hai phần máy kiểm đã xác minh
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 (đúng, an toàn): tên trường effort trong payload Agent chưa quan sát được (P2); hook sai tên trường là xanh giả. Tiêu chí 2: lát nhỏ, đảo ngược được; xt.py giữ đúng trần 23 626 dòng.
+- Đường lùi: Gộp T-5223 lại vào T-5071 trong PLAN-upgrade-2026-11-27 và làm hook trước khi tick

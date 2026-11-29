@@ -1,7 +1,7 @@
 # ADR-0110: Trần effort `high` cho reviewer và bảng tuyến theo người viết
 
 - **Trạng thái:** Đã chấp nhận ngày 2026-11-27 (D-623, D-625, D-627).
-- **Trạng thái triển khai:** lát nguồn — frontmatter hai vai, skill `/review` và gương `.agents`, `AGENTS.md` §8, `orchestration-and-subagents.md`, gương Codex sinh lại, test. Máy cưỡng chế trần (biến môi trường, tham số lần gọi, `--reviewer-effort`) là T-5071, chưa làm.
+- **Trạng thái triển khai:** lát nguồn — frontmatter hai vai, skill `/review` và gương `.agents`, `AGENTS.md` §8, `orchestration-and-subagents.md`, gương Codex sinh lại, test. Máy cưỡng chế trần: `pr reviewed --clean` từ chối `--reviewer-effort` trên `high` và reviewer bậc cao nhất, `doctor` báo `CLAUDE_CODE_EFFORT_LEVEL` vượt trần (T-5071, `scripts/xt_review_ceiling.py`, 2026-11-29); hook `PreToolUse` từ chối tham số `effort` theo lần gọi Agent chưa làm (T-5223, cần quan sát payload thật trước).
 - **Liên quan:** [ADR-0098](0098-model-tiers-and-role-mapping.md) (thay phần effort `max` của reviewer; giữ bảng bậc và D-558/D-559), [ADR-0044](0044-reviewer-higher-capability.md) (D-161, reviewer cao hơn người viết), [ADR-0095](0095-immediate-effect-early-review.md) (rà sớm lớp tác động tức thì), [nghiên cứu hợp nhất](../../research/2026-11-26-unified-upgrade-plan.md) §4, §4.1, §12.4.
 
 ## Bối cảnh

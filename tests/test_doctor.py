@@ -75,6 +75,8 @@ class DoctorCase(unittest.TestCase):
                 },
             )
         )
+        # effort của phiên chạy test không lọt vào nhóm orchestration (ADR-0110, T-5071; AUD-TEST-171)
+        os.environ.pop("CLAUDE_CODE_EFFORT_LEVEL", None)
         self.enterContext(unittest.mock.patch.object(xt, "SCRIPT_DIR", self.base / ".xtemplates" / "scripts"))
         # Nhóm `sandbox` tuỳ máy chạy test (container cloud thì im, runner CI thì cảnh báo) — test khác không đếm nó;
         # `test_sandbox_group` tự đặt lại (T-3641).
