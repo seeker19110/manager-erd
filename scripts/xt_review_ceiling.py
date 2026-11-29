@@ -41,8 +41,13 @@ def is_top_model(model: str, tiers: Mapping[str, int], family: Callable[[str], O
     đó (biến thể do người khai tự ghi như `gpt-6.2-astra-preview`, tiền tố nhà cung cấp, hậu tố ngày; AUD-HAR-604).
     Thiên về từ chối: tên lạ chứa ID bậc cao nhất cũng bị coi là bậc cao nhất — chỉ chặn thêm reviewer, không mở thêm."""
     top = max(tiers.values())
-    tail = model.lower().rsplit("/", 1)[-1]
-    return tiers.get(family(model) or "", 0) == top or any(k in tail for k, v in tiers.items() if v == top)
+    tail = _squash(model.rsplit("/", 1)[-1])
+    return tiers.get(family(model) or "", 0) == top or any(_squash(k) in tail for k, v in tiers.items() if v == top)
+
+
+def _squash(name: str) -> str:
+    """Bỏ mọi ký tự không phải chữ/số để `GPT 6.2 Astra`, `gpt-6-2-astra`, `gpt_6.2_astra` cùng một dạng (AUD-HAR-604)."""
+    return "".join(c for c in name.lower() if c.isalnum())
 
 
 SETTINGS_FILES = ("settings.json", "settings.local.json")

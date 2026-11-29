@@ -9619,13 +9619,13 @@ def cmd_context(args: argparse.Namespace) -> int:
     if not plan.is_file():
         print(f"✗ Không thấy PLAN: {plan}", file=sys.stderr)
         return 2
-    task = next((t for t in parse_plan(plan) if t["id"] == args.task), None)
-    if task is None:
+    if (task := next((t for t in parse_plan(plan) if t["id"] == args.task), None)) is None:
         print(f"✗ {args.task} không có trong {plan.name}", file=sys.stderr)
         return 2
-    from xt_guard_profile import symbols_for
-
-    pack = {**context_pack(task, base), **({"symbols": symbols_for(base, task["files"])} if args.symbols else {})}
+    pack = context_pack(task, base)
+    if args.symbols:
+        _sibling_imports()
+        pack["symbols"] = importlib.import_module("xt_guard_profile").symbols_for(base, task["files"])
     if args.json:
         print(json.dumps(pack, ensure_ascii=False))
         return 0
