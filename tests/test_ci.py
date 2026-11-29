@@ -15,6 +15,7 @@ import textwrap
 import unittest
 from fnmatch import fnmatchcase
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, Dict, List
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -795,6 +796,90 @@ class PullRequestTargetTest(unittest.TestCase):
                 continue
             with self.subTest(workflow=path.name):
                 self.assertFalse(uses_pull_request_target(path.read_text(encoding="utf-8")))
+
+
+class ConcurrencyGroupTest(unittest.TestCase):
+    """T-5216: nhóm `concurrency` theo số PR, không theo `head_ref` (hai PR khác số cùng tên nhánh head, vd hai fork,
+    không huỷ chéo nhau). Push/dispatch giữ `run_id` nên không bao giờ bị huỷ."""
+
+    FILES = (
+        ".github/workflows/ci.yml",
+        ".github/workflows/pack-web-api.yml",
+        "framework/templates/ci.yml",
+        "framework/templates/packs/web-api-ts/managed/.github/workflows/pack-acceptance.yml",
+        "framework/templates/packs/web-api-ts/starter/.github/workflows/dev-preview.yml",
+    )
+    GROUP = re.compile(r"(?m)^concurrency:\n  group: (.+)\n  cancel-in-progress: (.+)$")
+
+    OLD = "${{ github.workflow }}-${{ github.head_ref || github.run_id }}"
+
+    @staticmethod
+    def render(template: str, event: str, pr: int, run_id: int) -> str:
+        """Đánh giá biểu thức thật trong tệp (tập con GitHub Actions: `==`, `&&`, `||`, `format`, `github.*`). `&&`/`||`
+        của Actions trả toán hạng như `and`/`or` của Python. Hai PR trong ca dưới cùng tên nhánh head `feature`."""
+        is_pr = event == "pull_request"
+        github = SimpleNamespace(
+            workflow="CI",
+            event_name=event,
+            run_id=run_id,
+            head_ref="feature" if is_pr else "",
+            event=SimpleNamespace(pull_request=SimpleNamespace(number=pr if is_pr else None)),
+        )
+
+        def fmt(pattern: str, value: object) -> str:
+            return pattern.replace("{0}", str(value))
+
+        def one(match: re.Match[str]) -> str:
+            expr = re.sub(r"\bformat\(", "fmt(", match.group(1).replace("&&", " and ").replace("||", " or "))
+            return str(eval(expr, {"__builtins__": {}}, {"github": github, "fmt": fmt}))
+
+        return re.sub(r"\$\{\{(.+?)\}\}", one, template)
+
+    def groups(self) -> list[tuple[str, str]]:
+        found = []
+        for rel in self.FILES:
+            m = self.GROUP.search((ROOT / rel).read_text(encoding="utf-8"))
+            self.assertIsNotNone(m, rel)
+            assert m is not None
+            found.append((rel, m.group(1)))
+        return found
+
+    def test_all_files_use_pr_number_not_head_ref(self):
+        expr = (
+            "${{ github.workflow }}-${{ github.event_name == 'pull_request' && "
+            "format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}"
+        )
+        for rel in self.FILES:
+            with self.subTest(file=rel):
+                text = (ROOT / rel).read_text(encoding="utf-8")
+                m = self.GROUP.search(text)
+                self.assertIsNotNone(m)
+                self.assertEqual(m.group(1), expr)
+                self.assertNotIn("head_ref", m.group(1))
+                self.assertIn("github.event.pull_request.number", m.group(1))
+                self.assertEqual(m.group(2), "${{ github.event_name == 'pull_request' }}")
+
+    def test_two_prs_same_head_ref_get_distinct_groups(self):
+        # Đối chứng: biểu thức cũ theo `head_ref` gộp hai PR cùng tên nhánh — đúng lỗi task này sửa.
+        self.assertEqual(self.render(self.OLD, "pull_request", 10, 1), self.render(self.OLD, "pull_request", 11, 2))
+        for rel, group in self.groups():
+            with self.subTest(file=rel):
+                self.assertNotEqual(
+                    self.render(group, "pull_request", 10, 1), self.render(group, "pull_request", 11, 2)
+                )
+
+    def test_pushes_to_same_pr_share_group(self):
+        for rel, group in self.groups():
+            with self.subTest(file=rel):
+                self.assertEqual(self.render(group, "pull_request", 10, 1), "CI-pr-10")
+                self.assertEqual(self.render(group, "pull_request", 10, 2), "CI-pr-10")
+
+    def test_push_and_dispatch_group_by_run_id_never_shared(self):
+        for rel, group in self.groups():
+            for event in ("push", "workflow_dispatch"):
+                with self.subTest(file=rel, event=event):
+                    self.assertEqual(self.render(group, event, 0, 1), "CI-run-1")
+                    self.assertNotEqual(self.render(group, event, 0, 1), self.render(group, event, 0, 2))
 
 
 class SecretScanTest(unittest.TestCase):

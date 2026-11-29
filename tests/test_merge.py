@@ -5193,7 +5193,7 @@ class StewardDispatchCiTest(unittest.TestCase):
                 on = text.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
                 self.assertRegex(on, r"(?m)^  workflow_dispatch:( \{\})?$")  # không input
                 self.assertNotIn("inputs:", on)
-                self.assertIn("github.head_ref || github.run_id", text)  # dispatch: nhóm run_id riêng, không bị huỷ
+                self.assertIn("format('run-{0}', github.run_id)", text)  # dispatch: nhóm run_id riêng, không bị huỷ
                 self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", text)
                 # Các bước kiểm chạy như nhau trên push/dispatch; `test-main` chỉ kiểm lại tên nhánh trên PR (T-5047).
                 rest = re.sub(r"(?ms)^  test-main:\n.*?(?=^  \S|\Z)", "", text)
