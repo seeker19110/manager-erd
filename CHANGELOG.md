@@ -6,6 +6,7 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- `static-check pii-vn` nhận tiêu đề và khoá tiếng Việt có dấu hoặc có khoảng trắng (`Họ tên`, `Số điện thoại`, `SĐT`), các tên `phone_number`, `full_name`, `address`, `date_of_birth`, và số di động tách nhóm bằng dấu cách, chấm hay gạch nối (AUD-CODE-070). Dự án đích: tệp mẫu từng qua cổng có thể đỏ ở PII002/PII004 — che giá trị hoặc thêm `xt-allow: PII00N`.
 - T-5112: `framework/00-method/lifecycle.md` thêm mục "Chọn đường theo cỡ việc" (bốn đường: sửa thẳng, một phiên có PLAN ngắn, đợt `/autopilot`, vòng đời `/factory`; mỗi đường ghi cái được bỏ và cái không bao giờ bỏ); `AGENTS.md` mẫu và `README.md` trỏ tới. Không thêm ID checklist.
 - T-5111: `install.py --new` ghi mục `## Bắt đầu` trong README dự án mới (cài phụ thuộc, chạy bản dev, gọi `/factory`, mở `xt.py app`, nơi đọc luật). Kết thúc lệnh in đúng các bước đó. Câu "Xong. Bước tiếp … list profiles" chỉ còn ở cài thường. Giá trị lấy từ gói có backtick, xuống dòng hoặc dài quá 200 ký tự thì bỏ bước tương ứng.
 - T-5216: nhóm `concurrency` của CI repo, `pack-web-api` và các mẫu dự án đích (`framework/templates/ci.yml`, `pack-acceptance.yml`, `dev-preview.yml`) theo số PR thay vì `head_ref`, nên hai PR khác số cùng tên nhánh head không còn huỷ chéo nhau; push/dispatch vẫn theo `run_id`. Dự án đích nhận mẫu mới khi nâng cấp khung.

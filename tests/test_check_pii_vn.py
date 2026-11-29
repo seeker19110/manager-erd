@@ -67,6 +67,21 @@ class PiiVnTest(unittest.TestCase):
         masked = 'ho_ten: ***\nemail: "[REDACTED]"\ndia_chi=xxxx\nphone: null\ncmnd: ""\nsdt: None\nten: Bob\nx: 1\n'
         self.assertEqual(self.scan("b.log", masked), [])
 
+    def test_vietnamese_and_spaced_names_and_grouped_phone(self):
+        # Rà audit 3.37.0 🔴: tiêu đề/khoá có dấu, có khoảng trắng hay tên tiếng Anh thông dụng lọt cổng; SĐT tách nhóm cũng lọt.
+        header = "Họ tên,Số điện thoại,Địa chỉ,Ngày sinh,SĐT\n"
+        self.assertEqual(self.scan("vn.csv", header + "Nguyễn Văn An,x,12 Lê Lợi,01/02/1990,y\n"), [(2, "PII004")] * 5)
+        self.assertEqual(self.scan("ho ten.csv", "ho ten,ghi chu\nTran Thi B,ok\n"), [(2, "PII004")])
+        pairs = '{"Số điện thoại": "x", "full_name": "A B", \'Địa chỉ\': "y", "phone_number": "z", "address": "w"}\n'
+        self.assertEqual(self.scan("vn.json", pairs), [(1, "PII004")] * 5)
+        self.assertEqual(self.scan("ok.json", '{"Ghi chú": "x", "ten": "Bob"}\n'), [])
+        for good in ("0912 345 678", "0912.345.678", "0912-345-678", "+84 912 345 678"):
+            with self.subTest(good=good):
+                self.assertEqual(self.scan("p.txt", f"tel {good}\n"), [(1, "PII002")])
+        for bad in ("0912  345 678", "0912 345 6789", "2026-11-29 12:34"):
+            with self.subTest(bad=bad):
+                self.assertEqual(self.scan("q.txt", f"v {bad}\n"), [])
+
     def test_table_columns(self):
         csv_text = "id,ho_ten,ghi_chu\n1,Tran Thi B,ok\n2,***,ok\n3\n\n"
         self.assertEqual(self.scan("a.csv", csv_text), [(2, "PII004")])
