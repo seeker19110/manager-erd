@@ -23271,7 +23271,7 @@ def build_parser() -> argparse.ArgumentParser:
     pcx = sub.add_parser("context", help="gói ngữ cảnh một task: ID yêu cầu, spec, Gate, files, số byte (REC-11)")
     pcx.add_argument("--task", required=True, type=_task_id)
     pcx.add_argument("--plan", help="PLAN đọc (mặc định: PLAN của vòng, rồi docs/autopilot/PLAN.md)")
-    pcx.add_argument("--symbols", action="store_true", help="thêm `symbols`: định nghĩa cấp tệp của tệp .py")
+    pcx.add_argument("--symbols", action="store_true", help="chỉ với --json: thêm `symbols` (định nghĩa .py)")
     pcx.add_argument("--json", action="store_true")
     pcx.set_defaults(fn=cmd_context)
     ppl = sub.add_parser("plan", help="đọc PLAN: chia task mở thành đợt song song (T-1901)")

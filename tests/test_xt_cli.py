@@ -3564,6 +3564,10 @@ class ContextPackTest(TmpDirCase):
             },
         )  # src/d (thư mục) và nope.py (thiếu) không có khoá
         self.assertEqual(run_main("context", "--task", "T-001", "--symbols")[0], 0)  # chế độ chữ không đổi
+        helped = io.StringIO()  # AUD-HAR-608: help nói rõ `--symbols` chỉ có ở --json
+        with redirect_stdout(helped), self.assertRaises(SystemExit):
+            xt.main(["context", "--help"])
+        self.assertIn("chỉ với --json", helped.getvalue())
 
     def test_context_without_symbols_runs_when_profile_module_is_missing(self):
         """Hồi quy rà lô: import `xt_guard_profile` chỉ khi có `--symbols`, và qua `_sibling_imports` (python3 -I)."""
