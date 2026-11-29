@@ -3197,8 +3197,7 @@ def _verify_blueprint(base: Path, st: Dict[str, Any], timeout: int) -> List[Dict
 def final_check(base: Path, ledger: Optional[Path] = None) -> Optional[str]:
     """Lý do chưa được dừng vì chưa kiểm lại cuối trên cây hiện tại; None nếu đã xanh và khớp (hoặc không phải git).
     `ledger`: thư mục sổ máy chứa bản ghi verify (mặc định `.autopilot/` của `base`; worktree khác — AUD-HAR-369)."""
-    fp = tree_fingerprint(base)
-    if fp is None:
+    if (fp := tree_fingerprint(base)) is None:
         return None
     rec = _read_json_obj((ledger or state_dir(base)) / VERIFIED_FILE) or {}
     if rec.get("fingerprint") == fp and rec.get("ok") is True:
@@ -5942,7 +5941,9 @@ def _doctor_orchestration(base: Path) -> List[Finding]:
         out.append(
             Finding("orchestration", "warn", msg + "; đổi `model:` thành `inherit` hoặc tầng của khung (LOOP-ORCH-022)")
         )
-    return out + _doctor_review_tiers(base) + _doctor_harness_settings(base)
+    from xt_review_ceiling import doctor_findings as ceiling_findings
+
+    return out + _doctor_review_tiers(base) + _doctor_harness_settings(base) + ceiling_findings(Finding, base)
 
 
 MODEL_TIERS_RELS = (
@@ -9804,8 +9805,7 @@ def _loop_decide(args: argparse.Namespace, base: Path) -> int:
     if problems:
         print("✗ " + "; ".join(problems), file=sys.stderr)
         return 2
-    log = _decision_log(base, args.log)
-    if log is None:
+    if (log := _decision_log(base, args.log)) is None:
         return 2
     body = (
         "- Phương án: " + " · ".join(f"({i}) {o}" for i, o in enumerate(options, 1)) + "\n"
@@ -9862,8 +9862,7 @@ def _loop_decide_prod(args: argparse.Namespace, base: Path) -> int:
     if not choice:
         print("✗ --choice không được rỗng — ghi quyết định của chủ dự án", file=sys.stderr)
         return 2
-    log = _decision_log(base, args.log)
-    if log is None:
+    if (log := _decision_log(base, args.log)) is None:
         return 2
     try:
         texts = decision_texts(base.resolve(), log)
@@ -17648,7 +17647,10 @@ def _ledger_clean_valid(r: Dict[str, Any]) -> bool:
     vals = {k: r.get(k) for k in ("reviewer_model", "author_model", *REVIEW_EFFORT_KEYS)}
     if not all(v is None or isinstance(v, str) for v in vals.values()):
         return False
-    return _review_models_error(argparse.Namespace(clean=True, **vals)) is None
+    from xt_review_ceiling import reviewer_ceiling_error
+
+    ns = argparse.Namespace(clean=True, **vals)
+    return _review_models_error(ns) is None and reviewer_ceiling_error(ns, MODEL_TIER, model_family) is None
 
 
 def _republish_cmd(n: object, r: Dict[str, Any]) -> str:
@@ -18396,19 +18398,18 @@ def _pr_reviewed_key(args: argparse.Namespace, base: Path) -> Optional[str]:
             file=sys.stderr,
         )
         return None
-    if args.inconclusive:
-        args.clean = False
+    args.clean = args.clean and not args.inconclusive
+    from xt_review_ceiling import reviewer_ceiling_error
+
     err = _review_models_error(args, {k: v for k, v in _xt_keys(base).items() if k in REVIEW_KEYS})
-    if err:
+    if err := err or reviewer_ceiling_error(args, MODEL_TIER, model_family):
         print(f"✗ {err}", file=sys.stderr)
         return None
-    key = _pr_key(args.pr)
-    if key is None:
+    if (key := _pr_key(args.pr)) is None:
         return None
     # chỉ review sạch cần miễn trừ bot (lỗi chặn/không kết luận không mở merge — không để REST lỗi làm mất chúng)
     bot = args.clean and args.author_model in TRUSTED_BOTS
-    bot_err = _bot_author_error(str(args.pr), key, args.head, args.author_model) if bot else ""
-    if bot_err:
+    if bot and (bot_err := _bot_author_error(str(args.pr), key, args.head, args.author_model)):
         print(f"✗ {bot_err}", file=sys.stderr)
         return None
     return key
