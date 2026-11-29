@@ -4474,11 +4474,12 @@ class StewardFollowupTest(unittest.TestCase):
         cờ (như `*_model_family`); effort ngoài 5 mức là lỗi cấu hình, kể cả khi chưa khai họ model."""
         err = xt.review_family_config_error
         keys = {"author_model_family": "opus", "reviewer_model_family": "opus"}
-        eff = {"reviewer_effort": "max", "author_effort": "high"}
+        eff = {"reviewer_effort": "high", "author_effort": "medium"}  # reviewer ≤ trần `high` (ADR-0110, AUD-HAR-611)
         self.assertIn("cùng họ", err(keys) or "")
         self.assertIsNone(err({**keys, **eff}))
         self.assertIn("cùng họ", err({**keys, "reviewer_effort": "high", "author_effort": "high"}) or "")
-        self.assertIn("cùng họ", err({**keys, "reviewer_effort": "max"}) or "")  # thiếu effort tác giả
+        self.assertIn("cùng họ", err({**keys, "reviewer_effort": "high"}) or "")  # thiếu effort tác giả
+        self.assertIn("vượt trần", err({**keys, "reviewer_effort": "max", "author_effort": "high"}) or "")
         self.assertIn("reviewer_effort 'ultra'", err({**keys, **eff, "reviewer_effort": "ultra"}) or "")
         self.assertIn("author_effort 'High'", err({"author_effort": "High"}) or "")
         self.assertIn("bậc thấp hơn", err({"author_model_family": "opus", "reviewer_model_family": "sonnet"}) or "")
@@ -4488,37 +4489,40 @@ class StewardFollowupTest(unittest.TestCase):
             clean=True, reviewer_model=None, author_model=None, reviewer_effort=None, author_effort=None
         )
         self.assertIsNone(xt._review_models_error(ns, {**keys, **eff}))
-        self.assertEqual((ns.reviewer_effort, ns.author_effort), ("max", "high"))  # effort lấy từ cấu hình
+        self.assertEqual((ns.reviewer_effort, ns.author_effort), ("high", "medium"))  # effort lấy từ cấu hình
         ns = unittest.mock.Mock(
             clean=True, reviewer_model=None, author_model=None, reviewer_effort="low", author_effort=None
         )
         self.assertIn("cùng họ", xt._review_models_error(ns, {**keys, **eff}) or "")  # cờ CLI thắng cấu hình
-        self.assertEqual((ns.reviewer_effort, ns.author_effort), ("low", "high"))
+        self.assertEqual((ns.reviewer_effort, ns.author_effort), ("low", "medium"))
         # review #247: model khai bằng cờ → effort cấu hình của phía đó không áp (không ghi effort chưa từng chạy)
         ns = unittest.mock.Mock(
             clean=True, reviewer_model="claude-opus-5-5", author_model=None, reviewer_effort=None, author_effort=None
         )
         self.assertIn("cùng họ", xt._review_models_error(ns, {**keys, **eff}) or "")
-        self.assertEqual((ns.reviewer_effort, ns.author_effort), (None, "high"))
+        self.assertEqual((ns.reviewer_effort, ns.author_effort), (None, "medium"))
         ns = unittest.mock.Mock(
             clean=True, reviewer_model=None, author_model="opus", reviewer_effort=None, author_effort=None
         )
         self.assertIn("cùng họ", xt._review_models_error(ns, {**keys, **eff}) or "")  # effort tác giả cấu hình không áp
-        self.assertEqual((ns.reviewer_effort, ns.author_effort), ("max", None))
+        self.assertEqual((ns.reviewer_effort, ns.author_effort), ("high", None))
 
     def test_config_capability_rule_in_ci_check(self):
         base = Path(self.enterContext(tempfile.TemporaryDirectory()))
         cfg = "author_model_family: opus\nreviewer_model_family: opus\n"
         wf = base / "wf"  # thư mục workflow rỗng: chỉ kiểm cấu hình, không phụ thuộc workflow của repo
         wf.mkdir()
-        for extra, want in (("reviewer_effort: max\nauthor_effort: high\n", 0), ("reviewer_effort: turbo\n", 1)):
+        for extra, want, text in (
+            ("reviewer_effort: high\nauthor_effort: medium\n", 0, ""),
+            ("reviewer_effort: turbo\n", 1, "reviewer_effort 'turbo'"),
+            ("reviewer_effort: max\nauthor_effort: high\n", 1, "vượt trần 'high'"),  # AUD-HAR-611: khớp `pr reviewed`
+        ):
             (base / "xt.yaml").write_text(cfg + extra, encoding="utf-8")
             with unittest.mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(base)}):
                 rc, out, _ = run_main("ci-check", str(wf))
             self.assertEqual(rc, want, out)
             self.assertNotIn("cùng họ", out)
-            if want:
-                self.assertIn("reviewer_effort 'turbo'", out)
+            self.assertIn(text, out)
         (base / "xt.yaml").write_text("author_model_family: claude-mythos-5-1\nreviewer_model_family: haiku\n")
         with unittest.mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(base)}):
             rc, out, _ = run_main("ci-check", str(wf))

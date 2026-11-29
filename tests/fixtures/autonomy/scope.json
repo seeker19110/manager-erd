@@ -1105,6 +1105,13 @@
    "ids": [
     "AUD-HAR-612"
    ]
+  },
+  {
+   "reason": "Rà lô sau 3.37.0: trần reviewer nhận tên viết tắt/số toàn khổ (610) và `ci-check` khớp `pr reviewed` ở `reviewer_effort` vượt trần (611) do tests.test_model_tiers và tests.test_merge kiểm; không phải quyết định hook/merge của corpus.",
+   "ids": [
+    "AUD-HAR-610",
+    "AUD-HAR-611"
+   ]
   }
  ]
 }

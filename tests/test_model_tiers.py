@@ -189,6 +189,10 @@ class ModelTiersTest(unittest.TestCase):
             "GPT 6.2 Astra",  # rà lô: tên hiển thị, dấu gạch/gạch dưới/chấm khác nhau
             "gpt-6-2-astra",
             "gpt_6.2_astra",
+            "GPT Astra",  # AUD-HAR-610: viết tắt và số toàn khổ
+            "gpt-astra",
+            "astra-gpt-6.2",
+            "gpt-6.２-astra",
         ):
             self.assertIn("bậc cao nhất", self.err(reviewer_model=model) or "", model)
         for model in ("tier:top-1", "sonnet", "gpt-6.2-sol", "gpt-6.2-sol-preview", "", "lạ"):
