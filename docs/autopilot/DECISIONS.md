@@ -1428,3 +1428,10 @@
 - Chọn: Tách hook Agent thành T-5223, T-5071 làm trước hai phần máy kiểm đã xác minh
 - Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 (đúng, an toàn): tên trường effort trong payload Agent chưa quan sát được (P2); hook sai tên trường là xanh giả. Tiêu chí 2: lát nhỏ, đảo ngược được; xt.py giữ đúng trần 23 626 dòng.
 - Đường lùi: Gộp T-5223 lại vào T-5071 trong PLAN-upgrade-2026-11-27 và làm hook trước khi tick
+
+### D-658 · 2026-11-29T15:02:54+00:00 · AUD-HAR-605: sửa hay chấp nhận bậc tối đa chung giữa các nhà?
+
+- Phương án: (1) Sửa ngay: bậc tối đa theo từng nhà · (2) Chấp nhận có hạn, mở lại khi thêm nhà hoặc đổi số bậc
+- Chọn: Chấp nhận có hạn, mở lại khi thêm nhà hoặc đổi số bậc
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1: chưa tái hiện; hiện hai nhà cùng tối đa 4 nên không lọt reviewer bậc cao. Tiêu chí 3: sửa sớm là thêm mã cho giả thuyết. Mở lại khi bảng bậc đổi.
+- Đường lùi: Đổi dòng sổ về mở và sửa theo hướng đã ghi
