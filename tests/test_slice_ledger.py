@@ -16,6 +16,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "tests"))
 import xt
 import xt_flow
+import xt_slice
 from test_merge import run_main
 
 PLAN = """# PLAN
@@ -104,9 +105,9 @@ class SliceWriteTest(unittest.TestCase):
 
     def test_task_green_goes_to_task_slice_only_with_plan(self):
         green = {"task": "T-0011", "head": "abc", "cmd_sha256": "d"}
-        xt._slice_task_green(self.base, {}, green)
+        xt_slice.task_green(xt, self.base, {}, green)
         self.assertFalse((xt.state_dir(self.base) / xt.SLICES_SUBDIR).exists())
-        xt._slice_task_green(self.base, {"plan": "docs/autopilot/PLAN-x.md"}, green)
+        xt_slice.task_green(xt, self.base, {"plan": "docs/autopilot/PLAN-x.md"}, green)
         (row,) = self.lines("PLAN-x/T-0010")
         self.assertEqual((row["kind"], row["ref"], row["data"]["head"]), ("task_green", "T-0011", "abc"))
 

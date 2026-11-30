@@ -699,6 +699,8 @@
  "tests.test_signoff3_isolation.NetworkShimTest": 0.6,
  "tests.test_skill_factory.FactoryEntryTest": 2.4,
  "tests.test_skill_routing.SkillRoutingTest": 0.1,
+ "tests.test_slice_ledger_e2e.SliceModuleEdgeTest": 1.5,
+ "tests.test_slice_ledger_e2e.SliceSourcesE2ETest": 14.0,
  "tests.test_spec_factory_facts.SpecFactoryFactsTest": 0.1,
  "tests.test_stage.StageCliTest": 3.0,
  "tests.test_stage.StageGuardTest": 1.8,

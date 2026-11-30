@@ -966,6 +966,7 @@ def install_framework(xt_dir: Path, label: str | None, repo: object = None) -> s
         "xt_shard.py",
         "xt_merge_queue.py",
         "xt_review_ceiling.py",
+        "xt_slice.py",
         "xt_guard_profile.py",
     )
     scripts = xt_dir / "scripts"

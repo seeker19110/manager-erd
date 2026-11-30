@@ -45,6 +45,7 @@ ARTIFACT_SCRIPTS = (
     "xt_shard.py",
     "xt_merge_queue.py",
     "xt_review_ceiling.py",
+    "xt_slice.py",
     "xt_guard_profile.py",
 )
 PACKAGES = ("xt_app", "xt_checks")
