@@ -26,7 +26,7 @@ def append(core: ModuleType, base: Path, sid: str | None, kind: str, source: str
 def _event(line: str) -> Doc | None:
     try:
         ev = json.loads(line)
-    except ValueError:
+    except (ValueError, RecursionError):  # JSON lồng quá sâu ném RecursionError, không phải ValueError
         return None
     ok = isinstance(ev, dict) and all(isinstance(ev.get(k), str) for k in ("slice", "kind", "ref"))
     return ev if ok and isinstance(ev.get("data"), dict) else None
