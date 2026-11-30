@@ -3253,10 +3253,9 @@ def acceptance_module() -> Any:
 
 def addon(name: str) -> Any:
     """Module anh em tuỳ chọn `xt_<name>` (`design` ADR-0106, `loop_wait` ADR-0120); bộ cài tối giản không có → None."""
-    if not sibling_exists(f"xt_{name}.py"):
-        return None
-    _sibling_imports()
-    return importlib.import_module(f"xt_{name}")
+    if sibling_exists(f"xt_{name}.py") and (key := f"xt_{name}") not in sys.modules:  # theo đường tệp, như `_derived`
+        _exec_source(SCRIPT_DIR / f"{key}.py", sys.modules.setdefault(key, types.ModuleType(key)))
+    return sys.modules.get(f"xt_{name}") if sibling_exists(f"xt_{name}.py") else None
 
 
 def loop_record(
