@@ -434,17 +434,28 @@ def read_entry(f: Path) -> dict[str, Any] | None:
     return e
 
 
+def quarantine(f: Path, e: dict[str, Any], held: int) -> dict[str, Any]:
+    """Giữ lease ở RECOVERY_REQUIRED dưới tên riêng theo nonce (`job-<pid>-<nonce>.json`): supervisor mới nhận lại cùng
+    PID ghi `job-<pid>.json` mà không đè reservation còn hậu duệ. Client cũ vẫn thấy tệp qua glob `job-*.json`."""
+    name = f"{JOB}{e['pid']}-{e['nonce']}.json"
+    if e.get("state") == reg.RECOVERY and f.name == name:
+        return e
+    if e.get("state") != reg.RECOVERY:
+        e = reg.advance(e, reg.RECOVERY)
+    put(f.parent, name, e)
+    if f.name != name:
+        f.unlink(missing_ok=True)
+    log(f"giữ lease {name}: còn {held} hậu duệ mang dấu lease (RECOVERY_REQUIRED)")
+    return e
+
+
 def settle(f: Path, e: dict[str, Any], proc: Path, boot: str) -> dict[str, Any] | None:
     """Lease mà chủ đã chết: còn hậu duệ mang dấu lease → giữ nguyên reservation ở RECOVERY_REQUIRED; không → xoá."""
     tag = e.get("nonce")
     if isinstance(tag, str) and reg.NONCE_RE.fullmatch(tag) and not reg.stale_boot(e, boot):
         held = reg.holders(e["pid"], tag, proc)
         if held:
-            if e.get("state") != reg.RECOVERY:
-                e = reg.advance(e, reg.RECOVERY)
-                put(f.parent, f.name, e)
-                log(f"giữ lease {f.name}: chủ đã dừng, còn {len(held)} hậu duệ (RECOVERY_REQUIRED)")
-            return e
+            return quarantine(f, e, len(held))
     f.unlink(missing_ok=True)
     return None
 
@@ -480,6 +491,14 @@ def load(d: Path, prefix: str, proc: Path = PROC, boot: str = reg.UNKNOWN) -> li
             raise ValueError(f"lease RAM không hợp lệ: {f.name}")
         live.append(e)
     return live
+
+
+def opened(d: Path, proc: Path) -> tuple[reg.Identity, dict[str, Any], list[dict[str, Any]]]:
+    """Dưới khoá: kiểm header (schema/domain/boot/giao thức) trên lease đọc thô trước, chỉ dọn lease đã hết hạn sau khi
+    sổ được chấp nhận — sổ của domain khác không bị xoá lease rồi mới báo lỗi."""
+    ident = reg.identity(d, proc)
+    hdr = reg.open_registry(d, ident, reg.raw_leases(d))
+    return ident, hdr, load(d, JOB, proc, ident.boot)
 
 
 def put(d: Path, name: str, data: Mapping[str, object]) -> None:
@@ -563,9 +582,7 @@ def commit(
     lại ngân sách. Không ngủ trong khoá, trừ đường lùi `inside`."""
     me = os.getpid()
     with locked(d, deadline):
-        ident = reg.identity(d, proc)
-        jobs = load(d, JOB, proc, ident.boot)
-        hdr = reg.open_registry(d, ident, jobs)
+        ident, hdr, jobs = opened(d, proc)
         parents = ancestors(me, proc)
         for active in jobs:
             if active["pid"] in parents:
@@ -637,8 +654,7 @@ def settle_own(d: Path, proc: Path) -> None:
     tag = e.get("nonce") if e is not None else None
     held = reg.holders(me, tag, proc) if isinstance(tag, str) and reg.NONCE_RE.fullmatch(tag) else []
     if e is not None and held:
-        put(d, f.name, reg.advance(e, reg.RECOVERY))
-        log(f"giữ lease: lệnh đã xong nhưng còn {len(held)} hậu duệ (RECOVERY_REQUIRED)")
+        quarantine(f, e, len(held))
         return
     f.unlink(missing_ok=True)
 
@@ -903,9 +919,7 @@ def jobs(env: Mapping[str, str], fallback: str) -> str:
         if env.get("XT_CPU_SHARE_ID") and owned(env, tray) is not None:
             return str(min(user or sh.n, sh.n))
         with locked(tray):
-            ident = reg.identity(tray, PROC)
-            live = load(tray, JOB, PROC, ident.boot)
-            reg.open_registry(tray, ident, live)
+            live = opened(tray, PROC)[2]
         parents = ancestors(os.getpid())
         for entry in live:
             if entry["pid"] in parents:
@@ -921,10 +935,8 @@ def transact(
     """Một bước của giao thức update/ack dưới khoá: kiểm sổ, áp `change(lease, epoch kế)`, ghi lease rồi epoch. Crash giữa
     hai lần ghi: lần sau lấy epoch lớn nhất của lease, không lùi."""
     with locked(d):
-        ident = reg.identity(d, proc)
-        live = load(d, JOB, proc, ident.boot)
-        hdr = reg.open_registry(d, ident, live)
-        e = next((x for x in live if x["pid"] == pid), None)
+        _, hdr, live = opened(d, proc)
+        e = next((x for x in live if x["pid"] == pid and x.get("state") != reg.RECOVERY), None)
         if e is None:
             raise reg.Refused(f"không có lease sống của PID {pid}")
         epoch = reg.next_epoch(hdr, live)
@@ -953,9 +965,7 @@ def registry(env: Mapping[str, str], action: str) -> int:
     tray = tray_dir(env)
     try:
         with locked(tray):
-            ident = reg.identity(tray, PROC)
-            live = load(tray, JOB, PROC, ident.boot)
-            hdr = reg.open_registry(tray, ident, live)
+            _, hdr, live = opened(tray, PROC)
             if action != "status":
                 minimum = reg.PROTOCOL if action == "fence" else 1
                 hdr = reg.fence(tray, hdr, reg.next_epoch(hdr, live), minimum)

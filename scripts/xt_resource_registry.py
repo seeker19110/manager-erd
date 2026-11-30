@@ -25,6 +25,7 @@ CAPS = ("identity", "epoch", "update-ack", "recovery", "fence")
 HEADER = "registry.json"
 FENCE = "job-fence.json"
 UNKNOWN = "unknown"
+RECOVER = "khôi phục: dừng mọi lệnh chạy qua khay rồi xoá thư mục khay (xem `xt_cpu_share.py registry status`)"
 LEASE_ENV = "XT_CPU_SHARE_LEASE"
 LABELS = {"session": "XT_RESOURCE_SESSION", "chain": "XT_RESOURCE_CHAIN", "phase": "XT_RESOURCE_PHASE"}
 LABEL_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,63}")
@@ -108,14 +109,21 @@ def nonce() -> str:
 
 
 def store(path: Path, data: Mapping[str, object]) -> None:
-    """Ghi nguyên tử: tệp tạm riêng rồi `os.replace` — đọc giữa chừng thấy bản cũ hoặc bản mới, không thấy bản dở."""
+    """Ghi nguyên tử: tệp tạm riêng quyền 0600 (không theo umask, không theo symlink), `fsync`, rồi `os.replace` — đọc
+    giữa chừng thấy bản cũ hoặc bản mới, không thấy bản dở."""
     tmp = path.with_name(f".{path.name}.tmp")
-    tmp.write_text(json.dumps(data), encoding="utf-8")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "wb") as f:
+        os.fchmod(f.fileno(), 0o600)  # tệp tạm sót từ lần ghi trước giữ quyền cũ
+        f.write(json.dumps(data).encode("utf-8"))
+        f.flush()
+        os.fsync(f.fileno())
     os.replace(tmp, path)
 
 
 def read_owned(path: Path) -> object:
-    """JSON của một tệp sổ: không theo symlink, phải là tệp thường của đúng người dùng; thiếu → None; hỏng → Refused."""
+    """JSON của một tệp sổ: không theo symlink, phải là tệp thường của đúng người dùng; thiếu → None; hỏng → Refused.
+    Đúng chủ nhưng dư bit ghi của nhóm/người khác (bản trước ghi theo umask 002) → sửa về 0600 rồi đọc."""
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
     except FileNotFoundError:
@@ -123,19 +131,34 @@ def read_owned(path: Path) -> object:
     except OSError as e:
         raise Refused(f"sổ khay không mở được ({path.name}: {e.strerror})") from e
     info = os.fstat(fd)
-    if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o022:
+    if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid():
         os.close(fd)
-        raise Refused(f"sổ khay sai loại hoặc quyền: {path.name}")
+        raise Refused(f"sổ khay sai loại hoặc chủ: {path.name}")
     with os.fdopen(fd, "rb") as f:
+        if info.st_mode & 0o022:
+            os.fchmod(f.fileno(), 0o600)
         raw = f.read()
     try:
         return json.loads(raw.decode("utf-8"))
     except ValueError as e:
-        raise Refused(f"sổ khay hỏng ({path.name}): không đọc như sổ trống") from e
+        raise Refused(f"sổ khay hỏng ({path.name}): không đọc như sổ trống; {RECOVER}") from e
 
 
 def has_v2(entries: Iterable[Mapping[str, Any]]) -> bool:
     return any("nonce" in e for e in entries)
+
+
+def raw_leases(d: Path) -> list[dict[str, Any]]:
+    """Lease đọc thô (không kiểm sống, không dọn) để kiểm header trước mọi thao tác phá; tệp hỏng để `load` báo."""
+    out = []
+    for f in sorted(d.glob("job-*.json")):
+        try:
+            e = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(e, dict):
+            out.append(e)
+    return out
 
 
 def fresh(ident: Identity) -> dict[str, Any]:
@@ -153,7 +176,7 @@ def fresh(ident: Identity) -> dict[str, Any]:
 def check(hdr: object) -> dict[str, Any]:
     """Kiểu và phiên bản của header; sai → Refused (dừng admission, không coi là trống)."""
     if not isinstance(hdr, dict) or type(hdr.get("schema")) is not int:
-        raise Refused("sổ khay hỏng (registry.json không có schema): không đọc như sổ trống")
+        raise Refused(f"sổ khay hỏng (registry.json không có schema): không đọc như sổ trống; {RECOVER}")
     if hdr["schema"] != SCHEMA:
         raise Refused(f"sổ khay schema {hdr['schema']} không được client này hiểu (schema {SCHEMA}); không ghi đè")
     for key in ("epoch", "min_protocol"):
@@ -174,7 +197,7 @@ def open_registry(d: Path, ident: Identity, leases: Iterable[Mapping[str, Any]])
     raw = read_owned(d / HEADER)
     if raw is None:
         if has_v2(leases):
-            raise Refused("sổ khay mất registry.json nhưng còn lease giao thức 2: không đọc như sổ trống")
+            raise Refused(f"sổ khay mất registry.json nhưng còn lease giao thức 2: không đọc như sổ trống; {RECOVER}")
         hdr = fresh(ident)
         store(d / HEADER, hdr)
         return hdr

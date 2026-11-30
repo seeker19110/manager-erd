@@ -122,7 +122,7 @@ class HeaderTest(unittest.TestCase):
 
     def test_corrupt_or_unknown_registry_is_never_empty(self):
         self.head.write_text('{"schema": 1, "epo', encoding="utf-8")  # ghi dở
-        self.refused("không đọc như sổ trống")
+        self.refused("xoá thư mục khay")  # thông điệp có cách khôi phục
         self.head.write_bytes(b"\xff")
         self.refused("không đọc như sổ trống")
         for data, needle in (
@@ -149,14 +149,41 @@ class HeaderTest(unittest.TestCase):
         self.refused("không mở được")
         self.head.unlink()
         self.head.mkdir()
-        self.refused("sai loại hoặc quyền")
+        self.refused("sai loại hoặc chủ")
         self.head.rmdir()
         self.write(reg.fresh(self.ident))
-        self.head.chmod(0o666)
-        self.refused("sai loại hoặc quyền")
         self.head.chmod(0o600)
         with mock.patch.object(reg.os, "getuid", return_value=os.getuid() + 1):
-            self.refused("sai loại hoặc quyền")
+            self.refused("sai loại hoặc chủ")
+
+    def test_header_written_under_old_umask_is_repaired_not_refused(self):
+        """Header 0664/0666 đúng chủ (bản trước ghi theo umask 002) → sửa về 0600 rồi đọc; khác chủ vẫn từ chối."""
+        for mode in (0o664, 0o666):
+            with self.subTest(mode=oct(mode)):
+                self.write(reg.fresh(self.ident))
+                self.head.chmod(mode)
+                self.assertEqual(reg.open_registry(self.d, self.ident, []), reg.fresh(self.ident))
+                self.assertEqual(self.head.stat().st_mode & 0o777, 0o600)
+
+    def test_store_ignores_umask_and_stale_temp_mode(self):
+        old = os.umask(0o002)
+        self.addCleanup(os.umask, old)
+        stale = self.d / f".{reg.HEADER}.tmp"
+        stale.write_text("dở", encoding="utf-8")
+        stale.chmod(0o666)  # tệp tạm sót lại từ lần ghi bị ngắt
+        reg.store(self.head, {"a": 1})
+        self.assertEqual((self.head.stat().st_mode & 0o777, json.loads(self.head.read_text())), (0o600, {"a": 1}))
+        self.assertFalse(stale.exists())
+        stale.symlink_to(self.tmp / "nowhere")
+        with self.assertRaises(OSError):  # tệp tạm là symlink: không ghi qua nó
+            reg.store(self.head, {"a": 2})
+
+    def test_raw_leases_reads_without_judging(self):
+        (self.d / "job-1.json").write_text(json.dumps({"pid": 1, "nonce": TAG}), encoding="utf-8")
+        (self.d / "job-2.json").write_text("{", encoding="utf-8")
+        (self.d / "job-3.json").write_text("[]", encoding="utf-8")
+        (self.d / "job-dir.json").mkdir()
+        self.assertEqual(reg.raw_leases(self.d), [{"pid": 1, "nonce": TAG}])
 
     def test_new_boot_is_adopted_and_other_domain_refused(self):
         self.write({**reg.fresh(self.ident), "epoch": 4})
@@ -384,10 +411,12 @@ class AdmissionTest(unittest.TestCase):
 
     def test_dead_supervisor_with_descendants_keeps_reservation(self):
         f = self.lease(DEAD, nonce=TAG, jobs=8, cpus=list(range(2, 10)), state=reg.RUNNING)
+        rec = self.d / f"{cs.JOB}{DEAD}-{TAG}.json"
         held = self.proc.environ(4242, f"{reg.LEASE_ENV}={DEAD}:{TAG}")
         got = self.attempt()
         self.assertEqual(got, cs.Job((10, 11, 12, 13), 4))  # 8 vẫn bị giữ: không cấp lại
-        self.assertEqual(json.loads(f.read_text())["state"], reg.RECOVERY)
+        self.assertFalse(f.exists())  # chuyển sang tên riêng theo nonce
+        self.assertEqual(json.loads(rec.read_text())["state"], reg.RECOVERY)
         self.assertIn("RECOVERY_REQUIRED", self.err.getvalue())
         cs.release(self.d, self.proc.root)
         self.err.truncate(0)
@@ -396,7 +425,46 @@ class AdmissionTest(unittest.TestCase):
         cs.release(self.d, self.proc.root)
         held.unlink()
         self.assertEqual(self.attempt(), cs.Job(tuple(range(2, 10)), 8))  # hết hậu duệ → lease rời sổ
-        self.assertFalse(f.exists())
+        self.assertFalse(rec.exists())
+
+    def test_recovery_lease_survives_pid_reuse(self):
+        """PID của supervisor đã chết được cấp lại cho supervisor mới: lease RECOVERY còn hậu duệ không bị ghi đè."""
+        me = os.getpid()
+        stat = self.proc.root / str(me) / "stat"
+        stat.parent.mkdir()
+        stat.write_text(f"{me} (py) S 1 " + " ".join(["0"] * 17) + " 999\n", encoding="utf-8")
+        for state in (reg.RUNNING, reg.RECOVERY):  # bản cũ ghi RECOVERY dưới tên theo PID; bản này đổi tên
+            with self.subTest(state=state):
+                f = self.lease(me, start="1", nonce=TAG, jobs=8, cpus=list(range(2, 10)), state=state)
+                self.proc.environ(4242, f"{reg.LEASE_ENV}={me}:{TAG}")
+                got = self.attempt()
+                self.assertEqual(got, cs.Job((10, 11, 12, 13), 4))
+                rec = json.loads((self.d / f"{cs.JOB}{me}-{TAG}.json").read_text())
+                self.assertEqual((rec["state"], rec["jobs"], rec["start"]), (reg.RECOVERY, 8, "1"))
+                new = json.loads(f.read_text())
+                self.assertEqual((new["start"], new["jobs"]), ("999", 4))
+                self.assertNotEqual(new["nonce"], TAG)
+                # update/ack chọn lease đang chạy của PID, không chạm lease RECOVERY cùng PID (tên xếp trước).
+                self.assertEqual(cs.update(self.d, me, 2, proc=self.proc.root)["nonce"], new["nonce"])
+                f.unlink()
+                (self.d / f"{cs.JOB}{me}-{TAG}.json").unlink()
+
+    def test_recovery_file_already_named_is_kept_as_is(self):
+        rec = self.lease(DEAD, nonce=TAG, jobs=8, cpus=list(range(2, 10)), state=reg.RUNNING)
+        rec = rec.rename(self.d / f"{cs.JOB}{DEAD}-{TAG}.json")
+        self.proc.environ(4242, f"{reg.LEASE_ENV}={DEAD}:{TAG}")
+        self.assertEqual(self.attempt(), cs.Job((10, 11, 12, 13), 4))
+        self.assertEqual(json.loads(rec.read_text())["state"], reg.RECOVERY)
+
+    def test_other_domain_keeps_its_leases(self):
+        """Sổ của domain khác: từ chối trước khi dọn; lease của domain kia còn nguyên (không thành sổ trống)."""
+        ident = reg.identity(self.d, self.proc.root)
+        (self.d / reg.HEADER).write_text(json.dumps(reg.fresh(reg.Identity(ident.boot, "khác"))), encoding="utf-8")
+        f = self.lease(DEAD, nonce=TAG, jobs=8, cpus=list(range(2, 10)))
+        with self.assertRaises(reg.Refused) as ctx:
+            self.attempt()
+        self.assertIn("domain khác", str(ctx.exception))
+        self.assertTrue(f.exists())
 
     def test_dead_or_broken_waiters_are_dropped_not_counted(self):
         broken = self.d / f"{cs.WAIT}7.json"
@@ -449,12 +517,15 @@ class AdmissionTest(unittest.TestCase):
         got = self.attempt()
         assert isinstance(got, cs.Job)
         own = self.d / f"{cs.JOB}{os.getpid()}.json"
+        rec = self.d / f"{cs.JOB}{os.getpid()}-{got.tag}.json"
         held = self.proc.environ(4343, f"{reg.LEASE_ENV}={os.getpid()}:{got.tag}")
         cs.release(self.d, self.proc.root)
-        self.assertEqual(json.loads(own.read_text())["state"], reg.RECOVERY)
+        self.assertFalse(own.exists())  # tên theo PID trống cho supervisor sau
+        self.assertEqual(json.loads(rec.read_text())["state"], reg.RECOVERY)
         held.unlink()
-        cs.release(self.d, self.proc.root)
-        self.assertFalse(own.exists())
+        # Chủ (tiến trình này) còn sống: lease chờ lần đọc sổ sau khi chủ thoát mới rời sổ.
+        self.assertEqual([e["state"] for e in cs.load(self.d, cs.JOB, self.proc.root)], [reg.RECOVERY])
+        rec.unlink()
         self.lease(os.getpid(), jobs=2)  # lease giao thức 1 của chính mình: trả như cũ
         cs.release(self.d, self.proc.root)
         self.assertFalse(own.exists())
@@ -531,6 +602,16 @@ class RegistryCliTest(unittest.TestCase):
         with mock.patch.object(cs.os, "environ", self.env), redirect_stdout(out), redirect_stderr(err):
             rc = cs.main(list(argv))
         return rc, out.getvalue(), err.getvalue()
+
+    def test_umask_002_keeps_tray_usable(self):
+        """Umask 002 (user-private-group): sổ vẫn 0600 và đọc lại được qua nhiều lần gọi, `jobs` không rơi về 1."""
+        old = os.umask(0o002)
+        self.addCleanup(os.umask, old)
+        for _ in range(3):
+            rc, out, err = self.main("registry", "status")
+            self.assertEqual(rc, 0, err)
+        self.assertEqual((self.tray / reg.HEADER).stat().st_mode & 0o777, 0o600)
+        self.assertEqual(cs.jobs({**self.env, "XT_JOBS": "2"}, "fb"), "2")
 
     def test_status_fence_unfence_and_corrupt(self):
         rc, out, _ = self.main("registry")
