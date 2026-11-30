@@ -1,20 +1,20 @@
 ---
-title: Bản nâng cấp hợp nhất — chất lượng sản phẩm, eval và phiên dài
+title: Bản nâng cấp hợp nhất — chất lượng sản phẩm, eval, phiên dài và dependency
 kind: research
 updated: 2026-11-30
 ---
 
 # X-Templates — Bản nâng cấp hợp nhất
 
-## Chất lượng sản phẩm, frontend/backend, UI/UX, eval, phiên dài và thực thi
+## Chất lượng sản phẩm, frontend/backend, UI/UX, eval, phiên dài, dependency và thực thi
 
 **Ngày chốt nghiên cứu:** 30/11/2026, múi giờ Việt Nam (UTC+7).
 
 **Trạng thái:** bản nghiên cứu đề xuất tại snapshot ngày 30/11/2026; chưa triển khai các thay đổi chức năng, rule, schema hoặc cấu hình được đề xuất.
 
-**Phạm vi:** hợp nhất toàn bộ hai tài liệu đầu vào, đối soát các phần liên quan của X-Templates và stored, kiểm lại nguồn chính thức, rồi quy về một kiến trúc và một lộ trình.
+**Phạm vi:** hợp nhất toàn bộ hai tài liệu đầu vào, đối soát các phần liên quan của X-Templates và stored, kiểm lại nguồn chính thức, rồi quy về một kiến trúc và một lộ trình. Bổ sung nghiên cứu quản lý PR Dependabot của khung và bốn dự án đích vào cùng thiết kế chuỗi cung ứng, kế hoạch triển khai và tiêu chí nghiệm thu.
 
-**Cách sử dụng:** tài liệu hợp nhất hai báo cáo đầu vào thành một bản đề xuất nghiên cứu. Khi triển khai, đối chiếu và đưa từng delta về PLAN/SPEC/rule đang có; Revision 4, PLAN, DECISIONS và lịch điều phối hiện hành tiếp tục quyết định thứ tự, trạng thái và phạm vi thực thi. Các trạng thái trong nội dung tính tại snapshot mục 2, ngoại trừ cập nhật đưa vào PR được ghim riêng tại mục 2.4.
+**Cách sử dụng:** tài liệu hợp nhất hai báo cáo đầu vào thành một bản đề xuất nghiên cứu. Khi triển khai, đối chiếu và đưa từng delta về PLAN/SPEC/rule đang có; Revision 4, PLAN, DECISIONS và lịch điều phối hiện hành tiếp tục quyết định thứ tự, trạng thái và phạm vi thực thi. Các trạng thái trong nội dung tính tại snapshot mục 2; cập nhật đưa vào PR được ghim riêng tại mục 2.4 và nghiên cứu Dependabot tại mục 2.5. Nhánh dependency có thiết kế ở mục 15.4–15.10, các gói nối vào lộ trình ở mục 19.5 và nghiệm thu ở mục 22.4; chưa kích hoạt policy hoặc rollout mới.
 
 > **Lựa chọn đề xuất:** nâng X-Templates bằng các hợp đồng chất lượng có thể kiểm và bằng chứng truy được nguồn, nối vào lõi hiện hữu. Trọng tâm đợt đầu là làm đúng nghĩa của cổng, kiểm chính bộ chấm và hoàn thành một hành trình xuyên UI–API–dữ liệu. Context, cache và local/cloud phát triển theo số đo; chỉ mở thêm cơ chế khi điều kiện hiện hành được đáp ứng.
 
@@ -34,7 +34,7 @@ updated: 2026-11-30
 12. Context, memory, compaction và phiên dài
 13. Cache và kinh tế trên công việc được nghiệm thu
 14. Local/cloud, worker và phục hồi
-15. Bảo mật, quyền và chuỗi cung ứng
+15. Bảo mật, quyền, chuỗi cung ứng và PR Dependabot
 16. Tiếp nhận tri thức từ stored
 17. Ngân hàng 20 nhóm kịch bản kiểm chứng
 18. Pilot xuyên lớp đầu tiên
@@ -51,7 +51,7 @@ updated: 2026-11-30
 
 Hai tài liệu đầu vào cùng hướng đến một vấn đề: framework có nhiều quy tắc và cổng, nhưng cần nối chặt hơn giữa **yêu cầu của người dùng, hành vi sản phẩm, phép chấm và bằng chứng nghiệm thu**. Việc bổ sung thêm checklist chỉ có giá trị nếu nó phát hiện được lỗi thật, chấp nhận được lời giải đúng khác nhau và không làm chi phí phiên dài tăng vô ích. [I1][I2]
 
-Bản nâng cấp chọn mười hai quyết định sau:
+Bản nâng cấp chọn mười ba định hướng sau; đây là đề xuất nghiên cứu, không thay quyết định vận hành đã ghi:
 
 | # | Quyết định | Hệ quả triển khai |
 |---|---|---|
@@ -67,6 +67,7 @@ Bản nâng cấp chọn mười hai quyết định sau:
 | 10 | Phiên dài giữ state bền và context có chọn lọc | Một phiên chính; dữ liệu phái sinh có thể dựng lại; compaction không làm mất quyền, hạn mức hay trạng thái bị chặn. |
 | 11 | Tối ưu bằng tổng chi phí và thời gian tới nghiệm thu | Tính cả fail, retry, review, hủy; tách actual/estimated; không tối ưu riêng cache hit hay thời gian lệnh. |
 | 12 | Giữ phạm vi D-610 và D-628 | Chỉ nâng framework/templates; chưa mở PR nâng repo đích, kể cả canary. Khóa autoCompactWindow: 400000 vẫn là thử nghiệm ngưỡng nén nội bộ có điều kiện. |
+| 13 | Giữ Dependabot ở khung và từng đích, đánh giá dependency qua bộ máy merge hiện hữu | Phân rõ ownership, phạm vi manifest/lock, rủi ro từng package và bằng chứng CI; giữ FIFO, SHA pin và mức tự chủ từng đích; không mở controller hoặc queue riêng. |
 
 Kết quả mong muốn của đợt đầu là một đường kiểm đã có thể chứng minh: **sản phẩm thực hiện đúng tác vụ; bộ chấm phân biệt được đúng/sai; evidence thuộc đúng candidate; cổng đọc đúng evidence; người vận hành hiểu điều gì đã được kiểm và điều gì còn thiếu**.
 
@@ -78,7 +79,7 @@ Kết quả mong muốn của đợt đầu là một đường kiểm đã có 
 
 | Đối tượng | Mốc đã đọc | Ý nghĩa |
 |---|---|---|
-| X-Templates, nhánh main | `916a8d12fc674b2e54cd2f9a162e22b20e90f42d` | Snapshot cố định cho mọi nhận xét mã nguồn trong bản này. |
+| X-Templates, nhánh main | `916a8d12fc674b2e54cd2f9a162e22b20e90f42d` | Snapshot cố định cho nghiên cứu gốc; delta tại mục 2.4 và nghiên cứu Dependabot tại mục 2.5 dùng mốc riêng được ghi rõ. |
 | Các snapshot X-Templates trong tài liệu đầu vào | `3fe49a5d3ece9303aa94fd2e03475bb1bc386ed3`; `41f26d83e82915520d7d2055ed08c900985b4595`; `91e98998d941743d3c99c5bf37cd5d712e50575e` | Giữ các mốc để truy nguyên nhận xét lịch sử. So sánh mới hơn hai commit/bốn file chỉ áp dụng từ `41f26d83…` tới `916a8d12…`; không suy quan hệ nhánh của các mốc khác. |
 | VERSION | `3.38.0` | Đọc trực tiếp từ source ở snapshot mới. |
 | GitHub Release | `v3.38.0`, công bố 08:38:41 ngày 30/11/2026 giờ Việt Nam | Release đã tồn tại; không còn để tình trạng này là “chưa rõ”. |
@@ -117,6 +118,22 @@ Các nhãn trên là ngôn ngữ báo cáo nghiên cứu, không phải enum m�
 Bản nghiên cứu gốc tiếp tục ghim tại `916a8d12fc674b2e54cd2f9a162e22b20e90f42d`. Checkout dùng để đưa tài liệu vào PR được tạo từ `f907c2db3f336782ed325b97c4792b65c2fed0ec`: T-5217 đã hoàn thành phần audit danh tính bằng chứng CI qua PR #951. Đọc kết quả tại báo cáo audit và PLAN mới; các khoảng hở cần sửa vẫn phải theo task riêng, không suy audit hoàn tất là mọi khoảng hở đã được khắc phục. [R31][R32]
 
 PR này chỉ đưa tài liệu nghiên cứu vào `research/`. Trạng thái task trong các nguồn ghim cũ được giữ để truy nguyên; khi triển khai, dùng PLAN/DECISIONS mới nhất để reconcile. Tài liệu đầu vào được nhận diện bằng tên và SHA-256 tại mục 24.3, không cần quyền truy cập một tài khoản cá nhân để đọc bản nghiên cứu này.
+
+### 2.5 Snapshot bổ sung cho quản lý PR Dependabot
+
+Đợt đối soát ngày 30/11/2026 bổ sung dữ kiện bên dưới, không thay snapshot `916a8d12…` của nghiên cứu gốc. PR tài liệu #954 được đọc tại head `8311d606a3f853e74e4a9977d30a778c0d13adfa`; mọi đề xuất dependency được tích hợp vào chính tài liệu này, không mở kế hoạch điều phối thứ hai.
+
+| Repository | Nhánh và commit đã đối soát | PR Dependabot mở tại lúc đọc | Phạm vi |
+|---|---|---|---|
+| X-Templates | `main` — `4e74f702b463ab280807a94b6b083e672c7c0435` | 0; #885–#888 đã merge 28/11, #953 đã merge 30/11 | Config, installer, evaluator/FIFO, workflow, ruleset sống và PR gần đây |
+| hotel-manager | `main` — `f6f6640708372917a9c459d222e8f1847025cd48` | 0 | Dependabot, công cụ CI và phạm vi miễn kiểm tra cho bot |
+| X-Company | `main` — `90b78d331886d318e4e5bdc307cf0af8ae389dd4` | 0 | Nhóm npm/Actions, ngoại lệ TypeScript, steward và phiên bản core |
+| x-shop | `master` — `be710a2f3f6f19abafcdc1719ffe23db7655d4f6` | #41, #55 | pnpm workspace/lock root, checker và các PR chồng lặp |
+| X-Scanner | `main` — `867ce13f2265c4e376115ef67c35d894a906c612` | #86, #87, #88 | pub/Gradle/Actions, policy L1, runbook và log CI sẵn có |
+
+Đây là mẫu **4/6 đích trong registry**, chưa audit sâu `xboss` và `dhcb`. Registry khung còn ghi X-Company ở 3.34.0, trong khi `.xtemplates/VERSION` tại đích đã là 3.37.0; trước rollout phải đọc bản thực tế, không suy khả năng của steward từ registry cũ. Không có PR bot mở không chứng minh dependency đã mới hoặc security alerts đã bật. [R33][R43][R48][R55]–[R63]
+
+**Mức bằng chứng:** đã đọc source/config, metadata PR/check-run và đối soát log CI sẵn có; không chạy lại build ứng dụng hoặc seeded fault trong đợt nghiên cứu. Log OSV/Gradle của X-Scanner được dẫn ở mục 15.10 chạy ngày 24/11, không phải phép đo mới ngày 30/11. Ruleset sống đã kiểm cho khung; chưa xác nhận đầy đủ setting bảo mật/required checks sống của từng đích. Các PR và setting có thể thay đổi sau snapshot: trước hành động phải đọc lại head/base, policy và bằng chứng hiện tại.
 
 ## 3. Bất biến, quyền và lựa chọn kiến trúc
 
@@ -244,8 +261,11 @@ Bảng dưới là delta có căn cứ; “ưu tiên” chỉ thứ tự kỹ th
 | UI async | Fetch chưa có deadline/signal; nút chờ promise | Contract timeout, cancellation, stale response, trạng thái chưa rõ | Fault injection chứng minh UI phục hồi và dữ liệu không sai |
 | Production gaps | README starter nêu các phần auth/rate limit/DB role chưa hoàn tất | Chọn capability theo rủi ro và đóng các gap áp dụng | Test revoke/abuse/least privilege; không nhận dev setup là production |
 | Economics | SPEC mới đã tốt hơn đường runtime cũ | T-5010 thu cả lượt chưa xanh; dedup và missing cost theo v1.1 | Fail/cancel/retry xuất hiện trong cohort, không chỉ lượt thành công |
+| Dependency PR | Snapshot bổ sung mục 2.5: workflow mẫu và một số requirements thiếu coverage; nhóm cập nhật rộng; check hoặc policy bot chưa thống nhất | Inventory theo lock root/ownership, nhóm tương thích, classifier chung và CI theo phạm vi; chi tiết mục 15.4–15.10 | Bắt major ẩn trong group, lock lệch, workflow mẫu bỏ sót, check thiếu và đường merge vượt policy; giữ control patch/minor hợp lệ |
 
 Nguồn cho các hàng: evaluation, report contract, a11y, frontend/E2E rules, API standards, visual rules, generic UI gate, starter README/code, ledger. [R4]–[R14][R18]
+
+Hàng dependency dùng nguồn bổ sung R33–R66 và S46–S53 tại mục 24.6; là nhánh kỹ thuật nối vào lộ trình hiện hữu, không tự vượt các lát đã được điều phối.
 
 ## 7. UI/UX và chống đầu ra hình thức
 
@@ -757,7 +777,7 @@ Song song khi file, state, quyền và dependency độc lập; giữ single own
 
 X-Working, Agent Desktop hay một sản phẩm quản lý social có thể là consumer/host adapter tương lai. Bản nghiên cứu không audit mã các repository đó và không kéo chúng vào critical path. Khi cần mở phạm vi, lập decision dựa trên nhu cầu và bằng chứng cụ thể.
 
-## 15. Bảo mật, quyền và chuỗi cung ứng
+## 15. Bảo mật, quyền, chuỗi cung ứng và PR Dependabot
 
 ### 15.1 Những boundary phải giữ
 
@@ -780,6 +800,153 @@ Với memory, thêm poison được chèn ở phiên trước, source đã super
 Bằng chứng cần giữ provenance phù hợp rủi ro, nhưng không thu thập tối đa mọi thứ. Loại secrets/PII không cần cho oracle trước khi lưu; retention theo mục đích; người xem artifact có quyền phù hợp. Mỗi redaction phải giữ khả năng kiểm claim hoặc nêu giới hạn sau redaction.
 
 Release cần source/install/package parity, dependency/provenance theo profile và candidate được ghim. Một signature hợp lệ cho artifact khác, một log của attempt cũ hoặc một build chạy workflow khác không chứng minh candidate hiện tại. T-5217 đã hoàn thành phần audit evidence head/base/tree/workflow/attempt ở base đưa tài liệu vào PR; dùng kết quả audit và các task sửa tiếp theo, thay vì dựng một bộ CI identity riêng. [R31][R32][S34]
+
+### 15.4 Hiện trạng Dependabot và lựa chọn tích hợp
+
+**Chọn mở rộng `pr next`/`merge-check`/`pr-steward` hiện có.** Dependabot tìm phiên bản và tạo PR; tác nhân thực thi xử lý lockfile/migration; bộ đánh giá xác định bằng quy tắc quyết định bước tiếp theo. Không bổ sung workflow tự approve rồi bật native auto-merge như một đường merge khác.
+
+Khung đã có bốn block update: Actions ở `/`, npm của pack `web-api-ts`, npm của `verify-render` và pip ở `/`; lịch tuần, cooldown 7 ngày, giới hạn 2 PR mỗi block. Các nhóm đều chưa giới hạn minor/patch. Mẫu cấu hình cho đích chỉ khai Actions, cooldown 14 ngày: đây là mặc định tối thiểu có chủ đích vì chưa biết stack đích, không phải bộ kiểm kê đủ dependency của ứng dụng. [R33][R39]
+
+| Cơ chế hiện có ở khung | Ý nghĩa cần giữ khi mở rộng |
+|---|---|
+| `merge_autonomy: L3`, `merge_review: optional` | Không bắt review mọi PR chỉ vì đó là dependency. Workflow/hook/ruleset/`xt.yaml` vẫn thuộc đường review hiệu lực tức thời theo evaluator hiện có. |
+| Nhận diện `dependabot[bot]` cùng repository | Là điều kiện tin cậy danh tính; chưa phải đánh giá SemVer, dependency nhạy cảm hoặc phạm vi diff. |
+| Steward chạy code nhánh mặc định, merge ghim head | Giữ ranh giới này; đọc lại PR/CI/policy ngay trước tác động, không chạy code PR bằng token điều khiển. |
+| FIFO với `merge_queue_stall_minutes: 120` | Giữ đúng semantics hiện hành và báo lý do ra/vào hàng; không xây queue ưu tiên bot song song. |
+| Ruleset sống yêu cầu `quality`, `protection-guard`, `dep-audit`, `gitleaks`, `pack-npm-audit` | Đã xác nhận active, strict base, squash, không bypass actor; không suy thêm check khác là required. |
+| `merge-gate.yml` còn stub tương thích | Không dùng tên check này như bằng chứng đã xét điều kiện merge. |
+
+Nguồn: cấu hình, evaluator/queue, steward và ruleset tại snapshot. Setting repository còn cho phép native auto-merge, trong khi steward chủ động không dùng và có đường tắt nó; cần reconcile ở lát cấu hình sau này, không suy rằng mọi PR đã merge qua đường sai. [R34]–[R37][R65][R66]
+
+Phương án dựng một bot merge riêng có vẻ ngắn ở YAML nhưng nhân đôi nơi quyết định quyền, kiểm CI, FIFO và freshness. Phương án mở rộng evaluator dùng lại được các bất biến đã có, có test cho cùng verdict trên CLI/guard/steward và có đường triển khai chỉ báo trước hành động. Đây là lý do chọn phương án thứ hai về tích hợp, không phải quyết định bật policy trong PR nghiên cứu.
+
+### 15.5 Quyền sở hữu và hai luồng cập nhật khung–đích
+
+| Bề mặt | Chủ sở hữu thay đổi | Đường cập nhật và consumer kiểm chứng |
+|---|---|---|
+| Công cụ dev/audit/E2E của khung | Repository X-Templates | Dependabot tại khung; frozen/hash install, lint/typecheck/test/audit và tương thích runtime khung |
+| Manifest/lock của pack starter | Khung trước khi sinh dự án | PR tại khung; scaffold fixture sạch rồi nghiệm thu pack với dependency mới |
+| Manifest/lock ứng dụng sau scaffold | Dự án đích | Dependabot tại đích; giải dependency theo workspace thực và kiểm ứng dụng |
+| Payload `.xtemplates/` | Cơ chế phát hành và cài khung | Nâng bằng release/installer/upgrade có provenance; không để bot ứng dụng sửa vendor payload rời rạc |
+| Workflow được quản lý, có tùy chỉnh tại đích | Khung cung cấp baseline; đích sở hữu phần sửa riêng | Đối chiếu baseline cũ, file đang chạy và baseline mới; giữ thay đổi đích hoặc xuất proposal/conflict |
+| Cấu hình Dependabot tại đích | Đích dựa trên mẫu khung | Sinh từ manifest/lock root thật; nâng bằng diff có kiểm soát, không ghi đè cấu hình riêng |
+
+Installer hiện chỉ chép starter vào repo sạch; file managed/GitHub sử dụng hash để nhận biết thay đổi và có thể sinh `.xtemplates-new`. Bản nghiên cứu giữ cơ chế này làm nền. Starter được nâng ở khung không buộc dự án đã sinh nhận nguyên manifest/lockfile của starter mới. [R38]
+
+**Giao nhau cần xử lý:** Dependabot nâng action pin trong workflow managed làm hash toàn file khác baseline. Nâng khung sau đó không được xem mọi khác biệt là lỗi và ghi đè. Đề xuất reconcile có cấu trúc ở tham chiếu `uses:`: chỉ thay phần do khung quản lý khi phù hợp baseline cũ; giữ job/step riêng; local pin khác phải xác minh upstream/version và báo conflict khi không đủ dữ kiện. Không so SHA theo thứ tự từ điển để suy bản nào mới hơn. Đây là cải tiến cần fixture và review, chưa phải khả năng đã kiểm của installer.
+
+Security dependency của ứng dụng cần được xử lý theo quyền và runbook của chính đích, không phụ thuộc lịch phát hành khung. Điều này không mở quyền rollout khung bị D-610 hoãn: mọi nâng core/canary vẫn giữ điều kiện hiện hành; PR #954 chỉ ghi kế hoạch, không thực thi nhiệm vụ sửa ở các đích.
+
+### 15.6 Kiểm kê manifest và cấu hình tạo PR
+
+Đơn vị kiểm kê là **ecosystem + lock root/workspace + owner + updater + consumer CI**. Dùng registry và metadata installer/pack hiện có; không mở catalog trạng thái riêng. Không đọc được path là `unknown`, không phải kết luận không có manifest. File vendor, fixture, generated example và `.xtemplates/` cần được phân loại theo ownership trước khi tạo block cập nhật.
+
+Các delta đã có bằng chứng:
+
+1. **Workflow mẫu:** block Actions `/` hiện không phủ các YAML ở `framework/templates/` và hai thư mục workflow starter/managed. Upstream `file_fetcher` xử lý `/` như trường hợp riêng cho workflow gốc; custom directory lấy YAML trực tiếp của thư mục ấy, không tự đệ quy toàn cây. Khả năng quét custom directory đã đọc từ source, chưa được chạy thử trên dịch vụ Dependabot của khung. [R33][S51]
+2. **Python E2E của pack:** cần theo dõi `framework/templates/packs/web-api-ts/starter/tests_e2e/requirements.txt`. Các requirements ở gốc không include file đó; trình tìm pip quét directory và một cấp con, sau đó lần theo `-r`/`-c`, không tự tới mọi thư mục sâu. Kiểm consumer audit của file này cùng lúc. [R41][R64][S52]
+3. **Workspace:** x-shop đã sửa về một block npm `/` cho một `pnpm-lock.yaml`; từng khai app con gây PR lệch manifest/lock. Tổng quát hóa kiểm tra lock root từ checker này, không sao chép giả định stack của x-shop vào core. [R49][R50]
+4. **Công cụ CI tại đích:** hotel-manager chỉ khai pip `/security/semgrep`, chưa phủ `.github/requirements-zizmor.txt`; X-Scanner có `scripts/requirements-ci.txt` nhưng không có block pip. Root pip có thể thấy requirements ở một cấp con, nên checker phải hiểu discovery thực, không báo thiếu chỉ vì một file không có block riêng. [R44][R46][R51][R54][S52]
+5. **Toolchain ngoài manifest:** runtime trong workflow, image/digest của service và các pin ngoài phạm vi updater phải có chủ sở hữu, cách kiểm và ngoại lệ rõ. Có npm/pip block không tự chứng minh mọi pin toolchain đã được quản lý.
+
+Ví dụ đề xuất thay block Actions của **khung**, không phải file đã được áp dụng:
+
+```yaml
+- package-ecosystem: github-actions
+  directories:
+    - /
+    - /framework/templates
+    - /framework/templates/packs/web-api-ts/starter/.github/workflows
+    - /framework/templates/packs/web-api-ts/managed/.github/workflows
+  schedule:
+    interval: weekly
+    day: monday
+    time: "09:17"
+    timezone: Asia/Ho_Chi_Minh
+  open-pull-requests-limit: 2
+  cooldown:
+    default-days: 7
+  groups:
+    actions-minor-patch:
+      applies-to: version-updates
+      patterns: ["*"]
+      update-types: [minor, patch]
+```
+
+Validate YAML và xem update log đầu tiên để chứng minh đúng manifest/`uses` được lấy; không khai thêm `/.github/workflows` cạnh `/` gây scan trùng. Giữ major ngoài nhóm routine; `ignore` chỉ theo policy có lý do/điều kiện gỡ, không chặn major vô thời hạn chỉ để ít PR. Cooldown/lịch của đích giữ lựa chọn riêng, không áp 7 ngày lên dự án đã chọn 14 ngày. `open-pull-requests-limit` không là trần WIP toàn repo; báo cả số nhóm và security PR khi đánh giá tải. [S46]
+
+Nhóm nên theo quan hệ tương thích: React/ReactDOM/types trong ứng dụng liên quan; TypeScript và lint/parser; Playwright và dependency trình duyệt/Python liên quan; runtime pack tách tooling khi consumer kiểm khác nhau. Đây là nhóm tương thích về kỹ thuật: `groups` thông thường được khai riêng trong từng ecosystem; quan hệ xuyên npm/Python/browser cần được phối hợp bằng CI và kế hoạch PR, không mặc nhiên là một nhóm Dependabot. Browser binary không tự là manifest do Dependabot quản lý. Một lock root vẫn có thể có nhiều nhóm logic; không vì tách nhóm mà tạo block workspace con làm thiếu lockfile gốc. Security updates dùng policy/nhóm riêng; không gom chúng vào nhóm version updates. [S47]
+
+### 15.7 Phân loại rủi ro trong evaluator hiện hữu
+
+Danh tính bot là một đầu vào. Quyết định phải dựa vào toàn bộ dependency bị đổi, diff thực, manifest/lock tương ứng, policy ở base và evidence của head hiện tại. Title/body/label là dữ liệu hỗ trợ, không cấp quyền và không thay phép kiểm.
+
+| Loại thay đổi | Đường xử lý đề xuất | Bằng chứng tối thiểu |
+|---|---|---|
+| Patch/minor thuộc tập cho phép, chỉ đổi dependency đúng phạm vi | Xét qua mức tự chủ hiện có | Manifest/lock nhất quán, đủ CI theo surface, không có thành viên rủi ro cao bị che trong nhóm |
+| Action hoặc công cụ tác động cổng | Áp review theo effective policy; đề xuất review bổ sung cho thay đổi cổng khi chưa được bao phủ | SHA upstream đúng, thay đổi quyền/runtime của action được kiểm, workflow thật và mẫu có parity |
+| Major, prerelease hoặc `0.x` đổi có thể phá tương thích | Luồng nâng cấp có nghiên cứu/migration; không tự xem SemVer là bảo đảm an toàn | Changelog/migration, impact, sửa code nếu cần, gate và review theo policy |
+| Auth/mật mã/DB/tiền hoặc package nhạy cảm của đích | Phân loại theo tác động dù là patch/minor | Test chuyên biệt; ngoại lệ/rủi ro có nguồn và điều kiện gỡ |
+| Security update | Ưu tiên triage/sửa theo runbook; giữ quyền merge/FIFO | Advisory, bản vá, phạm vi ảnh hưởng, regression và kiểm head hiện tại |
+| Nhóm nhiều loại | Áp điều kiện chặt nhất của mọi thành viên | Metadata đầy đủ, dependency bắc cầu và thay đổi ngoài manifest được đối chiếu |
+| PR bot có commit người/agent thêm hoặc diff ngoài phạm vi | Đánh giá lại như thay đổi có sửa mã; mất ngoại lệ bot khi không còn đủ bằng chứng | Danh sách commit/diff mới, review và CI mới; không bật skip-verification để đi tiếp |
+| Thiếu metadata, lỗi API hoặc chưa xác định consumer CI | Giữ trạng thái chưa đủ điều kiện | Lý do cụ thể và hành động tiếp theo; không suy unknown thành an toàn |
+
+Major không đồng nghĩa luôn phải chờ người: `BASE-DEP-020` đã cho phép luồng nâng cấp trọn vẹn theo mức tự chủ được chọn. Ngược lại, X-Scanner đang L1; tài liệu hay classifier chung không tăng quyền của target đó. [R42][R52][R53]
+
+Nếu dùng `dependabot/fetch-metadata`, đọc `updated-dependencies-json` và giữ verification; `update-type` là mức SemVer cao nhất trong nhóm. Đối chiếu metadata với diff, không dùng phép tìm chuỗi tên package để cho cả nhóm qua. Alert lookup có yêu cầu quyền riêng; không có quyền đọc alert phải ghi chưa xác minh, không suy đây là cập nhật không liên quan bảo mật. [S49]
+
+Core tiếp tục stdlib/CPython theo hợp đồng hiện có. Adapter ecosystem có thể xuất dữ liệu chuẩn hóa qua cơ chế adapter/evidence đang dùng; không parse lockfile phức tạp bằng regex hoặc thêm dependency runtime chỉ để một classifier đọc mọi ecosystem. Nếu cần thêm schema, khóa policy hoặc module, chốt trong SPEC và consumer trước khi triển khai; các tên minh họa ở đây chưa là CLI/config được hỗ trợ.
+
+### 15.8 CI, evidence và quyền controller
+
+Luồng đề xuất dùng cùng state machine: PR mở/synchronize → xác minh repo/author/head/diff → đánh giá dependency và CI → `fix`/`review`/`wait`/`human`/`merge` hiện có → xét FIFO → đọc lại head/base/review/checks → merge ghim SHA → CI trên nhánh đích. Sửa dependency hoặc rebase đổi head phải vô hiệu kết luận cũ; không dùng review của head trước để bỏ qua bước cần thiết.
+
+**Expected checks theo surface:** evaluator hiện đã chờ/chặn check đang có và required contexts; cần bổ sung cách biết check liên quan đáng lẽ phải xuất hiện. Workflow `pack-web-api` có top-level path filter và không là required context; không có check vì chưa trigger không thể được hiểu là đã nghiệm thu pack. Reuse kết quả T-5217 về head/base/tree/workflow/attempt, không dựng một bộ identity riêng. [R40][R65][R31][R32]
+
+| Surface thay đổi | Bằng chứng cần nối |
+|---|---|
+| Dev/audit của khung | Cài yêu cầu hash, lint/typecheck/test đúng `xt.yaml`, audit; compat runtime khi áp dụng |
+| npm/Python E2E của pack | Sinh dự án sạch, frozen/hash install, type/build/test và pack/E2E acceptance cần thiết |
+| Workflow/Action mẫu | Kiểm policy/quyền, fixture quét template, install/package parity và review theo effective policy; phần mở rộng cưỡng chế review cho template phải đặc tả riêng |
+| Ứng dụng đích | Cài đóng băng tại lock root, build/type/test/contract/E2E/audit theo policy đích |
+| Dependency không liên quan surface của check | Kết luận không áp dụng được tính từ policy độc lập, không phải child check mất tích |
+
+Nếu thêm aggregate, workflow chứa aggregate phải luôn có mặt trên sự kiện cần kiểm; job con chạy theo applicability. Aggregate fail khi một child cần thiết bị thiếu/skipped/cancelled hoặc evidence sai candidate; trường hợp không áp dụng có lý do rõ. Đổi tên required check phải cập nhật consumer/ruleset theo thứ tự không làm PR treo `Expected`; fixture kiểm cả ca chưa trigger và ca workflow chạy nhưng job bị skip. [S50]
+
+CI của PR dùng quyền tối thiểu; controller có quyền ghi chỉ chạy code đã tin cậy từ nhánh mặc định, đọc API và không tải/chạy artifact hay dependency của PR. Dependabot-triggered workflow có khác biệt về token/secrets; thử quyền trên đúng event thay vì đưa credential mạnh vào bước chạy PR để chữa lỗi. Không thêm `pull_request_target` như mặc định. Tài liệu GitHub có thay đổi policy cho public repository thuộc diện áp dụng từ 02/12/2026; kiểm lại setting nếu một implementation thật sự cần event này. [R35][S48][S53]
+
+**Thu hẹp ngoại lệ bot:** hotel-manager hiện bỏ qua toàn bộ `pr-policy` job cho bot, bao gồm kiểm bất biến migration/ADR/API. Đề xuất chỉ miễn phần văn bản PR phù hợp; các kiểm bất biến phải chạy cho mọi tác giả, kể cả PR bot được thêm commit. Chưa kết luận có khai thác thực tế từ cấu hình này. [R45]
+
+Corpus triển khai cần có control sạch và lỗi mục tiêu: bot giả; bot có commit thêm; nhóm patch chứa major; package nhạy cảm minor; lockfile không đồng bộ; YAML mẫu không được scan; candidate tự đổi policy; head đổi sau review; thiếu check do path filter; cancelled/neutral/skipped; token/metadata unavailable; L1 không tự merge; PR hợp lệ vẫn được tiến hành. Corpus này bổ sung tình huống cho nhóm identity/policy/evidence ở mục 17, không tạo enum gate hoặc ledger mới.
+
+### 15.9 FIFO, sửa PR, security và số đo
+
+FIFO hiện tại xét PR cùng repo/base, không draft, theo số tăng dần giữa ứng viên còn giữ chỗ: `merge`, `review`, `wait`; `fix`, `human`, stacked/fork/untrusted và một số trường hợp quá TTL ra hàng theo code. PR cần cập nhật base có xử lý riêng. Vì vậy phải báo lý do ra/vào hàng, không mô tả đây là FIFO tuyệt đối mọi PR và không tự mở ngoại lệ mới cho Dependabot. [R36]
+
+Mỗi lượt triage chỉ rõ: head/base đã đọc; nhóm dependency; bằng chứng thiếu/đỏ; verdict; PR chặn trước đó nếu có; nguyên nhân ra hàng; hành động kế tiếp. Giữ cách recheck và concurrency của steward; tránh rebase hàng loạt làm hủy CI và tạo vòng cập nhật lại mọi PR. PR đỏ vì lock/peer cần sửa nguyên nhân; PR đỏ vì hạ tầng cần retry hữu hạn theo runbook hiện có; PR quá rộng có thể tách nhưng phải chứng minh phạm vi được tiếp nhận trước khi đóng bản cũ.
+
+Security updates được xử lý theo alert và bản vá phù hợp, không chờ lịch release khung. Cooldown chỉ dành cho version updates; security grouping là luồng riêng. Triage khẩn cấp không tự cấp quyền vượt FIFO, L1 hoặc các cổng. Nếu PR chặn trước cần đóng/thay thế, ghi lý do và bằng chứng phạm vi; nếu cần ngoại lệ vận hành, dùng thẩm quyền quyết định hiện có. Có `dependabot.yml` không chứng minh dependency graph/alerts/security updates đã bật. [S46][S47]
+
+Khi tác nhân bổ sung commit sửa lock/migration vào PR bot, cập nhật đánh giá danh tính và scope; không giữ đặc quyền chỉ dựa trên tác giả PR ban đầu. Sau merge cần CI nhánh đích và khả năng revert manifest cùng lockfile; nếu bản cũ có lỗ hổng đã xác nhận, rollback phải có phương án giảm thiểu phù hợp, không quay lại bản lỗi như đường lùi mặc định.
+
+Số đo dùng summary/sổ lát hiện hữu: số PR merged/closed/waiting và lý do; tuổi PR routine/security; số lần head/update-branch; CI fail/cancel/retry; thời gian sửa/review; hồi quy và rollback. Tách lỗi có sẵn trên base khỏi lỗi mới của candidate, actual khỏi estimated, thiếu dữ liệu khỏi 0. Không tuyên bố giảm chi phí hoặc tăng an toàn chỉ vì số PR giảm. Nhánh số đo nối FBE-P10/SPEC-slice-ledger khi cần accounting, không là lý do dựng dashboard hoặc queue mới.
+
+### 15.10 Backlog dự án đích và điều kiện mở thực thi
+
+Đây là **backlog đề xuất từ audit chỉ đọc**. Mỗi hành động sau này cần refresh PR/base/checks và scope hợp lệ của repository đích. Rollout cơ chế khung/nâng core/canary vẫn bị D-610 khóa; kế hoạch này không sửa decision đó. Việc sửa dependency ứng dụng trong một nhiệm vụ riêng tiếp tục theo quyền/policy của đích, không được suy là đã được thực thi hoặc được ủy quyền bởi PR #954.
+
+| Đích/PR | Bằng chứng tại snapshot | Công việc sau khi phạm vi được mở | Nghiệm thu và đường lùi |
+|---|---|---|---|
+| x-shop #41 | `react-dom` backend lên 19 trong khi `react` vẫn 18; `quality`/`gate` và kiểm khác đỏ | Kiểm peer của Medusa/React/ReactDOM; xử lý như nâng stack backend, phân biệt storefront đã dùng React 19 | Frozen install/peer/build/test đạt; revert manifest và lock cùng nhau nếu hồi quy [R55] |
+| x-shop #55 và #44 | #55 gom 22 updates, nhiều check đỏ; #44 có phần nâng Medusa 2.22.7 chồng lặp | Lập diff package/file/functional changes, chọn nguồn cho phần trùng, giữ sửa chức năng; chỉ đề xuất đóng PR sau khi chứng minh thay thế đủ | Không mất thay đổi riêng của #44; nhóm đủ nhỏ để chẩn đoán, một lock root; nguyên nhân mọi check chặn được giải quyết; chưa kết luận nguyên nhân CI #55 chỉ từ metadata [R56][R57] |
+| X-Scanner #86 | App gate xanh, OSV đỏ; log 24/11 ghi 8 lỗ hổng/6 package Maven, gồm 2 Critical, 4 High, 2 Medium | So OSV trên base/head, xác định phần có sẵn và mới, sửa theo policy; kiểm setting required checks sống | App/security đạt policy tại head sẽ merge; không coi lỗi scanner là lỗi token hoặc khẳng định PR gây CVE [R58][R61] |
+| X-Scanner #87 | AGP yêu cầu 9.5.2 nhưng lock 9.5.1; Kotlin yêu cầu 2.4.21 nhưng lock 2.4.10 | Refresh Gradle lock theo runbook, review dependency bắc cầu và chạy lại gate | Toolchain ghim cài/build được, lock diff giải thích được; revert dependency và lock theo cặp [R53][R59][R62] |
+| X-Scanner #88 và policy | `image` là dependency cần review riêng dù minor; app gate xanh/OSV đỏ; target L1 | Đi luồng nâng cấp/hồi quy xử lý ảnh; hòa giải runbook với L1; thêm coverage pip cho công cụ CI | Không có tự merge vượt L1; `image` có test thích hợp; chưa nâng core ngoài ngoại lệ phiên bản [R51]–[R54][R60] |
+| hotel-manager | Bot-skip gồm kiểm migration/ADR/API; requirements-zizmor ngoài block pip đang khai; major grouping chưa đồng nhất | Tách thủ tục văn bản khỏi kiểm bất biến, bổ sung pip và reconcile nhóm; giữ tùy chỉnh steward của đích | Bot sửa bất biến sai vẫn bị bắt; dependency PR hợp lệ không bị thủ tục thừa; rollback không khôi phục lỗ hổng skip như cách làm xanh [R44]–[R46] |
+| X-Company | Nhóm prod/dev chưa giới hạn major; ngoại lệ TypeScript do peer; registry lệch core | Nhóm theo tương thích; giữ ignore đến khi có bằng chứng gỡ; đặt cooldown tường minh theo policy; đối soát registry từ target thật | `npm ci`/peer checks đạt, major được phân loại đúng; registry ghi version đã chạy chứ không version mong muốn [R43][R47][R48] |
+
+Thứ tự kỹ thuật ở đích: đối soát chỉ đọc → sửa coverage/consumer và chạy chỉ báo → chứng minh các positive/negative controls → mới mở hành động tự động nếu mức tự chủ cho phép. X-Scanner giữ L1; các đích khác không tự nhận mọi quyền của khung L3. Số PR mở bằng 0 tại hotel-manager/X-Company không miễn kiểm độ phủ hay setting bảo mật.
 
 ## 16. Tiếp nhận tri thức từ stored
 
@@ -962,6 +1129,26 @@ Nguồn task: PLAN optimize, UACM, AEF, eval-ceiling và SPEC ledger. [R15]–[R
 
 Mỗi lát cần định nghĩa done trước sửa: hiện trạng, delta, owner, file, fixture, command/cổng đúng từ repository, evidence, compatibility và rollback. Không hứa deadline ngày/tuần trước khi biết trạng thái queue và năng lực thực thi; đo duration trên các lát đầu để lập lịch có căn cứ.
 
+### 19.5 Bảy gói dependency nối vào lộ trình hiện hành
+
+`DEP-P01`…`DEP-P07` dưới đây là **nhãn gói nghiên cứu, chưa phải task T-ID, issue hay trạng thái đã đăng ký**. Khi triển khai, tra phần đã có, nối Revision 4/PLAN/DECISIONS, đăng ký delta còn thiếu và mở từng lát theo quy trình hiện hành. Không tự xếp toàn bộ nhánh dependency trước pilot UI–API–DB ở mục 18 hoặc thay thứ tự mục 19.4; chỉ nối prerequisite khi pilot thật sự sử dụng surface liên quan.
+
+| Gói | Delta, owner chức năng và home | Phụ thuộc | Đầu ra và phép nghiệm thu | Đường lùi khi triển khai |
+|---|---|---|---|---|
+| **DEP-P01 — Inventory và ownership** | Phần dependency/distribution: đối soát manifest, lock root, workflow và toolchain; dùng registry, metadata installer/pack và policy tại `framework/01-baseline/dependencies.md` | FBE-P01; snapshot mục 2.5 và đọc lại source hiện tại | Bảng surface có owner, updater, consumer CI và source pin; bắt thiếu pip/Action template và workspace trùng; phân biệt absent/unknown; loại payload vendor theo ownership | Hoàn tác metadata/checker mới; không sửa manifest/version chỉ để inventory hết cảnh báo |
+| **DEP-P02 — Config tạo PR** | Phần cấu hình: `.github/dependabot.yml`, `framework/templates/dependabot.yml` và nơi sinh cấu hình đích | DEP-P01; nối FBE-P02 khi đổi semantics | YAML/render hợp lệ; root Actions và nested templates được nhận; pip pack có coverage; minor/patch và major/security được xử lý đúng; update log xác nhận phạm vi; giữ cooldown/ngoại lệ của từng đích | Revert config/generator về bản đã kiểm; PR dư được triage có lý do, không đóng hàng loạt để giảm số liệu backlog |
+| **DEP-P03 — Pin và parity phân phối** | Phần installer/pack: xác định owner của Action pins và reconcile workflow thật/template/starter/managed; bổ sung vào phép kiểm parity hiện có | DEP-P01; phối hợp DEP-P02; nối FBE-P12 và T-5213 theo scope thực | Một pin thay đổi tới đúng bề mặt hoặc tạo drift có hành động; fresh install, upgrade có local edit và package giữ cùng nghĩa; no-op lần hai; không đè custom workflow hoặc làm lùi pin đã xác minh | Revert nguồn pin và bản sinh cùng nhau; chuẩn bị release sửa theo quy trình; không chỉ revert workflow gốc rồi để template lệch |
+| **DEP-P04 — Phân loại và verdict chung** | Phần merge/evaluator: nối dependency policy vào `pr next`/`merge-check`/steward; module nhỏ theo cấu trúc hiện có, core giữ stdlib | DEP-P01, policy DEP-P02; nối FBE-P02/P03 | Corpus toàn nhóm, bot giả/commit thêm, major/prerelease/nhạy cảm, diff ngoài scope, candidate sửa policy, metadata thiếu và head đổi; cùng snapshot cho cùng verdict trên các consumer; patch/minor hợp lệ vẫn tiến hành đúng quyền | Dừng hành động dependency mới, trở về chỉ báo khi cần; giữ FIFO/SHA pin/required checks cũ; rollback không biến PR đang bị chặn thành tự merge |
+| **DEP-P05 — CI theo surface và binding** | Phần CI/adapter: nối install/build/test/audit/pack acceptance tới manifest; aggregate luôn hiện diện khi cần; dùng kết quả audit T-5217 | DEP-P01/P04; P03 cho template parity; nối FBE-P09 tối thiểu và task sửa CI identity thực tế | Cài frozen/hash; fault đúng surface bị bắt; missing/skipped/cancelled/sai head-base-workflow-attempt không pass; N/A có lý do; thay context không gây nhánh treo `Expected`; bot không được miễn kiểm bất biến | Revert workflow và consumer/expected-check mapping theo cặp đã kiểm; giữ cổng đang bảo vệ, không xóa check để làm xanh |
+| **DEP-P06 — Triage, repair, FIFO và security** | Phần vận hành: mở rộng runbook/steward summary và đường xử lý debt hiện có; không có worker/queue phụ | DEP-P04/P05; grouping P02 | Case đầu hàng/cần review/cần sửa/L1/stall/draft có lý do; đọc lại head trước hành động; lock/peer repair được kiểm lại; không rebase mọi PR; security không tự bypass FIFO; PR thay thế giữ đủ scope và chứng cứ | Hoàn tác hành vi/consumer mới gây sai, giữ cơ chế máy đã được phê duyệt; không dùng runbook làm ngoại lệ quyền |
+| **DEP-P07 — Số đo, release và mở rộng có điều kiện** | Phần evidence/distribution: baseline PR/CI/rework trong summary và ledger hiện có; migration/release của framework/templates; chuẩn bị hồ sơ rollout đích | DEP-P02–P06; nối FBE-P10/P12 và runtime ledger theo dependency thực | Báo cả merged/closed/waiting, tuổi PR, fail/cancel/retry và missing; full gate và source/install/package parity trước release; target có current version/policy/rollback; D-610 được thay đổi tường minh trước rollout/canary | Giữ lịch sử evidence; revert/release về bản đã biết tốt; target chưa rollout không có rollback giả; khi mở đích phải giữ pin và đường phục hồi theo ownership |
+
+**Trình tự kỹ thuật:** P01 cấp dữ kiện cho P02/P03/P04; P04 chốt phân loại để P05 xác định bằng chứng; P04/P05 cấp hành vi cho P06; P07 tổng hợp sau P02–P06. P03 có thể làm song song phần độc lập sau khi ownership đã rõ. Đây là phụ thuộc kỹ thuật, không là quyền bỏ thứ tự PR hoặc các task đã được đăng ký.
+
+**Các lát đầu của nhánh khi tới lượt:** (1) inventory chỉ đọc và fixture tái hiện gap; (2) cấu hình coverage/group ở khung kèm update log; (3) classifier chạy chỉ báo trên corpus/PR mẫu; (4) nối consumer và expected checks rồi mới cho hành động đã có quyền; (5) kiểm parity/release. Phần đích ở mục 15.10 được chuẩn bị thành kế hoạch có điều kiện, chưa mở PR/canary.
+
+**Cổng theo loại thay đổi:** PR tài liệu dùng các kiểm tra tài liệu và `scripts/dev-task.sh gate-fast` theo `xt.yaml`; implementation thêm test có ý nghĩa cho chính rủi ro thay đổi và chạy Gate hiện hành; thay workflow/evaluator phải qua các cổng và yêu cầu review thực sự áp dụng. Nhánh DEP đề xuất review cho thay đổi cổng; mọi mở rộng cưỡng chế phải ghi rõ trong SPEC/consumer, không suy rằng tooling, workflow mẫu và evaluator đều đã thuộc immediate review. Full gate, compatibility và parity thực hiện tại lát phát hành khi cần. Lệnh/metadata Dependabot mới phải được kiểm bằng updater thật; schema YAML hợp lệ không chứng minh updater đã lấy đúng manifest. Mọi command/exit code/CI URL ghi vào bằng chứng của đúng candidate, không đánh dấu bảng trên đạt chỉ từ việc merge kế hoạch.
+
 ## 20. Gắn vào G0–G8
 
 Tên và thứ tự gate giữ theo lifecycle hiện tại. Bảng này bổ sung đầu ra cần nối, không tạo một bộ gate song song. [R3]
@@ -995,6 +1182,8 @@ Các đường dẫn dưới đây là nhà hiện hữu phù hợp đã đối 
 | API/auth/integration/worker/reliability | `framework/08-backend/` |
 | Transaction/migration/backup/sensitive data | `framework/09-database/` |
 | CI/review/release | `framework/10-workflow/` |
+| Dependency policy, ownership, lịch cập nhật và ngoại lệ | `framework/01-baseline/dependencies.md`, `framework/12-security/supply-chain.md`, `framework/15-operations/maintenance-and-lifecycle.md`; chi tiết đề xuất tại mục 15.4–15.10 |
+| Dependabot config, workflow mẫu và parity | `.github/dependabot.yml`, `framework/templates/dependabot.yml`, các workflow/template/pack liên quan và `scripts/install.py`; consumer merge hiện có, không thêm controller |
 | Context, loop, worker, stop points | `framework/11-autonomous-loop/` |
 | Agent eval, safety, observability/cost | `framework/13-ai-engineering/` |
 | Contract/E2E/mutation/performance/fixtures | `framework/14-testing-quality/` |
@@ -1020,6 +1209,18 @@ Dùng full candidate identity thay vì tên nhánh trôi. Khi thay nội dung b�
 Với rule semantics, giữ history/ID và đưa migration note. Với adapter, giữ khả năng phát hiện unsupported và rollback phiên bản. Với thử nghiệm context/placement, flag tắt mặc định và rollback đã định. Với schema, kiểm old-reader/new-reader theo phạm vi migration; không buộc viết lại lịch sử nếu contract chỉ thêm dữ liệu quan sát.
 
 Phân phối framework đã kiểm có thể chuẩn bị trong scope hiện tại. Mọi PR nâng repository đích, kể cả canary, vẫn cần thay quyết định D-610 một cách tường minh trước khi mở. Không dùng “pilot” làm tên khác cho rollout bị hoãn.
+
+### 21.4 Phạm vi file của nhánh dependency
+
+| Lát | Nơi triển khai dự kiến sau khi đăng ký | Ranh giới |
+|---|---|---|
+| Inventory/config | Checker trong `scripts/xt_checks/` hoặc module phù hợp; config khung và template | Chỉ dựa manifest/lock/workspace thật; CLI/key mới cần SPEC/consumer, chưa tồn tại vì được nêu ở nghiên cứu |
+| Verdict/repair/FIFO | Evaluator đang ở `scripts/xt.py`, `scripts/xt_merge_queue.py`, `.github/workflows/pr-steward.yml` và runbook hiện có | Giữ một đường quyết định; tách module theo budget, không nhân đôi state hoặc nới quyền |
+| CI/evidence | `.github/workflows/ci.yml`, `dep-audit.yml`, `pack-web-api.yml`, mẫu CI và tests tương ứng | Mapping expected checks độc lập candidate; dùng binding hiện có; review thay đổi cổng |
+| Managed update/parity | `scripts/install.py`, `scripts/xt_pack.py`, workflow/template/pack và tests install/pack/distribution | Giữ target-owned starter/local edit; `.xtemplates-new`/conflict có đường xử lý; fresh install và upgrade đều được kiểm |
+| Target sau khi mở phạm vi | Cấu hình, runbook, checker/CI và lockfile trong chính repository đích | Mỗi target một policy/current pin; không đưa sửa ứng dụng vào payload core; không mở rollout trước điều kiện D-610 |
+
+PR nghiên cứu #954 chỉ cập nhật tài liệu này và mô tả PR. Bảng file là thiết kế cho implementation sau; không thay code, dependency, workflow, ruleset, VERSION hay trạng thái task trong lượt cập nhật kế hoạch.
 
 ## 22. Definition of Done và điều kiện mở rộng
 
@@ -1064,6 +1265,26 @@ Một report hợp lệ chứa failure là đầu ra hữu ích; cổng vẫn ph
 | Nâng target/canary | D-610 được thay đổi tường minh; parity/rollout/rollback sẵn sàng |
 | Chương trình v4 hay control plane khác | Nhu cầu/đánh đổi mới được chứng minh và ADR; không mở vì tên gọi |
 
+### 22.4 Nghiệm thu riêng nhánh dependency
+
+Các tiêu chí dưới là acceptance cho implementation DEP, không phải tuyên bố đã chạy trong PR tài liệu. Chọn theo applicability của từng lát; không buộc mọi target hoàn tất trước khi một lát framework độc lập được nghiệm thu.
+
+| Điều kiện | Ca hợp lệ cần nhận | Ca sai/thiếu cần bắt |
+|---|---|---|
+| Đủ coverage và đúng lock root | Một pnpm workspace dùng lock gốc; pip/Action template đúng consumer | Block app con thiếu root lock; nested requirements/workflow mẫu bị bỏ sót; scan nhầm vendor/fixture |
+| Phân loại toàn PR | Nhóm patch/minor đủ điều kiện đi qua policy hiện có | Một major/prerelease/package nhạy cảm trong group bị coi là routine |
+| Danh tính và phạm vi | PR bot thật, repo/commit/diff đúng | Tên/label giả; bot PR có commit ngoài điều kiện tin cậy; code hoặc permission thay ngoài scope |
+| Policy độc lập | Đọc policy/base đã được phê duyệt | Candidate đổi cấu hình, ngoại lệ, threshold hoặc required checks để tự xanh |
+| CI thực sự đủ | Đúng install/test/audit/acceptance ở candidate đang xét | Check thiếu do paths, skipped/cancelled/neutral sai policy, evidence của head/base/workflow/attempt khác |
+| Review/FIFO/quyền | Patch/minor hợp lệ ở đầu hàng được xử lý; L1 giữ bước người | Workflow thoát immediate review; stale head vẫn merge; dependency tự vượt hàng hoặc tăng L1 thành L3 |
+| Repair có kiểm chứng | Lock/migration được sửa và kiểm lại toàn bộ delta cần thiết | Chỉ re-run khi constraint vẫn sai; thêm commit nhưng dùng review/metadata cũ |
+| Bất biến ứng dụng | Bot PR hợp lệ được miễn thủ tục văn bản phù hợp | Bot sửa migration/ADR/API sai vẫn qua vì skip toàn job |
+| Security đúng nghĩa | Bản vá theo alert/policy, phân biệt baseline và regression | Đợi cooldown routine cho security; scanner failure bị xem là xanh; chưa đọc alert bị xem là không có CVE |
+| Ownership và parity | Fresh install/upgrade/package giữ semantics, no-op lặp lại, local edit được bảo toàn | Copy lock starter đè ứng dụng; sửa payload `.xtemplates/` bằng bot đích; pin/workflow drift không được báo |
+| Số đo và rollout | Báo scope/denominator/missing, actual CI, version thật; rollout có quyết định hợp lệ | Ít PR bị coi là an toàn hơn; registry ghi version mong muốn; dùng canary để vượt D-610 |
+
+Hồ sơ nghiệm thu mỗi lát gồm source revision, policy, danh sách case, kết quả control đúng/sai, command/exit code hoặc CI URL, giới hạn, cách rollback và tác động phân phối. Nếu điều kiện quyền hoặc setting chưa xác minh, giữ trạng thái chưa mở cho hành động đó; không đánh dấu cả chương trình thất bại hoặc tự nới quyền.
+
 ## 23. Đối chiếu độ bao phủ hai tài liệu
 
 Mục đích của bảng là cho thấy nội dung đã được hợp nhất vào đâu, không giữ hai lộ trình cạnh nhau.
@@ -1091,12 +1312,14 @@ Mục đích của bảng là cho thấy nội dung đã được hợp nhất v
 
 Các ý được giữ dưới dạng có điều kiện—memory mới, dashboard, OTel, adaptive compaction, dispatch hoặc canary—không bị bỏ sót. Chúng được đặt đúng sau bằng chứng và quyền cần thiết, thay vì xuất hiện như công việc phải làm ngay.
 
+Nghiên cứu Dependabot là phần bổ sung sau hai đầu vào I1/I2, được ghim riêng tại mục 2.5. Nó nối vào supply chain (15.4–15.10), cùng roadmap (19.5), home/parity (21.4) và acceptance (22.4); không được gán ngược là nội dung của hai attachment hoặc thay các phụ thuộc đã có.
+
 ## 24. Nguồn và giới hạn nghiên cứu
 
 ### 24.1 Cách hiểu citation
 
 - **I**: hai tài liệu người dùng cung cấp, được đọc như tài liệu nghiên cứu.
-- **R**: repository/metadata đã đối soát; X-Templates ghim tại `916a8d12fc674b2e54cd2f9a162e22b20e90f42d`, stored tại `85682280e11f4e3dbc6e07bd0a094dfa018956fe`, trừ release và cập nhật base PR R31/R32 ghi rõ mốc riêng.
+- **R**: repository/metadata đã đối soát; nghiên cứu gốc X-Templates ghim tại `916a8d12fc674b2e54cd2f9a162e22b20e90f42d`, stored tại `85682280e11f4e3dbc6e07bd0a094dfa018956fe`. Release, R31/R32 và nguồn Dependabot R33–R66 dùng mốc riêng ở mục 2.4–2.5/24.6; nguồn API/PR/ruleset/log có ngày đối soát, không coi URL động là snapshot bất biến.
 - **S**: nguồn chuẩn, tài liệu chính thức hoặc nghiên cứu gốc được kiểm trong đợt này.
 
 Nguồn web có thể đổi sau ngày chốt. Trước mỗi lát triển khai đụng API/standard/toolchain, kiểm lại phiên bản và ghi delta. Nguồn nghiên cứu bên ngoài cung cấp cơ chế hoặc phương pháp; các quyết định tích hợp vào X-Templates trong tài liệu này là đề xuất phân tích, không phải kết quả benchmark của repository.
@@ -1106,6 +1329,8 @@ Nguồn web có thể đổi sau ngày chốt. Trước mỗi lát triển khai 
 Hai attachment được rà soát toàn bộ về chủ đề và các luận điểm chính. Việc đối soát repository tập trung vào rule, contract, PLAN, starter code và handoff liên quan; không phải audit toàn bộ codebase hoặc toàn catalog stored. Các tiêu chuẩn ISO chỉ được kiểm phiên bản/phạm vi qua thông tin công khai; không tuyên bố đã kiểm toàn bộ điều khoản trả phí.
 
 Các rủi ro UI/API nêu từ source cần fault fixture để nâng từ code-read lên reproduced. Không có số đo runtime, benchmark, hiệu quả cache, năng suất, usability hoặc incident mới được tạo trong nghiên cứu. Đợt nghiên cứu không triển khai các thay đổi chức năng, rule, schema, rollout, permission hoặc cấu hình mặc định được đề xuất. Commit tài liệu và các kiểm tra phục vụ PR được ghi riêng trong PR.
+
+Phần Dependabot bổ sung audit mẫu bốn đích và đối soát một số log/check-run sẵn có, không audit mọi target hoặc chạy lại CI ứng dụng. Hành vi discovery của updater được đọc từ source upstream; ví dụ cấu hình cần thử bằng update log của dịch vụ khi triển khai. Chưa chứng thực toàn bộ settings security/required checks ở các đích; không suy trạng thái từ file mẫu hoặc từ việc không có PR mở. Giữ các giới hạn này khi dùng backlog/acceptance để đăng ký task.
 
 **Đầu ra của bản nâng cấp là một thiết kế có thể triển khai và nghiệm thu:** có điểm bắt đầu, home, phụ thuộc, control đúng/sai, cách giữ bằng chứng, điều kiện release và điều kiện mở rộng. Thành công triển khai phải được chứng minh bằng các phép kiểm đã chỉ ra, không bằng độ dài của bản kế hoạch.
 
@@ -1210,6 +1435,25 @@ Tài liệu đầu vào do chủ dự án cung cấp; không đính kèm hai b�
 - [S44 — OWASP — LLM Top 10 2026][S44]
 - [S45 — OWASP — Agentic Applications Top 10 2026][S45]
 
+### 24.6 Nguồn bổ sung cho Dependabot — đối soát 30/11/2026
+
+File khung R33–R42, R64/R65 ghim tại `4e74f702b463ab280807a94b6b083e672c7c0435`; registry R43 cùng mốc. File target ghim theo bảng 2.5. R37/R55–R63/R66 là metadata hoặc run có ngày kiểm; trước tác động phải refresh. S51/S52 là source upstream đã đọc, không là bằng chứng updater SaaS đã chạy thành công trên config đề xuất.
+
+- [R33 — Dependabot của khung][R33]; [R34 — policy xt.yaml][R34]; [R35 — steward][R35]; [R36 — FIFO evaluator][R36].
+- [R37 — ruleset sống main][R37]; [R38 — installer và ownership][R38]; [R39 — mẫu Dependabot cho đích][R39].
+- [R40 — pack acceptance workflow][R40]; [R41 — dependency audit workflow][R41]; [R42 — baseline dependency policy][R42]; [R43 — registry đích][R43].
+- [R44 — hotel-manager config][R44]; [R45 — bot-skip trong pr-policy][R45]; [R46 — requirements-zizmor][R46].
+- [R47 — X-Company config và ngoại lệ TypeScript][R47]; [R48 — core version thực tế][R48].
+- [R49 — x-shop config/lock root][R49]; [R50 — checker workspace][R50].
+- [R51 — X-Scanner config][R51]; [R52 — policy L1][R52]; [R53 — runbook dependency][R53]; [R54 — requirements CI][R54].
+- [R55 — x-shop #41][R55]; [R56 — x-shop #55][R56]; [R57 — x-shop #44][R57].
+- [R58 — X-Scanner #86][R58]; [R59 — X-Scanner #87][R59]; [R60 — X-Scanner #88][R60].
+- [R61 — log OSV ngày 24/11][R61]; [R62 — log Gradle ngày 24/11][R62]; [R63 — X-Templates #953 đã merge][R63].
+- [R64 — requirements E2E của starter][R64]; [R65 — evaluator merge hiện hữu][R65]; [R66 — metadata repository khung][R66].
+- [S46 — GitHub: Dependabot options][S46]; [S47 — security updates][S47]; [S48 — Dependabot token/secrets trên Actions][S48].
+- [S49 — dependabot/fetch-metadata và verification][S49]; [S50 — required status checks][S50].
+- [S51 — discovery của github-actions updater][S51]; [S52 — discovery của pip updater][S52]; [S53 — bảo mật và policy pull_request_target][S53].
+
 [R1]: https://github.com/www-donghanhcungban-org/X-Templates/blob/916a8d12fc674b2e54cd2f9a162e22b20e90f42d/AGENTS.md "X-Templates — AGENTS và quy tắc vận hành"
 [R2]: https://github.com/www-donghanhcungban-org/X-Templates/blob/916a8d12fc674b2e54cd2f9a162e22b20e90f42d/xt.yaml "X-Templates — xt.yaml"
 [R3]: https://github.com/www-donghanhcungban-org/X-Templates/blob/916a8d12fc674b2e54cd2f9a162e22b20e90f42d/framework/00-method/lifecycle.md "Lifecycle G0–G8"
@@ -1289,3 +1533,46 @@ Tài liệu đầu vào do chủ dự án cung cấp; không đính kèm hai b�
 
 [R31]: https://github.com/www-donghanhcungban-org/X-Templates/blob/f907c2db3f336782ed325b97c4792b65c2fed0ec/docs/autopilot/PLAN-optimize-2026-11-29.md "PLAN optimize tại base PR"
 [R32]: https://github.com/www-donghanhcungban-org/X-Templates/blob/f907c2db3f336782ed325b97c4792b65c2fed0ec/research/2026-11-30-ci-evidence-identity-audit.md "Audit T-5217 tại base PR"
+
+[R33]: https://github.com/www-donghanhcungban-org/X-Templates/blob/4e74f702b463ab280807a94b6b083e672c7c0435/.github/dependabot.yml "Dependabot của khung"
+[R34]: https://github.com/www-donghanhcungban-org/X-Templates/blob/4e74f702b463ab280807a94b6b083e672c7c0435/xt.yaml "Policy merge của khung"
+[R35]: https://github.com/www-donghanhcungban-org/X-Templates/blob/4e74f702b463ab280807a94b6b083e672c7c0435/.github/workflows/pr-steward.yml "Steward hiện hữu"
+[R36]: https://github.com/www-donghanhcungban-org/X-Templates/blob/4e74f702b463ab280807a94b6b083e672c7c0435/scripts/xt_merge_queue.py "FIFO evaluator"
+[R37]: https://github.com/www-donghanhcungban-org/X-Templates/rules/25128933 "Ruleset sống, đối soát 2026-11-30"
+[R38]: https://github.com/www-donghanhcungban-org/X-Templates/blob/4e74f702b463ab280807a94b6b083e672c7c0435/scripts/install.py "Installer và ownership"
+[R39]: https://github.com/www-donghanhcungban-org/X-Templates/blob/4e74f702b463ab280807a94b6b083e672c7c0435/framework/templates/dependabot.yml "Mẫu Dependabot của đích"
+[R40]: https://github.com/www-donghanhcungban-org/X-Templates/blob/4e74f702b463ab280807a94b6b083e672c7c0435/.github/workflows/pack-web-api.yml "Pack acceptance workflow"
+[R41]: https://github.com/www-donghanhcungban-org/X-Templates/blob/4e74f702b463ab280807a94b6b083e672c7c0435/.github/workflows/dep-audit.yml "Dependency audit workflow"
+[R42]: https://github.com/www-donghanhcungban-org/X-Templates/blob/4e74f702b463ab280807a94b6b083e672c7c0435/framework/01-baseline/dependencies.md "Baseline dependency policy"
+[R43]: https://github.com/www-donghanhcungban-org/X-Templates/blob/4e74f702b463ab280807a94b6b083e672c7c0435/docs/ops/registry.json "Registry dự án đích"
+[R44]: https://github.com/www-donghanhcungban-org/hotel-manager/blob/f6f6640708372917a9c459d222e8f1847025cd48/.github/dependabot.yml "hotel-manager Dependabot"
+[R45]: https://github.com/www-donghanhcungban-org/hotel-manager/blob/f6f6640708372917a9c459d222e8f1847025cd48/.github/workflows/pr-policy.yml "hotel-manager bot-skip và kiểm bất biến"
+[R46]: https://github.com/www-donghanhcungban-org/hotel-manager/blob/f6f6640708372917a9c459d222e8f1847025cd48/.github/requirements-zizmor.txt "hotel-manager requirements-zizmor"
+[R47]: https://github.com/www-donghanhcungban-org/X-Company/blob/90b78d331886d318e4e5bdc307cf0af8ae389dd4/.github/dependabot.yml "X-Company Dependabot"
+[R48]: https://github.com/www-donghanhcungban-org/X-Company/blob/90b78d331886d318e4e5bdc307cf0af8ae389dd4/.xtemplates/VERSION "X-Company core version"
+[R49]: https://github.com/www-donghanhcungban-org/x-shop/blob/be710a2f3f6f19abafcdc1719ffe23db7655d4f6/.github/dependabot.yml "x-shop Dependabot và workspace"
+[R50]: https://github.com/www-donghanhcungban-org/x-shop/blob/be710a2f3f6f19abafcdc1719ffe23db7655d4f6/scripts/check-dependabot.mjs "x-shop checker"
+[R51]: https://github.com/www-donghanhcungban-org/X-Scanner/blob/867ce13f2265c4e376115ef67c35d894a906c612/.github/dependabot.yml "X-Scanner Dependabot"
+[R52]: https://github.com/www-donghanhcungban-org/X-Scanner/blob/867ce13f2265c4e376115ef67c35d894a906c612/xt.yaml "X-Scanner policy L1"
+[R53]: https://github.com/www-donghanhcungban-org/X-Scanner/blob/867ce13f2265c4e376115ef67c35d894a906c612/docs/ops/dependency-updates.md "X-Scanner runbook dependency"
+[R54]: https://github.com/www-donghanhcungban-org/X-Scanner/blob/867ce13f2265c4e376115ef67c35d894a906c612/scripts/requirements-ci.txt "X-Scanner requirements CI"
+[R55]: https://github.com/www-donghanhcungban-org/x-shop/pull/41 "x-shop PR 41"
+[R56]: https://github.com/www-donghanhcungban-org/x-shop/pull/55 "x-shop PR 55"
+[R57]: https://github.com/www-donghanhcungban-org/x-shop/pull/44 "x-shop PR 44"
+[R58]: https://github.com/www-donghanhcungban-org/X-Scanner/pull/86 "X-Scanner PR 86"
+[R59]: https://github.com/www-donghanhcungban-org/X-Scanner/pull/87 "X-Scanner PR 87"
+[R60]: https://github.com/www-donghanhcungban-org/X-Scanner/pull/88 "X-Scanner PR 88"
+[R61]: https://github.com/www-donghanhcungban-org/X-Scanner/actions/runs/45339074399/job/138258070591 "Log OSV ngày 2026-11-24"
+[R62]: https://github.com/www-donghanhcungban-org/X-Scanner/actions/runs/45339223206/job/138258551803 "Log Gradle ngày 2026-11-24"
+[R63]: https://github.com/www-donghanhcungban-org/X-Templates/pull/953 "X-Templates PR 953"
+[R64]: https://github.com/www-donghanhcungban-org/X-Templates/blob/4e74f702b463ab280807a94b6b083e672c7c0435/framework/templates/packs/web-api-ts/starter/tests_e2e/requirements.txt "Requirements E2E của starter"
+[R65]: https://github.com/www-donghanhcungban-org/X-Templates/blob/4e74f702b463ab280807a94b6b083e672c7c0435/scripts/xt.py "Evaluator merge hiện hữu"
+[R66]: https://api.github.com/repos/www-donghanhcungban-org/X-Templates "Repository metadata, đối soát 2026-11-30"
+[S46]: https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference "GitHub Dependabot options"
+[S47]: https://docs.github.com/en/code-security/concepts/supply-chain-security/dependabot-security-updates "GitHub Dependabot security updates"
+[S48]: https://docs.github.com/en/code-security/reference/supply-chain-security/troubleshoot-dependabot/dependabot-on-actions "GitHub Dependabot token và secrets"
+[S49]: https://github.com/dependabot/fetch-metadata "Dependabot metadata và verification"
+[S50]: https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks "GitHub required status checks"
+[S51]: https://github.com/dependabot/dependabot-core/blob/main/github_actions/lib/dependabot/github_actions/file_fetcher.rb "Source discovery của GitHub Actions updater, đọc 2026-11-30"
+[S52]: https://github.com/dependabot/dependabot-core/blob/main/python/lib/dependabot/python/shared_file_fetcher.rb "Source discovery của pip updater, đọc 2026-11-30"
+[S53]: https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target "GitHub pull_request_target security và event policy"
