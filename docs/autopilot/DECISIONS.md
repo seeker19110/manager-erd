@@ -1576,3 +1576,10 @@
 - Chọn: Sửa 🟠 có bản sửa nhỏ và 🟢 rẻ; chấp nhận có hạn phần cần thiết kế (A1 + AUD-HAR-634/635/637), nối T-5243/T-5244
 - Lý do (tiêu chí chất lượng cuối): (1) đúng và an toàn: chia sẻ CPU mặc định tắt (XT_CPU_SHARE=on mới bật), client cũ chỉ ảnh hưởng máy nhiều bản khung khi bật; fence thủ công có sẵn; sửa dở trong cổng ký rủi ro hơn chấp nhận có hạn. (2) giữ đường lùi. T-5243/T-5244 đã có nhà trong PLAN-resource.
 - Đường lùi: đổi trạng thái các dòng AUD-HAR thành mở và sửa ở T-5243/T-5244 trước 2027-01-21
+
+### D-679 · 2026-11-30T18:46:14+00:00 · Cắt 3.39.0 ngay sau audit delta và #971, hay chờ T-5241…T-5244 của PLAN-resource?
+
+- Phương án: (1) Cắt 3.39.0 bây giờ: 0 🔴, các 🟠 đã sửa hoặc chấp nhận có hạn, release-check hết FAIL · (2) Chờ hết PLAN-resource rồi cắt một bản lớn
+- Chọn: Cắt 3.39.0 bây giờ: 0 🔴, các 🟠 đã sửa hoặc chấp nhận có hạn, release-check hết FAIL
+- Lý do (tiêu chí chất lượng cuối): (1) đúng và an toàn: máy kiểm xanh, bản chia nhỏ dễ lùi hơn; (2) giữ đường lùi: tag đảo ngược được bằng bản vá; (3) chia sẻ CPU mặc định tắt nên phần dở dang (T-5241…5244) không chạm dự án đích; (5) tốc độ chỉ phá hoà.
+- Đường lùi: đặt VERSION về 3.38.0, gỡ mục [3.39.0] khỏi CHANGELOG; nếu đã gắn tag thì phát hành 3.39.1 sửa tiếp, không xoá tag
