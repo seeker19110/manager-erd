@@ -282,6 +282,18 @@ class ProtocolTest(unittest.TestCase):
         e = reg.propose(no_epoch, 1, 2, 0)
         self.assertEqual((e["epoch"], e["memory_mib"]), (1, 0))
 
+    def test_malformed_lease_counts_refused_not_crash(self):
+        bare = {"nonce": TAG, "epoch": 1, "jobs": 2}
+        for applied in (None, "2", True, 2.0, -1):
+            odd = {**bare} if applied is None else {**bare, "applied": applied}
+            with self.subTest(applied=applied), self.assertRaises(reg.Refused):
+                reg.propose(odd, 2, 1, 0)
+        pending = {"epoch": 4, "target": 1}
+        for patch in ({"jobs": None}, {"jobs": "2"}, {"target": None}, {"target": "1"}):
+            odd = {**reg.propose(self.e, 4, 2, 0), "pending": pending, **patch}
+            with self.subTest(patch=patch), self.assertRaises(reg.Refused):
+                reg.acknowledge(odd, TAG, 4, 2)
+
     def test_view_of_old_and_new_leases(self):
         old = reg.view({"pid": 3, "jobs": 2})
         self.assertEqual((old["target"], old["applied"], old["pending_reclaim"], old["state"]), (2, 2, 0, None))

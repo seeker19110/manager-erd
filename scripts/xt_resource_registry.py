@@ -5,7 +5,8 @@ Hợp đồng phiên bản: `registry.json` mang `schema` (bố cục sổ) và 
 giao thức 2 là tập cha của lease giao thức 1 (`pid`, `start`, `jobs`, `cpus`, `usable`, `memory_mib`), nên client cũ vẫn
 thấy và tôn trọng lease mới (cầu tương thích). Chặn client cũ: `fence` nâng `min_protocol` và đặt `job-fence.json` (khớp
 glob lease của client giao thức 1, không có `pid` → client đó dừng admission vì "lease CPU hỏng"); đường lùi: `unfence`.
-Sổ hỏng, `schema` lạ, domain khác, symlink hay chủ sai → từ chối có lý do, không bao giờ đọc thành sổ trống."""
+Sổ hỏng, `schema` lạ, domain khác → từ chối có lý do, không bao giờ đọc thành sổ trống. Symlink hay chủ sai chỉ được kiểm
+ở `registry.json` (`read_owned`); lease `job-*.json` hiện đọc không kiểm symlink/chủ (nợ AUD-HAR-634)."""
 
 from __future__ import annotations
 
@@ -17,7 +18,7 @@ import stat
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeIs
 
 SCHEMA = 1
 PROTOCOL = 2  # 1 = lease T-5082/T-5238 (không định danh, không epoch); 2 = lease có nonce/boot/epoch/target-applied
@@ -122,7 +123,7 @@ def store(path: Path, data: Mapping[str, object]) -> None:
 
 
 def read_owned(path: Path) -> object:
-    """JSON của một tệp sổ: không theo symlink, phải là tệp thường của đúng người dùng; thiếu → None; hỏng → Refused.
+    """JSON của một tệp sổ (dùng cho `registry.json`; lease `job-*.json` chưa qua hàm này): không theo symlink, phải là tệp thường của đúng người dùng; thiếu → None; hỏng → Refused.
     Đúng chủ nhưng dư bit ghi của nhóm/người khác (bản trước ghi theo umask 002) → sửa về 0600 rồi đọc."""
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
@@ -280,7 +281,7 @@ def lease(base: Mapping[str, Any], jobs: int, epoch: int, cost: int) -> dict[str
     }
 
 
-def count(value: object, low: int) -> bool:
+def count(value: object, low: int) -> TypeIs[int]:
     return type(value) is int and low <= value <= MAX_JOBS
 
 
@@ -292,6 +293,9 @@ def propose(e: Mapping[str, Any], epoch: int, target: int, borrowed: int) -> dic
         raise Refused("target/borrowed không hợp lệ")
     if type(e.get("epoch")) is int and epoch <= e["epoch"]:
         raise Refused(f"cập nhật epoch {epoch} cũ (lease ở epoch {e['epoch']})")
+    applied = e.get("applied")
+    if not count(applied, 0):
+        raise Refused("lease thiếu hoặc sai kiểu `applied`: không nhận cập nhật")
     pending = {"epoch": epoch, "target": target}
     return {
         **e,
@@ -299,7 +303,7 @@ def propose(e: Mapping[str, Any], epoch: int, target: int, borrowed: int) -> dic
         "target": target,
         "borrowed": borrowed,
         "pending": pending,
-        **reserve(e, target, e["applied"]),
+        **reserve(e, target, applied),
     }
 
 
@@ -313,9 +317,11 @@ def acknowledge(e: Mapping[str, Any], tag: str, epoch: int, applied: int) -> dic
         raise Refused("không có cập nhật nào chờ ack")
     if pending.get("epoch") != epoch:
         raise Refused(f"ack epoch {epoch} cũ; đang chờ epoch {pending.get('epoch')}")
-    if not count(applied, 1) or applied > e["jobs"]:
-        raise Refused(f"ack {applied} worker vượt phần đang giữ ({e['jobs']})")
-    target = e["target"]
+    jobs, target = e.get("jobs"), e.get("target")
+    if not count(jobs, 0) or not count(target, 1):
+        raise Refused("lease thiếu hoặc sai kiểu `jobs`/`target`: không nhận ack")
+    if not count(applied, 1) or applied > jobs:
+        raise Refused(f"ack {applied} worker vượt phần đang giữ ({jobs})")
     left = pending if applied > target else None
     return {**e, "applied": applied, "pending": left, **reserve(e, target, applied)}
 

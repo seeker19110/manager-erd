@@ -3,8 +3,8 @@
 Stop hook chặn mọi lượt dừng khi verdict còn `continue`/`verify` và tăng `iterations`, nên phiên dừng để CHỜ CI,
 subagent hay `merge-watch` tốn một vòng và một lượt model rỗng. `loop wait --reason …` ghi khoá `wait` vào state;
 lượt Stop kế (kể cả lượt do chính Stop hook kích — D-677) được cho dừng, không tính vòng, khi khoá còn hạn, tiến trình `--pid`
-(nếu khai) còn sống và chưa vượt `max_waits` lần cho dừng mỗi vòng. Lệnh tiến triển (`loop record/decide/defer/block/
-resolve/unblock/stop`) xoá khoá. `core` là module `xt` (state, khoá, giờ), truyền vào để không import vòng.
+(nếu khai) còn sống và chưa vượt `max_waits` lần cho dừng mỗi vòng. Lệnh tiến triển (`PROGRESS_CMDS`: record, decide, decide-prod,
+defer, block, resolve, unblock, resume, verify, stop) xoá khoá. `core` là module `xt` (state, khoá, giờ), truyền vào để không import vòng.
 """
 
 from __future__ import annotations

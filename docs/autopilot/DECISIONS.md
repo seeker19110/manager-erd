@@ -1569,3 +1569,10 @@
 - Chọn: b: bỏ điều kiện cờ; chỉ dựa vào hạn ttl, pid sống và max_waits
 - Lý do (tiêu chí chất lượng cuối): Phương án a làm cả bản sửa vô dụng đúng ở lần dừng thứ hai (câu nhắc dạy dùng loop wait rồi dừng, hook lại chặn). Cho dừng là hướng an toàn, không tạo vòng chặn vô hạn; trần ttl/pid/max_waits đã đủ chống lách (tiêu chí 1+4). c phức tạp hơn mà không thêm an toàn. Chưa xác minh bằng phiên thật: cần đo sau khi cài.
 - Đường lùi: thêm lại điều kiện stop_hook_active ở _hook_turn trong xt_loop_wait.py (1–3 dòng)
+
+### D-678 · 2026-11-30T17:35:34+00:00 · Audit delta 3.39.0 (41f26d83..7c9d2d62): sửa hay chấp nhận từng phát hiện? (🟠 client giao thức 1 xoá lease RECOVERY; nợ 🟢 #967 AUD-HAR-634/635/637)
+
+- Phương án: (1) Sửa hết trong đợt này (auto-fence, đọc lease qua read_owned, thiết kế lại dev-task.sh) · (2) Sửa 🟠 có bản sửa nhỏ và 🟢 rẻ; chấp nhận có hạn phần cần thiết kế (A1 + AUD-HAR-634/635/637), nối T-5243/T-5244
+- Chọn: Sửa 🟠 có bản sửa nhỏ và 🟢 rẻ; chấp nhận có hạn phần cần thiết kế (A1 + AUD-HAR-634/635/637), nối T-5243/T-5244
+- Lý do (tiêu chí chất lượng cuối): (1) đúng và an toàn: chia sẻ CPU mặc định tắt (XT_CPU_SHARE=on mới bật), client cũ chỉ ảnh hưởng máy nhiều bản khung khi bật; fence thủ công có sẵn; sửa dở trong cổng ký rủi ro hơn chấp nhận có hạn. (2) giữ đường lùi. T-5243/T-5244 đã có nhà trong PLAN-resource.
+- Đường lùi: đổi trạng thái các dòng AUD-HAR thành mở và sửa ở T-5243/T-5244 trước 2027-01-21

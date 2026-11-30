@@ -8,6 +8,7 @@ import contextlib
 import io
 import json
 import os
+import shutil
 import sys
 import threading
 import unittest
@@ -171,6 +172,52 @@ class SliceSourcesE2ETest(SliceSourcesTestBase):
         self.pr_next(mergeable="CONFLICTING")
         self.assertEqual(self.kinds().count("pr"), 2)  # PR 7 vẫn ở lát đã thấy nó trước
         self.assertNotIn("pr", self.kinds("PLAN-e2e/T-0001"))
+
+    def review(self, *extra: str, head: str = "a") -> None:  # head khác nhau: tránh dedupe của sổ review
+        self.ok(
+            "pr", "reviewed", "--pr", "7", "--head", head * 40, "--clean", "--reviewer-model", "claude-opus-4-1",
+            "--author-model", "claude-sonnet-4-5", "--no-publish", *extra,
+        )  # fmt: skip
+
+    def test_pr_and_merge_stay_in_pr_slice_when_review_lands_in_newer_slice(self):
+        """Phiên làm tiếp lát kế khi PR chờ: review vào lát hiện tại, nhưng `pr`/`merged` không đi theo review.
+        Cả hai thứ tự tên lát (tên lát của PR đứng sau và đứng trước lát kế theo thứ tự tên tệp)."""
+        for first, later in (("T-0001", "T-0010"), ("T-0010", "T-0001")):
+            with self.subTest(pr_slice=first):
+                shutil.rmtree(self.folder(), ignore_errors=True)
+                self.init("--force")
+                self.green(first)
+                self.pr_next()
+                self.green(later)  # bằng chứng mới nhất giờ thuộc lát kế
+                self.review("--slice", f"PLAN-e2e/{later}", head=first[-1])
+                self.pr_next(state="MERGED")
+                mine, other = f"PLAN-e2e/{first}", f"PLAN-e2e/{later}"
+                self.assertEqual(self.kinds(mine).count("merged"), 1)
+                self.assertIn("pr", self.kinds(mine))
+                self.assertEqual(self.kinds(other).count("review"), 1)
+                self.assertNotIn("merged", self.kinds(other))
+                self.assertNotIn("pr", self.kinds(other))
+
+    def test_review_without_slice_goes_to_pr_slice(self):
+        for first, later in (("T-0001", "T-0010"), ("T-0010", "T-0001")):
+            with self.subTest(pr_slice=first):
+                shutil.rmtree(self.folder(), ignore_errors=True)
+                self.init("--force")
+                self.green(first)
+                self.pr_next()
+                self.green(later)
+                self.review(head=first[-1])  # không --slice: tra lát của PR, không rơi về lát hiện tại
+                self.assertEqual(self.kinds(f"PLAN-e2e/{first}").count("review"), 1)
+                self.assertNotIn("review", self.kinds(f"PLAN-e2e/{later}"))
+
+    def test_pr_slice_falls_back_to_first_event_then_current_slice(self):
+        core = sys.modules["xt"]
+        self.init()
+        self.green("T-0010")
+        self.assertEqual(xt_slice.pr_slice(core, self.repo, "7"), SLICE_A)  # chưa có sự kiện: lát hiện tại
+        xt.slice_append(self.repo, "PLAN-e2e/T-0001", "review", "pr reviewed", "7", {})
+        xt.slice_append(self.repo, SLICE_A, "merged", "pr next", "7", {})
+        self.assertEqual(xt_slice.pr_slice(core, self.repo, "7"), "PLAN-e2e/T-0001")  # không có `pr`: sự kiện đầu
 
     def test_outside_a_loop_nothing_is_written_and_nothing_is_said(self):
         """Ngoài vòng autopilot không có lát (như `pr reviewed`): bỏ qua im, mã thoát giữ nguyên."""

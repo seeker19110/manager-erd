@@ -76,15 +76,25 @@ def on_init(core: ModuleType, base: Path, plan: str) -> None:
             append(core, base, sid, "requirement", "loop init", sid, {"text": text})
 
 
+def pr_slice(core: ModuleType, base: Path, n: str) -> str | None:
+    """Lát của PR `n`: lát của sự kiện `pr` đầu tiên (theo `ref`), không thì của sự kiện đầu của PR, không thì lát của task
+    có bằng chứng mới nhất. Không lấy sự kiện cuối: làm tiếp lát kế khi PR chờ (LOOP-DESIGN-029) sẽ kéo PR sang lát mới."""
+    mine = [ev for ev in events(core, base) if ev["ref"] == n and ev["kind"] in ("pr", "review", "merged")]
+    first = next((ev for ev in mine if ev["kind"] == "pr"), mine[0] if mine else None)
+    if first:
+        return str(first["slice"])
+    current: str | None = core.current_slice(base)
+    return current
+
+
 def on_pr(core: ModuleType, base: Path, pr: Doc, d: Doc) -> None:
     """`pr next`: sự kiện `pr` lần đầu thấy PR rồi mỗi lần verdict hay `mergeable` đổi (`mergeable` nuôi
-    `ever_conflicted_pr_rate`); `merged` một lần khi PR đã merge. Lát = lát đã có sự kiện của PR, không thì lát của task
-    có bằng chứng mới nhất (như `pr reviewed`)."""
+    `ever_conflicted_pr_rate`); `merged` một lần khi PR đã merge. Lát = `pr_slice` (lát của sự kiện `pr` đầu của PR)."""
     n = str(d.get("pr") or pr.get("number") or "")
     if not n:
         return
     mine = [ev for ev in events(core, base) if ev["ref"] == n and ev["kind"] in ("pr", "review", "merged")]
-    sid = mine[-1]["slice"] if mine else core.current_slice(base)
+    sid = pr_slice(core, base, n)
     data = {"verdict": d.get("verdict"), "head": str(d.get("head") or ""), "mergeable": pr.get("mergeable")}
     last = next((ev["data"] for ev in reversed(mine) if ev["kind"] == "pr"), None)
     if last is None or (last.get("verdict"), last.get("mergeable")) != (data["verdict"], data["mergeable"]):
