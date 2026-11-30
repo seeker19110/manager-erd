@@ -1470,3 +1470,10 @@
 - Chọn: A: chấp nhận có hạn 2027-01-21, sửa ở task đăng ký sau
 - Lý do (tiêu chí chất lượng cuối): Ruleset main có 5 check bắt buộc nên 618 không trúng ở repo khung; không job nào trùng tên giữa workflow nên 617 chưa va chạm thật; xt.py ở trần dòng và hướng sửa 618 đổi thiết kế (danh mục check ở xt.yaml) cần SPEC (tiêu chí 1-3)
 - Đường lùi: Mở lại hai dòng sổ thành mở và đăng ký task sửa
+
+### D-664 · 2026-11-30T03:40:28+00:00 · Nợ rà #952 (T-5219): chưa thử thật trên Git Bash và cảnh báo hook ra stderr
+
+- Phương án: (1) A: ghi nợ AUD-HAR-622 (🟠) và 623 (🟢) chấp nhận có hạn 2027-01-21 · (2) B: chặn #952 tới khi có runner Windows
+- Chọn: A: ghi nợ AUD-HAR-622 (🟠) và 623 (🟢) chấp nhận có hạn 2027-01-21
+- Lý do (tiêu chí chất lượng cuối): Bản sửa đã kiểm bằng mô phỏng symlink và bộ biến thể đóng, review sạch 0 đỏ, 21 test cổng commit cũ xanh, không hồi quy Linux; không có runner Windows trong CI, thử thật cần người hoặc máy Windows (tiêu chí 1-2)
+- Đường lùi: Mở lại dòng sổ thành mở và đăng ký task thử thật trên Git Bash
