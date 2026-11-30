@@ -4,7 +4,7 @@
 
 ## Đang làm
 
-- 2026-11-29 **3.37.0 cắt bản** (D-654): 156 commit từ v3.36.0; [audit delta](docs/ops/AUDIT-REPORT-2026-11-29-delta.md) sáu lô — 1 🔴 sửa (AUD-CODE-070, #926), 11 🟠 chấp nhận hạn 2026-12-15/31, 27 🟢 mở. **Đã phát hành**: tag `v3.37.0` ở `297e7bf5` (workflow_dispatch 2026-11-29; App phát hành mới + bypass ruleset tag; `release-verify` hợp lệ). Sau phát hành: sửa AUD-HAR-595/596 (guard), mở lại #925 (T-5219); T-5041 vẫn mở. 3.36.0: tag `v3.36.0` ở `42f3c64b`.
+- 2026-11-29 **3.37.0 cắt bản** (D-654): 156 commit từ v3.36.0; [audit delta](docs/ops/AUDIT-REPORT-2026-11-29-delta.md) sáu lô — 1 🔴 sửa (AUD-CODE-070, #926), 11 🟠 chấp nhận hạn 2026-12-15/31, 27 🟢 mở. **Đã phát hành**: tag `v3.37.0` ở `297e7bf5` (workflow_dispatch 2026-11-29; App phát hành mới + bypass ruleset tag). Sau đó: AUD-HAR-595/596 sửa, mở lại #925 (T-5219); T-5041 mở.
 - **Factory**: [MVP ghi chú](docs/ops/FACTORY-PILOT-1.md) có bốn ca xanh (#699); quyền triển khai, trần duyệt và G7 đã nối (#701); `feedback routine-check` (#700). Điều kiện vận hành và số đo còn thiếu ở [PLAN](docs/autopilot/PLAN-factory-e2e.md).
 - **Guard** (#704, D-530): chặn đường lách tag phiên bản (`--follow-tags`, `fetch` vào `refs/tags/`, cụm cờ `gh release`, glob) — AUD-SEC-996/997 (#704), 999 (#707) đã sửa. Nợ 🟢: AUD-HAR-449/450/451/455/456, AUD-SEC-998, AUD-TEST-133/135, AUD-XFEAT-050.
 - Dự án đích ([registry](docs/ops/registry.json)): X-Company, xboss, dhcb, x-shop và hotel-manager ở 3.34.0; X-Scanner giữ 3.29.0 (D-609); X-Agents loại khỏi đích (D-610). [Pilot lọc tầng](research/2026-11-20-hotel-floor-pilot.md) từ checkout đến merge mất 18 phút 11 giây. Còn mở bài kiểm host Codex/Gemini.
@@ -34,7 +34,7 @@
 - Coverage cục bộ < 100 % khi `coverage` cài ở site người dùng: hook chạy `python3 -I` nên tiến trình con không được đo — CI là cổng coverage (đo 2026-11-05).
 
 ## Bàn giao phiên
-- 2026-11-27: #865/#866 (T-5082) đã merge; còn số đo WSL2 (AUD-HAR-581).
-- 2026-11-26: #822 `e6cb6da` (AUD-HAR-542); AUD-HAR-541 **mở** (#861 đã sửa một phần; còn nullglob, glob trong ref/refspec và phụ thuộc ruleset tag T-4007). Nợ: AUD-HAR-567/568.
-- Mốc `main` `42f3c64` (#765; tag `v3.36.0` cùng commit). Cắt bản: CPython 3.15.2 (`dev-task.sh bootstrap`, `XT_PYTHON`); ký bằng `python3 scripts/xt.py release-sign --note …`. "Tiếp tục": đọc [sổ audit](docs/ops/AUDIT-STATUS.md) và CHANGELOG.
+- 2026-11-30 (trước khi tắt máy): #967 (T-5239) đã sửa 🔴 umask + 2 🟠, chờ rà lại rồi merge. Nhánh `fix/stop-hook-wait` (D-671/677, `loop wait`, Stop hook không đốt vòng) đã đẩy, chưa PR (LOOP-STOP-031). Sau đó cắt 3.39.0 (`release-check` NO-GO: verify, tree, review_debt). `loop` BLOCKED: người `unblock`/`resolve`.
+- Mốc `main` `64ed03c9` (#966). Mở: AUD-HAR-541, 567/568, 581.
+- Cắt bản: CPython 3.15.2 (`dev-task.sh bootstrap`, `XT_PYTHON`); ký bằng `python3 scripts/xt.py release-sign --note …`. "Tiếp tục": đọc [sổ audit](docs/ops/AUDIT-STATUS.md) và CHANGELOG.
 - Container mới: `scripts/dev-task.sh setup`; trước khi đẩy `gate-fast`, CI là cổng đầy đủ. Gate cục bộ: `coverage` và `pip` phải ở site-packages của `python3` (hook chạy `python3 -I`) — venv đầu PATH; G7 cần `fetch --unshallow --tags`; `release-check` chạy ở worktree sạch.
