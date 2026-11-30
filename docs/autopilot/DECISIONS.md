@@ -1499,3 +1499,24 @@
 - Chọn: A: PLAN-resource riêng 8 task (đợt 0 làm ngay, đợt 2 chờ ADR và số đo), RM2-08/09/10 chưa đăng ký
 - Lý do (tiêu chí chất lượng cuối): Tài liệu tự ghi mọi thuật toán, ngưỡng và ước lượng là giả thuyết chưa đo; đổi chính sách cấp phát cần ADR nối tiếp D-630/D-633/D-636 và benchmark độc lập; khoảng trống B, C đã tự kiểm trên mã nên đợt 0 an toàn phát hành riêng (tiêu chí 1-3)
 - Đường lùi: Bỏ PLAN-resource-2026-11-30, ghi Ngừng dùng cho T-5237..T-5244; không có mã nào đổi ở lát này
+
+### D-668 · 2026-11-30T12:27:24+00:00 · T-5240: hồ sơ không có cận cấu hình thì độ tin cậy xử lý thế nào?
+
+- Phương án: (1) dùng ước lượng hồ sơ, gắn low_confidence; có cận thì lấy max(ước lượng, cận) · (2) coi như needs_profile: job chạy lần đầu phải chờ
+- Chọn: dùng ước lượng hồ sơ, gắn low_confidence; có cận thì lấy max(ước lượng, cận)
+- Lý do (tiêu chí chất lượng cuối): Chưa nối vào đường chạy nên chưa gây hại; needs_profile làm job đầu tiên không bao giờ có hồ sơ (kẹt). Cờ low_confidence cho phép T-5241/T-5244 đo rồi siết. Tiêu chí 1+3.
+- Đường lùi: đổi sang needs_profile trong xt_resource_policy.py, một hàm confidence
+
+### D-669 · 2026-11-30T12:27:25+00:00 · T-5240: số worker từ CPU phân số (3,5 CPU) tính RAM theo ceil hay floor?
+
+- Phương án: (1) ceil: 4 worker, tính RAM cho 4 · (2) floor: 3 worker, ít RAM hơn
+- Chọn: ceil: 4 worker, tính RAM cho 4
+- Lý do (tiêu chí chất lượng cuối): Tính RAM theo ceil không bao giờ đặt cọc thiếu (an toàn trước OOM, tiêu chí 1); phí CPU phân số nhỏ và là chuyện tốc độ (tiêu chí 5).
+- Đường lùi: đổi ceil thành floor trong hàm tính worker
+
+### D-670 · 2026-11-30T12:27:27+00:00 · T-5240: ngưỡng aging chưa có trong SPEC thì xử lý thế nào?
+
+- Phương án: (1) trường bắt buộc của Budget, không có giá trị mặc định; bổ sung SPEC khi có số đo · (2) đặt mặc định đề xuất trong mã
+- Chọn: trường bắt buộc của Budget, không có giá trị mặc định; bổ sung SPEC khi có số đo
+- Lý do (tiêu chí chất lượng cuối): Không bịa số chưa đo (P1, SPEC ghi mọi số là đề xuất); bắt buộc truyền vào để chỗ gọi phải chọn có ý thức. Tiêu chí 1+3.
+- Đường lùi: thêm mặc định vào Budget sau khi T-5241 có dữ liệu
