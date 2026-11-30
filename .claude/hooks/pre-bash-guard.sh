@@ -113,7 +113,7 @@ git_dir_of() { # $1=toplevel (vật lý) $2=--git-dir|--git-common-dir
   phys "$d"
 }
 
-# T-5219 (AUD-HAR-617): mọi phép so đường dẫn ở nhánh commit so DẠNG VẬT LÝ (`pwd -P`), không so chuỗi git in ra.
+# T-5219 (AUD-HAR-621): mọi phép so đường dẫn ở nhánh commit so DẠNG VẬT LÝ (`pwd -P`), không so chuỗi git in ra.
 # Windows Git Bash: git in `C:/x` (cả `--git-dir`, tệp `gitdir` của worktree), `pwd -P` in `/c/x`, CLAUDE_PROJECT_DIR có thể
 # là `C:\x` — so chuỗi thì checkout chính thành "repo ngoài dự án" và cổng bị bỏ lặng lẽ. `cd -P` của Git Bash nhận cả
 # `C:/x`, `c:\x`, `/c/x`; trên POSIX gộp symlink và `/` cuối. Không vào được thư mục → 1, không in gì.

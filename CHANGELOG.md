@@ -6,7 +6,7 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
-- AUD-HAR-617 (🟠, T-5219): cổng commit của `pre-bash-guard.sh` so đường dẫn ở dạng vật lý (`cd -P && pwd -P`, nhận `C:/`/`C:\` là tuyệt đối) ở cả checkout chính lẫn `same_repo_root`; trước đây Windows Git Bash (`C:/x` của git ≠ `/c/x` của `pwd -P`) coi checkout chính là repo ngoài dự án và bỏ cổng không báo; không chuẩn hoá được thì in cảnh báo. Dự án đích: cài lại harness (`install.py`) để cổng commit chạy trên Git Bash; không phải sửa cấu hình.
+- AUD-HAR-621 (🟠, T-5219): cổng commit của `pre-bash-guard.sh` so đường dẫn ở dạng vật lý (`cd -P && pwd -P`, nhận `C:/`/`C:\` là tuyệt đối) ở cả checkout chính lẫn `same_repo_root`; trước đây Windows Git Bash (`C:/x` của git ≠ `/c/x` của `pwd -P`) coi checkout chính là repo ngoài dự án và bỏ cổng không báo; không chuẩn hoá được thì in cảnh báo. Dự án đích: cài lại harness (`install.py`) để cổng commit chạy trên Git Bash; không phải sửa cấu hình.
 
 ## [3.38.0] - 2026-11-30
 

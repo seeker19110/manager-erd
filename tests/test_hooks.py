@@ -808,7 +808,7 @@ exit $rc
 
 
 class CommitGatePathSpellingTest(CommitGateWorktreeBase):
-    """AUD-HAR-617 (T-5219): Windows Git Bash — `--show-toplevel` (`C:/…`) khác chuỗi với `pwd -P` (`/c/…`) của cùng thư
+    """AUD-HAR-621 (T-5219): Windows Git Bash — `--show-toplevel` (`C:/…`) khác chuỗi với `pwd -P` (`/c/…`) của cùng thư
     mục → checkout chính bị coi là "repo ngoài dự án", mặc định thoát 0 KHÔNG chạy cổng. Bộ sinh biến thể ĐÓNG: mỗi cách
     viết trong SPELLS × checkout chính/worktree trong/ngoài gốc × gốc dự án viết thường/viết cùng kiểu; repo khác vẫn
     không chạy cổng; đường không chuẩn hoá được thì nói ra."""
