@@ -1,0 +1,2392 @@
+{
+  "schema": 1,
+  "repository": "www-donghanhcungban-org/X-Templates",
+  "snapshot_sha": "64ed03c924a0e3172a49d642bbbe7077c3f4db9e",
+  "fetched_at_utc": "2026-11-30T16:01:43Z",
+  "fetched_at_note": "Retrieval and path classification completed by clock reading 2026-11-30 16:01:43 UTC; collection began after 15:59:59 UTC clock reading.",
+  "selection": "30 merged PRs selected from latest 50 closed PRs ordered by updated descending, then sorted by merged_at descending. Selected numbers 937..966.",
+  "collection_sources": [
+    "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls?state=closed&sort=updated&direction=desc&per_page=50"
+  ],
+  "limitations": [
+    "Marker counts are observed GitHub issue-comment markers, not proven valid approvals or LLM invocation counts.",
+    "No markers does not establish absence of local review, unrecorded review, phase audit, or native approvals.",
+    "No cost/token/local elapsed-time data available in this census.",
+    "Current path-only classification is not historical/full merge eligibility and does not evaluate settings, identities, policy content, or CI evidence."
+  ],
+  "prs": [
+    {
+      "number": 966,
+      "title": "fix(resource): giữ chỗ chuỗi đang chạy, nén cpu_min, kẹp cpu_max (AUD-HAR-630..633)",
+      "merged_at": "2026-11-30T14:50:53Z",
+      "merge_commit_sha": "64ed03c924a0e3172a49d642bbbe7077c3f4db9e",
+      "head_sha": "c77cf1155adc1faa55c8ebf4b26337cbf5de2fe9",
+      "base_sha": "d3e4bd29e2a19b687678e52e8653f465d2b84a3e",
+      "url": "https://github.com/www-donghanhcungban-org/X-Templates/pull/966",
+      "sources": {
+        "files": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/966/files?per_page=100",
+        "comments": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/issues/966/comments?per_page=100",
+        "native_reviews": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/966/reviews?per_page=100"
+      },
+      "files_pages": 1,
+      "files_may_be_truncated": false,
+      "files": [
+        {
+          "path": "CHANGELOG.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 1,
+          "deletions": 0
+        },
+        {
+          "path": "PROGRESS.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 1,
+          "deletions": 1
+        },
+        {
+          "path": "docs/ops/AUDIT-STATUS.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 4,
+          "deletions": 4
+        },
+        {
+          "path": "scripts/xt_resource_policy.py",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 62,
+          "deletions": 26
+        },
+        {
+          "path": "tests/fixtures/autonomy/scope.json",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 7,
+          "deletions": 0
+        },
+        {
+          "path": "tests/test_resource_policy.py",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 60,
+          "deletions": 0
+        }
+      ],
+      "comments_pages": 1,
+      "comments_may_be_truncated": false,
+      "issue_comment_count": 0,
+      "markers": [],
+      "native_reviews_pages": 1,
+      "native_reviews_may_be_truncated": false,
+      "native_reviews": [],
+      "marker_count": 0,
+      "marker_verdict_counts": {
+        "clean": 0,
+        "blocking": 0,
+        "inconclusive": 0,
+        "debt": 0
+      },
+      "distinct_reviewed_heads": [],
+      "native_review_count": 0,
+      "native_review_state_counts": {},
+      "path_only_classification": {
+        "immediate_paths": [],
+        "gate_paths": [],
+        "declared_risk_paths": [
+          "scripts/xt_resource_policy.py"
+        ],
+        "risk_tags": [],
+        "docs_only": false,
+        "release_version_path": false
+      }
+    },
+    {
+      "number": 965,
+      "title": "docs(ops): ghi sổ RM2 — tick T-5238/T-5240, D-668…670, nợ rà #964 (AUD-HAR-630…633)",
+      "merged_at": "2026-11-30T14:27:21Z",
+      "merge_commit_sha": "d3e4bd29e2a19b687678e52e8653f465d2b84a3e",
+      "head_sha": "1433900f315ce6b6b631b38227b18aaca7ca3436",
+      "base_sha": "a91567d50f8c6f4518dff2695f0322eba33fea4a",
+      "url": "https://github.com/www-donghanhcungban-org/X-Templates/pull/965",
+      "sources": {
+        "files": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/965/files?per_page=100",
+        "comments": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/issues/965/comments?per_page=100",
+        "native_reviews": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/965/reviews?per_page=100"
+      },
+      "files_pages": 1,
+      "files_may_be_truncated": false,
+      "files": [
+        {
+          "path": "PROGRESS.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 2,
+          "deletions": 2
+        },
+        {
+          "path": "docs/autopilot/DECISIONS.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 21,
+          "deletions": 0
+        },
+        {
+          "path": "docs/autopilot/PLAN-resource-2026-11-30.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 2,
+          "deletions": 2
+        },
+        {
+          "path": "docs/ops/AUDIT-STATUS.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 4,
+          "deletions": 0
+        }
+      ],
+      "comments_pages": 1,
+      "comments_may_be_truncated": false,
+      "issue_comment_count": 0,
+      "markers": [],
+      "native_reviews_pages": 1,
+      "native_reviews_may_be_truncated": false,
+      "native_reviews": [],
+      "marker_count": 0,
+      "marker_verdict_counts": {
+        "clean": 0,
+        "blocking": 0,
+        "inconclusive": 0,
+        "debt": 0
+      },
+      "distinct_reviewed_heads": [],
+      "native_review_count": 0,
+      "native_review_state_counts": {},
+      "path_only_classification": {
+        "immediate_paths": [],
+        "gate_paths": [],
+        "declared_risk_paths": [
+          "docs/autopilot/PLAN-resource-2026-11-30.md"
+        ],
+        "risk_tags": [],
+        "docs_only": true,
+        "release_version_path": false
+      }
+    },
+    {
+      "number": 964,
+      "title": "feat(resource): hàm chính sách thuần cho CPU và RAM theo phiên, chuỗi, pha (T-5240)",
+      "merged_at": "2026-11-30T14:13:43Z",
+      "merge_commit_sha": "a91567d50f8c6f4518dff2695f0322eba33fea4a",
+      "head_sha": "4ba1b5035371af800c7c8b3e853fa33b432c919b",
+      "base_sha": "e0bd848cd4110dcf64b51b4bd4c23ebce2c78d2c",
+      "url": "https://github.com/www-donghanhcungban-org/X-Templates/pull/964",
+      "sources": {
+        "files": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/964/files?per_page=100",
+        "comments": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/issues/964/comments?per_page=100",
+        "native_reviews": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/964/reviews?per_page=100"
+      },
+      "files_pages": 1,
+      "files_may_be_truncated": false,
+      "files": [
+        {
+          "path": "CHANGELOG.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 1,
+          "deletions": 0
+        },
+        {
+          "path": "scripts/install.py",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 1,
+          "deletions": 0
+        },
+        {
+          "path": "scripts/xt_pack.py",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 1,
+          "deletions": 0
+        },
+        {
+          "path": "scripts/xt_resource_policy.py",
+          "previous_path": null,
+          "status": "added",
+          "additions": 410,
+          "deletions": 0
+        },
+        {
+          "path": "tests/test_resource_policy.py",
+          "previous_path": null,
+          "status": "added",
+          "additions": 335,
+          "deletions": 0
+        },
+        {
+          "path": "xt.yaml",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 1,
+          "deletions": 1
+        }
+      ],
+      "comments_pages": 1,
+      "comments_may_be_truncated": false,
+      "issue_comment_count": 1,
+      "markers": [
+        {
+          "version": 2,
+          "head": "4ba1b5035371af800c7c8b3e853fa33b432c919b",
+          "verdict": "clean",
+          "created_at": "2026-11-30T14:13:12Z",
+          "source_url": "https://github.com/www-donghanhcungban-org/X-Templates/pull/964#issuecomment-7281025184"
+        }
+      ],
+      "native_reviews_pages": 1,
+      "native_reviews_may_be_truncated": false,
+      "native_reviews": [],
+      "marker_count": 1,
+      "marker_verdict_counts": {
+        "clean": 1,
+        "blocking": 0,
+        "inconclusive": 0,
+        "debt": 0
+      },
+      "distinct_reviewed_heads": [
+        "4ba1b5035371af800c7c8b3e853fa33b432c919b"
+      ],
+      "native_review_count": 0,
+      "native_review_state_counts": {},
+      "path_only_classification": {
+        "immediate_paths": [
+          "xt.yaml"
+        ],
+        "gate_paths": [
+          "xt.yaml"
+        ],
+        "declared_risk_paths": [
+          "scripts/install.py",
+          "scripts/xt_pack.py",
+          "scripts/xt_resource_policy.py"
+        ],
+        "risk_tags": [],
+        "docs_only": false,
+        "release_version_path": false
+      }
+    },
+    {
+      "number": 963,
+      "title": "test(guard): cô lập mạng cho test_guard_signoff13 như signoff12 (AUD-TEST-123)",
+      "merged_at": "2026-11-30T13:55:14Z",
+      "merge_commit_sha": "e0bd848cd4110dcf64b51b4bd4c23ebce2c78d2c",
+      "head_sha": "3061c02b79847710d32f14eaed7c8a0599a57bda",
+      "base_sha": "39283e4f9860099573d6d49e7e67be825ce11013",
+      "url": "https://github.com/www-donghanhcungban-org/X-Templates/pull/963",
+      "sources": {
+        "files": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/963/files?per_page=100",
+        "comments": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/issues/963/comments?per_page=100",
+        "native_reviews": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/963/reviews?per_page=100"
+      },
+      "files_pages": 1,
+      "files_may_be_truncated": false,
+      "files": [
+        {
+          "path": "tests/test_guard_signoff13.py",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 5,
+          "deletions": 0
+        }
+      ],
+      "comments_pages": 1,
+      "comments_may_be_truncated": false,
+      "issue_comment_count": 0,
+      "markers": [],
+      "native_reviews_pages": 1,
+      "native_reviews_may_be_truncated": false,
+      "native_reviews": [],
+      "marker_count": 0,
+      "marker_verdict_counts": {
+        "clean": 0,
+        "blocking": 0,
+        "inconclusive": 0,
+        "debt": 0
+      },
+      "distinct_reviewed_heads": [],
+      "native_review_count": 0,
+      "native_review_state_counts": {},
+      "path_only_classification": {
+        "immediate_paths": [],
+        "gate_paths": [],
+        "declared_risk_paths": [],
+        "risk_tags": [],
+        "docs_only": false,
+        "release_version_path": false
+      }
+    },
+    {
+      "number": 962,
+      "title": "perf(cpu-share): lấy mẫu CPU ngoài khoá và đánh thức hàng chờ khi trả lease (T-5238)",
+      "merged_at": "2026-11-30T12:45:13Z",
+      "merge_commit_sha": "39283e4f9860099573d6d49e7e67be825ce11013",
+      "head_sha": "b1a42153f26b8eac4fdde90addbbc1c2b61c69b7",
+      "base_sha": "66424722b17de19c4ec5b6acea4ab9a60f684b97",
+      "url": "https://github.com/www-donghanhcungban-org/X-Templates/pull/962",
+      "sources": {
+        "files": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/962/files?per_page=100",
+        "comments": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/issues/962/comments?per_page=100",
+        "native_reviews": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/962/reviews?per_page=100"
+      },
+      "files_pages": 1,
+      "files_may_be_truncated": false,
+      "files": [
+        {
+          "path": "CHANGELOG.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 1,
+          "deletions": 0
+        },
+        {
+          "path": "scripts/xt_cpu_share.py",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 153,
+          "deletions": 38
+        },
+        {
+          "path": "tests/shard-weights.json",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 849,
+          "deletions": 710
+        },
+        {
+          "path": "tests/test_cpu_share.py",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 165,
+          "deletions": 5
+        }
+      ],
+      "comments_pages": 1,
+      "comments_may_be_truncated": false,
+      "issue_comment_count": 0,
+      "markers": [],
+      "native_reviews_pages": 1,
+      "native_reviews_may_be_truncated": false,
+      "native_reviews": [],
+      "marker_count": 0,
+      "marker_verdict_counts": {
+        "clean": 0,
+        "blocking": 0,
+        "inconclusive": 0,
+        "debt": 0
+      },
+      "distinct_reviewed_heads": [],
+      "native_review_count": 0,
+      "native_review_state_counts": {},
+      "path_only_classification": {
+        "immediate_paths": [],
+        "gate_paths": [],
+        "declared_risk_paths": [
+          "scripts/xt_cpu_share.py"
+        ],
+        "risk_tags": [],
+        "docs_only": false,
+        "release_version_path": false
+      }
+    },
+    {
+      "number": 961,
+      "title": "docs(spec): hợp đồng định lượng ngân sách CPU/RAM theo phiên, chuỗi, pha (T-5237)",
+      "merged_at": "2026-11-30T10:38:34Z",
+      "merge_commit_sha": "66424722b17de19c4ec5b6acea4ab9a60f684b97",
+      "head_sha": "e537c2512e95b2d62de834e7a2c1bacd10032521",
+      "base_sha": "926710751b75c10cdbf6fca0da0462381b216c31",
+      "url": "https://github.com/www-donghanhcungban-org/X-Templates/pull/961",
+      "sources": {
+        "files": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/961/files?per_page=100",
+        "comments": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/issues/961/comments?per_page=100",
+        "native_reviews": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/961/reviews?per_page=100"
+      },
+      "files_pages": 1,
+      "files_may_be_truncated": false,
+      "files": [],
+      "comments_pages": 1,
+      "comments_may_be_truncated": false,
+      "issue_comment_count": 0,
+      "markers": [],
+      "native_reviews_pages": 1,
+      "native_reviews_may_be_truncated": false,
+      "native_reviews": [],
+      "marker_count": 0,
+      "marker_verdict_counts": {
+        "clean": 0,
+        "blocking": 0,
+        "inconclusive": 0,
+        "debt": 0
+      },
+      "distinct_reviewed_heads": [],
+      "native_review_count": 0,
+      "native_review_state_counts": {},
+      "path_only_classification": {
+        "immediate_paths": [],
+        "gate_paths": [],
+        "declared_risk_paths": [],
+        "risk_tags": [],
+        "docs_only": false,
+        "release_version_path": false
+      }
+    },
+    {
+      "number": 960,
+      "title": "docs(spec): hợp đồng định lượng ngân sách CPU/RAM theo phiên, chuỗi, pha (T-5237)",
+      "merged_at": "2026-11-30T10:16:38Z",
+      "merge_commit_sha": "926710751b75c10cdbf6fca0da0462381b216c31",
+      "head_sha": "85d91cda53b988fa9fc7ddbeac1508bea6d0ce93",
+      "base_sha": "c63c38c0f331d615d098bb6f9cad29cd175b7764",
+      "url": "https://github.com/www-donghanhcungban-org/X-Templates/pull/960",
+      "sources": {
+        "files": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/960/files?per_page=100",
+        "comments": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/issues/960/comments?per_page=100",
+        "native_reviews": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/960/reviews?per_page=100"
+      },
+      "files_pages": 1,
+      "files_may_be_truncated": false,
+      "files": [
+        {
+          "path": "docs/autopilot/PLAN-resource-2026-11-30.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 1,
+          "deletions": 1
+        },
+        {
+          "path": "docs/specs/SPEC-resource-budget.md",
+          "previous_path": null,
+          "status": "added",
+          "additions": 257,
+          "deletions": 0
+        }
+      ],
+      "comments_pages": 1,
+      "comments_may_be_truncated": false,
+      "issue_comment_count": 0,
+      "markers": [],
+      "native_reviews_pages": 1,
+      "native_reviews_may_be_truncated": false,
+      "native_reviews": [],
+      "marker_count": 0,
+      "marker_verdict_counts": {
+        "clean": 0,
+        "blocking": 0,
+        "inconclusive": 0,
+        "debt": 0
+      },
+      "distinct_reviewed_heads": [],
+      "native_review_count": 0,
+      "native_review_state_counts": {},
+      "path_only_classification": {
+        "immediate_paths": [],
+        "gate_paths": [],
+        "declared_risk_paths": [
+          "docs/autopilot/PLAN-resource-2026-11-30.md"
+        ],
+        "risk_tags": [],
+        "docs_only": true,
+        "release_version_path": false
+      }
+    },
+    {
+      "number": 959,
+      "title": "docs(plan): hợp nhất nghiên cứu CPU/RAM toàn chuỗi thành PLAN-resource, 8 task (D-667)",
+      "merged_at": "2026-11-30T09:59:33Z",
+      "merge_commit_sha": "c63c38c0f331d615d098bb6f9cad29cd175b7764",
+      "head_sha": "ab97f6abe84192afa831dd21163863ea900efad8",
+      "base_sha": "dd1e3ad138f4f2386b8dbca8d16c838ebc3d1988",
+      "url": "https://github.com/www-donghanhcungban-org/X-Templates/pull/959",
+      "sources": {
+        "files": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/959/files?per_page=100",
+        "comments": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/issues/959/comments?per_page=100",
+        "native_reviews": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/959/reviews?per_page=100"
+      },
+      "files_pages": 1,
+      "files_may_be_truncated": false,
+      "files": [
+        {
+          "path": "PROGRESS.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 2,
+          "deletions": 2
+        },
+        {
+          "path": "docs/autopilot/DECISIONS.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 7,
+          "deletions": 0
+        },
+        {
+          "path": "docs/autopilot/PLAN-resource-2026-11-30.md",
+          "previous_path": null,
+          "status": "added",
+          "additions": 38,
+          "deletions": 0
+        }
+      ],
+      "comments_pages": 1,
+      "comments_may_be_truncated": false,
+      "issue_comment_count": 0,
+      "markers": [],
+      "native_reviews_pages": 1,
+      "native_reviews_may_be_truncated": false,
+      "native_reviews": [],
+      "marker_count": 0,
+      "marker_verdict_counts": {
+        "clean": 0,
+        "blocking": 0,
+        "inconclusive": 0,
+        "debt": 0
+      },
+      "distinct_reviewed_heads": [],
+      "native_review_count": 0,
+      "native_review_state_counts": {},
+      "path_only_classification": {
+        "immediate_paths": [],
+        "gate_paths": [],
+        "declared_risk_paths": [
+          "docs/autopilot/PLAN-resource-2026-11-30.md"
+        ],
+        "risk_tags": [],
+        "docs_only": true,
+        "release_version_path": false
+      }
+    },
+    {
+      "number": 958,
+      "title": "docs(research): phân bổ CPU RAM cho toàn chuỗi và nhiều phiên",
+      "merged_at": "2026-11-30T09:43:24Z",
+      "merge_commit_sha": "dd1e3ad138f4f2386b8dbca8d16c838ebc3d1988",
+      "head_sha": "90b562c4ce468a8464768885d2150e17df206497",
+      "base_sha": "dca8d0bc427c17f2d97b6a6fc3fdb7c108c92383",
+      "url": "https://github.com/www-donghanhcungban-org/X-Templates/pull/958",
+      "sources": {
+        "files": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/958/files?per_page=100",
+        "comments": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/issues/958/comments?per_page=100",
+        "native_reviews": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/958/reviews?per_page=100"
+      },
+      "files_pages": 1,
+      "files_may_be_truncated": false,
+      "files": [
+        {
+          "path": "research/2026-11-30-cpu-ram-commit-optimization.md",
+          "previous_path": null,
+          "status": "added",
+          "additions": 1241,
+          "deletions": 0
+        }
+      ],
+      "comments_pages": 1,
+      "comments_may_be_truncated": false,
+      "issue_comment_count": 0,
+      "markers": [],
+      "native_reviews_pages": 1,
+      "native_reviews_may_be_truncated": false,
+      "native_reviews": [],
+      "marker_count": 0,
+      "marker_verdict_counts": {
+        "clean": 0,
+        "blocking": 0,
+        "inconclusive": 0,
+        "debt": 0
+      },
+      "distinct_reviewed_heads": [],
+      "native_review_count": 0,
+      "native_review_state_counts": {},
+      "path_only_classification": {
+        "immediate_paths": [],
+        "gate_paths": [],
+        "declared_risk_paths": [],
+        "risk_tags": [],
+        "docs_only": true,
+        "release_version_path": false
+      }
+    },
+    {
+      "number": 957,
+      "title": "fix(flow): sổ lát ghi đúng worktree, thiếu module không đổi mã thoát (AUD-HAR-628)",
+      "merged_at": "2026-11-30T06:05:37Z",
+      "merge_commit_sha": "dca8d0bc427c17f2d97b6a6fc3fdb7c108c92383",
+      "head_sha": "ac6dc43f03b5902af218c0ce2ca38582b1ca55a3",
+      "base_sha": "01b1e30e2ca7f55a348080c3f241cff8b8f4cde1",
+      "url": "https://github.com/www-donghanhcungban-org/X-Templates/pull/957",
+      "sources": {
+        "files": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/957/files?per_page=100",
+        "comments": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/issues/957/comments?per_page=100",
+        "native_reviews": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/957/reviews?per_page=100"
+      },
+      "files_pages": 1,
+      "files_may_be_truncated": false,
+      "files": [
+        {
+          "path": "CHANGELOG.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 1,
+          "deletions": 0
+        },
+        {
+          "path": "docs/autopilot/DECISIONS.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 8,
+          "deletions": 0
+        },
+        {
+          "path": "docs/ops/AUDIT-STATUS.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 3,
+          "deletions": 0
+        },
+        {
+          "path": "docs/specs/SPEC-slice-ledger.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 1,
+          "deletions": 1
+        },
+        {
+          "path": "scripts/xt.py",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 2,
+          "deletions": 2
+        },
+        {
+          "path": "scripts/xt_field.py",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 2,
+          "deletions": 2
+        },
+        {
+          "path": "scripts/xt_slice.py",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 1,
+          "deletions": 1
+        },
+        {
+          "path": "tests/fixtures/autonomy/scope.json",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 6,
+          "deletions": 0
+        },
+        {
+          "path": "tests/test_slice_ledger_e2e.py",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 26,
+          "deletions": 1
+        }
+      ],
+      "comments_pages": 1,
+      "comments_may_be_truncated": false,
+      "issue_comment_count": 0,
+      "markers": [],
+      "native_reviews_pages": 1,
+      "native_reviews_may_be_truncated": false,
+      "native_reviews": [],
+      "marker_count": 0,
+      "marker_verdict_counts": {
+        "clean": 0,
+        "blocking": 0,
+        "inconclusive": 0,
+        "debt": 0
+      },
+      "distinct_reviewed_heads": [],
+      "native_review_count": 0,
+      "native_review_state_counts": {},
+      "path_only_classification": {
+        "immediate_paths": [],
+        "gate_paths": [],
+        "declared_risk_paths": [
+          "scripts/xt.py",
+          "scripts/xt_field.py",
+          "scripts/xt_slice.py"
+        ],
+        "risk_tags": [],
+        "docs_only": false,
+        "release_version_path": false
+      }
+    },
+    {
+      "number": 956,
+      "title": "feat(flow): sổ lát ghi đủ sáu nguồn còn thiếu từ lệnh có sẵn (T-5009)",
+      "merged_at": "2026-11-30T05:31:44Z",
+      "merge_commit_sha": "01b1e30e2ca7f55a348080c3f241cff8b8f4cde1",
+      "head_sha": "3ce53a18f44f9c5aaa8531933a6eb8ba3b941c92",
+      "base_sha": "70ac74db6a2dbc875d67d4d5792af10854cf94db",
+      "url": "https://github.com/www-donghanhcungban-org/X-Templates/pull/956",
+      "sources": {
+        "files": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/956/files?per_page=100",
+        "comments": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/issues/956/comments?per_page=100",
+        "native_reviews": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/956/reviews?per_page=100"
+      },
+      "files_pages": 1,
+      "files_may_be_truncated": false,
+      "files": [
+        {
+          "path": "CHANGELOG.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 1,
+          "deletions": 0
+        },
+        {
+          "path": "docs/autopilot/DECISIONS.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 7,
+          "deletions": 0
+        },
+        {
+          "path": "docs/autopilot/PLAN-harden-2026-11-24.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 1,
+          "deletions": 1
+        },
+        {
+          "path": "docs/ops/AUDIT-STATUS.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 3,
+          "deletions": 0
+        },
+        {
+          "path": "docs/specs/SPEC-slice-ledger.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 7,
+          "deletions": 2
+        },
+        {
+          "path": "scripts/install.py",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 1,
+          "deletions": 0
+        },
+        {
+          "path": "scripts/xt.py",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 13,
+          "deletions": 14
+        },
+        {
+          "path": "scripts/xt_field.py",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 2,
+          "deletions": 0
+        },
+        {
+          "path": "scripts/xt_pack.py",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 1,
+          "deletions": 0
+        },
+        {
+          "path": "scripts/xt_slice.py",
+          "previous_path": null,
+          "status": "added",
+          "additions": 129,
+          "deletions": 0
+        },
+        {
+          "path": "tests/shard-weights.json",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 2,
+          "deletions": 0
+        },
+        {
+          "path": "tests/test_hook_precompact_output.py",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 1,
+          "deletions": 1
+        },
+        {
+          "path": "tests/test_hooks.py",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 2,
+          "deletions": 2
+        },
+        {
+          "path": "tests/test_slice_ledger.py",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 3,
+          "deletions": 2
+        },
+        {
+          "path": "tests/test_slice_ledger_e2e.py",
+          "previous_path": null,
+          "status": "added",
+          "additions": 285,
+          "deletions": 0
+        },
+        {
+          "path": "xt.yaml",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 1,
+          "deletions": 1
+        }
+      ],
+      "comments_pages": 1,
+      "comments_may_be_truncated": false,
+      "issue_comment_count": 1,
+      "markers": [
+        {
+          "version": 2,
+          "head": "3ce53a18f44f9c5aaa8531933a6eb8ba3b941c92",
+          "verdict": "clean",
+          "created_at": "2026-11-30T05:31:18Z",
+          "source_url": "https://github.com/www-donghanhcungban-org/X-Templates/pull/956#issuecomment-7269746535"
+        }
+      ],
+      "native_reviews_pages": 1,
+      "native_reviews_may_be_truncated": false,
+      "native_reviews": [],
+      "marker_count": 1,
+      "marker_verdict_counts": {
+        "clean": 1,
+        "blocking": 0,
+        "inconclusive": 0,
+        "debt": 0
+      },
+      "distinct_reviewed_heads": [
+        "3ce53a18f44f9c5aaa8531933a6eb8ba3b941c92"
+      ],
+      "native_review_count": 0,
+      "native_review_state_counts": {},
+      "path_only_classification": {
+        "immediate_paths": [
+          "xt.yaml"
+        ],
+        "gate_paths": [
+          "xt.yaml"
+        ],
+        "declared_risk_paths": [
+          "docs/autopilot/PLAN-harden-2026-11-24.md",
+          "scripts/install.py",
+          "scripts/xt.py",
+          "scripts/xt_field.py",
+          "scripts/xt_pack.py",
+          "scripts/xt_slice.py"
+        ],
+        "risk_tags": [],
+        "docs_only": false,
+        "release_version_path": false
+      }
+    },
+    {
+      "number": 955,
+      "title": "docs(audit): chấp nhận có hạn AUD-HAR-617/618 và nợ rà #952 (D-663, D-664)",
+      "merged_at": "2026-11-30T05:02:12Z",
+      "merge_commit_sha": "70ac74db6a2dbc875d67d4d5792af10854cf94db",
+      "head_sha": "6e8f1db685be1b507dae0120aaadd0b77f788bf4",
+      "base_sha": "69f4cd2e7d7e603c541f7cc4cac16f8cc759f2b4",
+      "url": "https://github.com/www-donghanhcungban-org/X-Templates/pull/955",
+      "sources": {
+        "files": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/955/files?per_page=100",
+        "comments": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/issues/955/comments?per_page=100",
+        "native_reviews": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/955/reviews?per_page=100"
+      },
+      "files_pages": 1,
+      "files_may_be_truncated": false,
+      "files": [
+        {
+          "path": "docs/autopilot/DECISIONS.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 14,
+          "deletions": 0
+        },
+        {
+          "path": "docs/ops/AUDIT-STATUS.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 4,
+          "deletions": 2
+        }
+      ],
+      "comments_pages": 1,
+      "comments_may_be_truncated": false,
+      "issue_comment_count": 0,
+      "markers": [],
+      "native_reviews_pages": 1,
+      "native_reviews_may_be_truncated": false,
+      "native_reviews": [],
+      "marker_count": 0,
+      "marker_verdict_counts": {
+        "clean": 0,
+        "blocking": 0,
+        "inconclusive": 0,
+        "debt": 0
+      },
+      "distinct_reviewed_heads": [],
+      "native_review_count": 0,
+      "native_review_state_counts": {},
+      "path_only_classification": {
+        "immediate_paths": [],
+        "gate_paths": [],
+        "declared_risk_paths": [],
+        "risk_tags": [],
+        "docs_only": true,
+        "release_version_path": false
+      }
+    },
+    {
+      "number": 954,
+      "title": "docs(research): hợp nhất kế hoạch nâng cấp chất lượng X-Templates",
+      "merged_at": "2026-11-30T04:43:18Z",
+      "merge_commit_sha": "69f4cd2e7d7e603c541f7cc4cac16f8cc759f2b4",
+      "head_sha": "91c35ab1c1f5db2c16814edea7184345cc2ad73d",
+      "base_sha": "182e52852f3d641b867a4257d1ef998e6ac9a74f",
+      "url": "https://github.com/www-donghanhcungban-org/X-Templates/pull/954",
+      "sources": {
+        "files": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/954/files?per_page=100",
+        "comments": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/issues/954/comments?per_page=100",
+        "native_reviews": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/954/reviews?per_page=100"
+      },
+      "files_pages": 1,
+      "files_may_be_truncated": false,
+      "files": [
+        {
+          "path": "research/2026-11-30-unified-quality-upgrade.md",
+          "previous_path": null,
+          "status": "added",
+          "additions": 1578,
+          "deletions": 0
+        }
+      ],
+      "comments_pages": 1,
+      "comments_may_be_truncated": false,
+      "issue_comment_count": 0,
+      "markers": [],
+      "native_reviews_pages": 1,
+      "native_reviews_may_be_truncated": false,
+      "native_reviews": [],
+      "marker_count": 0,
+      "marker_verdict_counts": {
+        "clean": 0,
+        "blocking": 0,
+        "inconclusive": 0,
+        "debt": 0
+      },
+      "distinct_reviewed_heads": [],
+      "native_review_count": 0,
+      "native_review_state_counts": {},
+      "path_only_classification": {
+        "immediate_paths": [],
+        "gate_paths": [],
+        "declared_risk_paths": [],
+        "risk_tags": [],
+        "docs_only": true,
+        "release_version_path": false
+      }
+    },
+    {
+      "number": 952,
+      "title": "fix(hooks): so đường dẫn vật lý ở cổng commit, hết bỏ cổng trên Git Bash (T-5219)",
+      "merged_at": "2026-11-30T03:39:18Z",
+      "merge_commit_sha": "182e52852f3d641b867a4257d1ef998e6ac9a74f",
+      "head_sha": "ef342465bd43e48b683494a007364773207702fc",
+      "base_sha": "4e74f702b463ab280807a94b6b083e672c7c0435",
+      "url": "https://github.com/www-donghanhcungban-org/X-Templates/pull/952",
+      "sources": {
+        "files": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/952/files?per_page=100",
+        "comments": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/issues/952/comments?per_page=100",
+        "native_reviews": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/952/reviews?per_page=100"
+      },
+      "files_pages": 1,
+      "files_may_be_truncated": false,
+      "files": [
+        {
+          "path": ".claude/hooks/pre-bash-guard.sh",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 22,
+          "deletions": 6
+        },
+        {
+          "path": "CHANGELOG.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 2,
+          "deletions": 0
+        },
+        {
+          "path": "docs/autopilot/PLAN-optimize-2026-11-29.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 1,
+          "deletions": 1
+        },
+        {
+          "path": "docs/ops/AUDIT-STATUS.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 1,
+          "deletions": 0
+        },
+        {
+          "path": "tests/fixtures/autonomy/scope.json",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 6,
+          "deletions": 0
+        },
+        {
+          "path": "tests/shard-weights.json",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 1,
+          "deletions": 0
+        },
+        {
+          "path": "tests/test_hooks.py",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 127,
+          "deletions": 0
+        }
+      ],
+      "comments_pages": 1,
+      "comments_may_be_truncated": false,
+      "issue_comment_count": 1,
+      "markers": [
+        {
+          "version": 2,
+          "head": "e5bf3e92bba8747af24662a81a8a6c9f12fc0295",
+          "verdict": "clean",
+          "created_at": "2026-11-30T03:28:41Z",
+          "source_url": "https://github.com/www-donghanhcungban-org/X-Templates/pull/952#issuecomment-7267926320"
+        }
+      ],
+      "native_reviews_pages": 1,
+      "native_reviews_may_be_truncated": false,
+      "native_reviews": [],
+      "marker_count": 1,
+      "marker_verdict_counts": {
+        "clean": 1,
+        "blocking": 0,
+        "inconclusive": 0,
+        "debt": 0
+      },
+      "distinct_reviewed_heads": [
+        "e5bf3e92bba8747af24662a81a8a6c9f12fc0295"
+      ],
+      "native_review_count": 0,
+      "native_review_state_counts": {},
+      "path_only_classification": {
+        "immediate_paths": [
+          ".claude/hooks/pre-bash-guard.sh"
+        ],
+        "gate_paths": [
+          ".claude/hooks/pre-bash-guard.sh"
+        ],
+        "declared_risk_paths": [
+          "docs/autopilot/PLAN-optimize-2026-11-29.md"
+        ],
+        "risk_tags": [
+          "cổng/CI"
+        ],
+        "docs_only": false,
+        "release_version_path": false
+      }
+    },
+    {
+      "number": 953,
+      "title": "chore(deps): bump the dev-tools group with 3 updates",
+      "merged_at": "2026-11-30T03:14:33Z",
+      "merge_commit_sha": "4e74f702b463ab280807a94b6b083e672c7c0435",
+      "head_sha": "beae2a73ef9e4f89898b3db12009eca057556d47",
+      "base_sha": "f907c2db3f336782ed325b97c4792b65c2fed0ec",
+      "url": "https://github.com/www-donghanhcungban-org/X-Templates/pull/953",
+      "sources": {
+        "files": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/953/files?per_page=100",
+        "comments": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/issues/953/comments?per_page=100",
+        "native_reviews": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/953/reviews?per_page=100"
+      },
+      "files_pages": 1,
+      "files_may_be_truncated": false,
+      "files": [
+        {
+          "path": "requirements-audit.txt",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 189,
+          "deletions": 189
+        }
+      ],
+      "comments_pages": 1,
+      "comments_may_be_truncated": false,
+      "issue_comment_count": 0,
+      "markers": [],
+      "native_reviews_pages": 1,
+      "native_reviews_may_be_truncated": false,
+      "native_reviews": [],
+      "marker_count": 0,
+      "marker_verdict_counts": {
+        "clean": 0,
+        "blocking": 0,
+        "inconclusive": 0,
+        "debt": 0
+      },
+      "distinct_reviewed_heads": [],
+      "native_review_count": 0,
+      "native_review_state_counts": {},
+      "path_only_classification": {
+        "immediate_paths": [],
+        "gate_paths": [],
+        "declared_risk_paths": [],
+        "risk_tags": [
+          "phụ thuộc"
+        ],
+        "docs_only": false,
+        "release_version_path": false
+      }
+    },
+    {
+      "number": 951,
+      "title": "docs(audit): rà danh tính bằng chứng CI của pr next và merge (T-5217)",
+      "merged_at": "2026-11-30T02:09:57Z",
+      "merge_commit_sha": "f907c2db3f336782ed325b97c4792b65c2fed0ec",
+      "head_sha": "644e210f0081fed292fa74e3fc8d83431063a720",
+      "base_sha": "916a8d12fc674b2e54cd2f9a162e22b20e90f42d",
+      "url": "https://github.com/www-donghanhcungban-org/X-Templates/pull/951",
+      "sources": {
+        "files": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/951/files?per_page=100",
+        "comments": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/issues/951/comments?per_page=100",
+        "native_reviews": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/951/reviews?per_page=100"
+      },
+      "files_pages": 1,
+      "files_may_be_truncated": false,
+      "files": [
+        {
+          "path": "docs/autopilot/PLAN-optimize-2026-11-29.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 1,
+          "deletions": 1
+        },
+        {
+          "path": "docs/ops/AUDIT-STATUS.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 4,
+          "deletions": 0
+        },
+        {
+          "path": "research/2026-11-30-ci-evidence-identity-audit.md",
+          "previous_path": null,
+          "status": "added",
+          "additions": 40,
+          "deletions": 0
+        },
+        {
+          "path": "research/evidence/ci-evidence-identity-repro.py",
+          "previous_path": null,
+          "status": "added",
+          "additions": 162,
+          "deletions": 0
+        }
+      ],
+      "comments_pages": 1,
+      "comments_may_be_truncated": false,
+      "issue_comment_count": 0,
+      "markers": [],
+      "native_reviews_pages": 1,
+      "native_reviews_may_be_truncated": false,
+      "native_reviews": [],
+      "marker_count": 0,
+      "marker_verdict_counts": {
+        "clean": 0,
+        "blocking": 0,
+        "inconclusive": 0,
+        "debt": 0
+      },
+      "distinct_reviewed_heads": [],
+      "native_review_count": 0,
+      "native_review_state_counts": {},
+      "path_only_classification": {
+        "immediate_paths": [],
+        "gate_paths": [],
+        "declared_risk_paths": [
+          "docs/autopilot/PLAN-optimize-2026-11-29.md"
+        ],
+        "risk_tags": [],
+        "docs_only": false,
+        "release_version_path": false
+      }
+    },
+    {
+      "number": 950,
+      "title": "docs(spec): SPEC-slice-ledger thêm hợp đồng đo cohort cho T-5010 (T-5215)",
+      "merged_at": "2026-11-30T01:48:32Z",
+      "merge_commit_sha": "916a8d12fc674b2e54cd2f9a162e22b20e90f42d",
+      "head_sha": "710210184172054c82a0c2111139688321b80681",
+      "base_sha": "481d23e3c262d05ddbd40c6d0a19fb4609f05216",
+      "url": "https://github.com/www-donghanhcungban-org/X-Templates/pull/950",
+      "sources": {
+        "files": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/950/files?per_page=100",
+        "comments": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/issues/950/comments?per_page=100",
+        "native_reviews": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/950/reviews?per_page=100"
+      },
+      "files_pages": 1,
+      "files_may_be_truncated": false,
+      "files": [
+        {
+          "path": "docs/autopilot/PLAN-optimize-2026-11-29.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 1,
+          "deletions": 1
+        },
+        {
+          "path": "docs/specs/SPEC-slice-ledger.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 26,
+          "deletions": 1
+        }
+      ],
+      "comments_pages": 1,
+      "comments_may_be_truncated": false,
+      "issue_comment_count": 0,
+      "markers": [],
+      "native_reviews_pages": 1,
+      "native_reviews_may_be_truncated": false,
+      "native_reviews": [],
+      "marker_count": 0,
+      "marker_verdict_counts": {
+        "clean": 0,
+        "blocking": 0,
+        "inconclusive": 0,
+        "debt": 0
+      },
+      "distinct_reviewed_heads": [],
+      "native_review_count": 0,
+      "native_review_state_counts": {},
+      "path_only_classification": {
+        "immediate_paths": [],
+        "gate_paths": [],
+        "declared_risk_paths": [
+          "docs/autopilot/PLAN-optimize-2026-11-29.md"
+        ],
+        "risk_tags": [],
+        "docs_only": true,
+        "release_version_path": false
+      }
+    },
+    {
+      "number": 949,
+      "title": "chore(release): dời mốc quét, điền subject và ký GO-NO-GO 3.38.0",
+      "merged_at": "2026-11-30T01:35:22Z",
+      "merge_commit_sha": "481d23e3c262d05ddbd40c6d0a19fb4609f05216",
+      "head_sha": "3987aacbe2544c9b381c1881a1531d4fdb569a3c",
+      "base_sha": "41f26d83e82915520d7d2055ed08c900985b4595",
+      "url": "https://github.com/www-donghanhcungban-org/X-Templates/pull/949",
+      "sources": {
+        "files": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/949/files?per_page=100",
+        "comments": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/issues/949/comments?per_page=100",
+        "native_reviews": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/949/reviews?per_page=100"
+      },
+      "files_pages": 1,
+      "files_may_be_truncated": false,
+      "files": [
+        {
+          "path": "docs/ops/AUDIT-STATUS.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 13,
+          "deletions": 13
+        },
+        {
+          "path": "docs/ops/GO-NO-GO-2026-11-30-v3.38.0.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 10,
+          "deletions": 7
+        }
+      ],
+      "comments_pages": 1,
+      "comments_may_be_truncated": false,
+      "issue_comment_count": 0,
+      "markers": [],
+      "native_reviews_pages": 1,
+      "native_reviews_may_be_truncated": false,
+      "native_reviews": [],
+      "marker_count": 0,
+      "marker_verdict_counts": {
+        "clean": 0,
+        "blocking": 0,
+        "inconclusive": 0,
+        "debt": 0
+      },
+      "distinct_reviewed_heads": [],
+      "native_review_count": 0,
+      "native_review_state_counts": {},
+      "path_only_classification": {
+        "immediate_paths": [],
+        "gate_paths": [],
+        "declared_risk_paths": [],
+        "risk_tags": [],
+        "docs_only": true,
+        "release_version_path": false
+      }
+    },
+    {
+      "number": 948,
+      "title": "chore(release): cắt bản 3.38.0 và lập GO-NO-GO (D-662)",
+      "merged_at": "2026-11-30T01:12:49Z",
+      "merge_commit_sha": "41f26d83e82915520d7d2055ed08c900985b4595",
+      "head_sha": "7786dfb76754b270ddc2884bd0366d62ef6d70b0",
+      "base_sha": "6650a79911d4b9ddd9dfa8d8cea5952e37ee58a6",
+      "url": "https://github.com/www-donghanhcungban-org/X-Templates/pull/948",
+      "sources": {
+        "files": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/948/files?per_page=100",
+        "comments": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/issues/948/comments?per_page=100",
+        "native_reviews": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/948/reviews?per_page=100"
+      },
+      "files_pages": 1,
+      "files_may_be_truncated": false,
+      "files": [
+        {
+          "path": "CHANGELOG.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 4,
+          "deletions": 0
+        },
+        {
+          "path": "VERSION",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 1,
+          "deletions": 1
+        },
+        {
+          "path": "docs/autopilot/DECISIONS.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 7,
+          "deletions": 0
+        },
+        {
+          "path": "docs/ops/GO-NO-GO-2026-11-30-v3.38.0.md",
+          "previous_path": null,
+          "status": "added",
+          "additions": 37,
+          "deletions": 0
+        }
+      ],
+      "comments_pages": 1,
+      "comments_may_be_truncated": false,
+      "issue_comment_count": 0,
+      "markers": [],
+      "native_reviews_pages": 1,
+      "native_reviews_may_be_truncated": false,
+      "native_reviews": [],
+      "marker_count": 0,
+      "marker_verdict_counts": {
+        "clean": 0,
+        "blocking": 0,
+        "inconclusive": 0,
+        "debt": 0
+      },
+      "distinct_reviewed_heads": [],
+      "native_review_count": 0,
+      "native_review_state_counts": {},
+      "path_only_classification": {
+        "immediate_paths": [],
+        "gate_paths": [],
+        "declared_risk_paths": [],
+        "risk_tags": [],
+        "docs_only": false,
+        "release_version_path": true
+      }
+    },
+    {
+      "number": 947,
+      "title": "chore(release): agent ký GO-NO-GO ứng viên hardening sau 3.37.0",
+      "merged_at": "2026-11-30T00:40:21Z",
+      "merge_commit_sha": "6650a79911d4b9ddd9dfa8d8cea5952e37ee58a6",
+      "head_sha": "df5acd0784727fa0e6fe935e9c7ae146ec4f4707",
+      "base_sha": "a96721e34c40389e1db15e86c8f6c4cf5c91e97e",
+      "url": "https://github.com/www-donghanhcungban-org/X-Templates/pull/947",
+      "sources": {
+        "files": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/947/files?per_page=100",
+        "comments": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/issues/947/comments?per_page=100",
+        "native_reviews": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/947/reviews?per_page=100"
+      },
+      "files_pages": 1,
+      "files_may_be_truncated": false,
+      "files": [
+        {
+          "path": "docs/ops/GO-NO-GO-2026-11-30-v3.37.0.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 3,
+          "deletions": 0
+        }
+      ],
+      "comments_pages": 1,
+      "comments_may_be_truncated": false,
+      "issue_comment_count": 0,
+      "markers": [],
+      "native_reviews_pages": 1,
+      "native_reviews_may_be_truncated": false,
+      "native_reviews": [],
+      "marker_count": 0,
+      "marker_verdict_counts": {
+        "clean": 0,
+        "blocking": 0,
+        "inconclusive": 0,
+        "debt": 0
+      },
+      "distinct_reviewed_heads": [],
+      "native_review_count": 0,
+      "native_review_state_counts": {},
+      "path_only_classification": {
+        "immediate_paths": [],
+        "gate_paths": [],
+        "declared_risk_paths": [],
+        "risk_tags": [],
+        "docs_only": true,
+        "release_version_path": false
+      }
+    },
+    {
+      "number": 946,
+      "title": "docs(release): lập GO-NO-GO cho ứng viên hardening sau 3.37.0",
+      "merged_at": "2026-11-30T00:15:31Z",
+      "merge_commit_sha": "a96721e34c40389e1db15e86c8f6c4cf5c91e97e",
+      "head_sha": "71be52d425e40d140910cd8cf6590ef0bd13afef",
+      "base_sha": "50a7f80c88b5d9fedb14adc8e34e6d41342f206c",
+      "url": "https://github.com/www-donghanhcungban-org/X-Templates/pull/946",
+      "sources": {
+        "files": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/946/files?per_page=100",
+        "comments": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/issues/946/comments?per_page=100",
+        "native_reviews": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/946/reviews?per_page=100"
+      },
+      "files_pages": 1,
+      "files_may_be_truncated": false,
+      "files": [
+        {
+          "path": "docs/ops/GO-NO-GO-2026-11-30-v3.37.0.md",
+          "previous_path": null,
+          "status": "added",
+          "additions": 37,
+          "deletions": 0
+        }
+      ],
+      "comments_pages": 1,
+      "comments_may_be_truncated": false,
+      "issue_comment_count": 0,
+      "markers": [],
+      "native_reviews_pages": 1,
+      "native_reviews_may_be_truncated": false,
+      "native_reviews": [],
+      "marker_count": 0,
+      "marker_verdict_counts": {
+        "clean": 0,
+        "blocking": 0,
+        "inconclusive": 0,
+        "debt": 0
+      },
+      "distinct_reviewed_heads": [],
+      "native_review_count": 0,
+      "native_review_state_counts": {},
+      "path_only_classification": {
+        "immediate_paths": [],
+        "gate_paths": [],
+        "declared_risk_paths": [],
+        "risk_tags": [],
+        "docs_only": true,
+        "release_version_path": false
+      }
+    },
+    {
+      "number": 945,
+      "title": "docs(audit): dời mốc quét 13 nhóm lên 2d438102 sau rà lô delta 3.37.0",
+      "merged_at": "2026-11-29T23:57:29Z",
+      "merge_commit_sha": "50a7f80c88b5d9fedb14adc8e34e6d41342f206c",
+      "head_sha": "1a2e888ff0a435266a4b6b3b65e3b01202fe7ac9",
+      "base_sha": "2d438102b17cdd7000587cad02fbf08ce2531cf5",
+      "url": "https://github.com/www-donghanhcungban-org/X-Templates/pull/945",
+      "sources": {
+        "files": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/945/files?per_page=100",
+        "comments": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/issues/945/comments?per_page=100",
+        "native_reviews": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/945/reviews?per_page=100"
+      },
+      "files_pages": 1,
+      "files_may_be_truncated": false,
+      "files": [
+        {
+          "path": "docs/ops/AUDIT-STATUS.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 13,
+          "deletions": 13
+        }
+      ],
+      "comments_pages": 1,
+      "comments_may_be_truncated": false,
+      "issue_comment_count": 0,
+      "markers": [],
+      "native_reviews_pages": 1,
+      "native_reviews_may_be_truncated": false,
+      "native_reviews": [],
+      "marker_count": 0,
+      "marker_verdict_counts": {
+        "clean": 0,
+        "blocking": 0,
+        "inconclusive": 0,
+        "debt": 0
+      },
+      "distinct_reviewed_heads": [],
+      "native_review_count": 0,
+      "native_review_state_counts": {},
+      "path_only_classification": {
+        "immediate_paths": [],
+        "gate_paths": [],
+        "declared_risk_paths": [],
+        "risk_tags": [],
+        "docs_only": true,
+        "release_version_path": false
+      }
+    },
+    {
+      "number": 944,
+      "title": "fix(review): trần reviewer nhận tên viết tắt, ci-check khớp pr reviewed",
+      "merged_at": "2026-11-29T17:41:18Z",
+      "merge_commit_sha": "2d438102b17cdd7000587cad02fbf08ce2531cf5",
+      "head_sha": "cc59dd7c3dc3693cc4b16775cea9bdd0f2025955",
+      "base_sha": "00eb3d8252e0d062233569e5314bfe97f54e3661",
+      "url": "https://github.com/www-donghanhcungban-org/X-Templates/pull/944",
+      "sources": {
+        "files": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/944/files?per_page=100",
+        "comments": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/issues/944/comments?per_page=100",
+        "native_reviews": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/944/reviews?per_page=100"
+      },
+      "files_pages": 1,
+      "files_may_be_truncated": false,
+      "files": [
+        {
+          "path": "CHANGELOG.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 1,
+          "deletions": 0
+        },
+        {
+          "path": "docs/autopilot/PLAN-harden-2026-11-29.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 3,
+          "deletions": 3
+        },
+        {
+          "path": "docs/ops/AUDIT-STATUS.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 3,
+          "deletions": 3
+        },
+        {
+          "path": "scripts/xt.py",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 2,
+          "deletions": 2
+        },
+        {
+          "path": "scripts/xt_review_ceiling.py",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 22,
+          "deletions": 3
+        },
+        {
+          "path": "tests/fixtures/autonomy/scope.json",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 7,
+          "deletions": 0
+        },
+        {
+          "path": "tests/test_merge.py",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 13,
+          "deletions": 9
+        },
+        {
+          "path": "tests/test_model_tiers.py",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 4,
+          "deletions": 0
+        },
+        {
+          "path": "tests/test_review_tiers.py",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 2,
+          "deletions": 2
+        },
+        {
+          "path": "tests/test_xt_core.py",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 3,
+          "deletions": 0
+        }
+      ],
+      "comments_pages": 1,
+      "comments_may_be_truncated": false,
+      "issue_comment_count": 0,
+      "markers": [],
+      "native_reviews_pages": 1,
+      "native_reviews_may_be_truncated": false,
+      "native_reviews": [],
+      "marker_count": 0,
+      "marker_verdict_counts": {
+        "clean": 0,
+        "blocking": 0,
+        "inconclusive": 0,
+        "debt": 0
+      },
+      "distinct_reviewed_heads": [],
+      "native_review_count": 0,
+      "native_review_state_counts": {},
+      "path_only_classification": {
+        "immediate_paths": [],
+        "gate_paths": [],
+        "declared_risk_paths": [
+          "docs/autopilot/PLAN-harden-2026-11-29.md",
+          "scripts/xt.py",
+          "scripts/xt_review_ceiling.py"
+        ],
+        "risk_tags": [],
+        "docs_only": false,
+        "release_version_path": false
+      }
+    },
+    {
+      "number": 943,
+      "title": "fix(profile): local_bindings che bí danh theo phạm vi của chính hàm; sổ rà lô",
+      "merged_at": "2026-11-29T17:13:30Z",
+      "merge_commit_sha": "00eb3d8252e0d062233569e5314bfe97f54e3661",
+      "head_sha": "535c718cec944d3eeb71a8ee40f76f01fe9d70e1",
+      "base_sha": "15a75e71c8332c033769d39aed675ce6177b59c6",
+      "url": "https://github.com/www-donghanhcungban-org/X-Templates/pull/943",
+      "sources": {
+        "files": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/943/files?per_page=100",
+        "comments": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/issues/943/comments?per_page=100",
+        "native_reviews": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/943/reviews?per_page=100"
+      },
+      "files_pages": 1,
+      "files_may_be_truncated": false,
+      "files": [
+        {
+          "path": "CHANGELOG.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 1,
+          "deletions": 1
+        },
+        {
+          "path": "docs/autopilot/DECISIONS.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 7,
+          "deletions": 0
+        },
+        {
+          "path": "docs/autopilot/PLAN-harden-2026-11-29.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 3,
+          "deletions": 0
+        },
+        {
+          "path": "docs/ops/AUDIT-STATUS.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 7,
+          "deletions": 0
+        },
+        {
+          "path": "scripts/xt_guard_profile.py",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 31,
+          "deletions": 5
+        },
+        {
+          "path": "tests/fixtures/autonomy/scope.json",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 6,
+          "deletions": 0
+        },
+        {
+          "path": "tests/test_guard_profile.py",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 15,
+          "deletions": 0
+        }
+      ],
+      "comments_pages": 1,
+      "comments_may_be_truncated": false,
+      "issue_comment_count": 0,
+      "markers": [],
+      "native_reviews_pages": 1,
+      "native_reviews_may_be_truncated": false,
+      "native_reviews": [],
+      "marker_count": 0,
+      "marker_verdict_counts": {
+        "clean": 0,
+        "blocking": 0,
+        "inconclusive": 0,
+        "debt": 0
+      },
+      "distinct_reviewed_heads": [],
+      "native_review_count": 0,
+      "native_review_state_counts": {},
+      "path_only_classification": {
+        "immediate_paths": [],
+        "gate_paths": [],
+        "declared_risk_paths": [
+          "docs/autopilot/PLAN-harden-2026-11-29.md",
+          "scripts/xt_guard_profile.py"
+        ],
+        "risk_tags": [],
+        "docs_only": false,
+        "release_version_path": false
+      }
+    },
+    {
+      "number": 942,
+      "title": "fix(profile): help context --symbols rõ chỉ với --json; bí danh bị che không kéo cạnh",
+      "merged_at": "2026-11-29T16:58:36Z",
+      "merge_commit_sha": "15a75e71c8332c033769d39aed675ce6177b59c6",
+      "head_sha": "8524cde1f341ff60f0955766fec9010d5dda27f1",
+      "base_sha": "91e98998d941743d3c99c5bf37cd5d712e50575e",
+      "url": "https://github.com/www-donghanhcungban-org/X-Templates/pull/942",
+      "sources": {
+        "files": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/942/files?per_page=100",
+        "comments": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/issues/942/comments?per_page=100",
+        "native_reviews": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/942/reviews?per_page=100"
+      },
+      "files_pages": 1,
+      "files_may_be_truncated": false,
+      "files": [
+        {
+          "path": "CHANGELOG.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 1,
+          "deletions": 0
+        },
+        {
+          "path": "docs/autopilot/DECISIONS.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 7,
+          "deletions": 0
+        },
+        {
+          "path": "docs/autopilot/PLAN-harden-2026-11-29.md",
+          "previous_path": null,
+          "status": "added",
+          "additions": 21,
+          "deletions": 0
+        },
+        {
+          "path": "docs/ops/AUDIT-STATUS.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 2,
+          "deletions": 2
+        },
+        {
+          "path": "scripts/xt.py",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 1,
+          "deletions": 1
+        },
+        {
+          "path": "scripts/xt_guard_profile.py",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 9,
+          "deletions": 1
+        },
+        {
+          "path": "tests/test_guard_profile.py",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 14,
+          "deletions": 0
+        },
+        {
+          "path": "tests/test_xt_cli.py",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 4,
+          "deletions": 0
+        }
+      ],
+      "comments_pages": 1,
+      "comments_may_be_truncated": false,
+      "issue_comment_count": 0,
+      "markers": [],
+      "native_reviews_pages": 1,
+      "native_reviews_may_be_truncated": false,
+      "native_reviews": [],
+      "marker_count": 0,
+      "marker_verdict_counts": {
+        "clean": 0,
+        "blocking": 0,
+        "inconclusive": 0,
+        "debt": 0
+      },
+      "distinct_reviewed_heads": [],
+      "native_review_count": 0,
+      "native_review_state_counts": {},
+      "path_only_classification": {
+        "immediate_paths": [],
+        "gate_paths": [],
+        "declared_risk_paths": [
+          "docs/autopilot/PLAN-harden-2026-11-29.md",
+          "scripts/xt.py",
+          "scripts/xt_guard_profile.py"
+        ],
+        "risk_tags": [],
+        "docs_only": false,
+        "release_version_path": false
+      }
+    },
+    {
+      "number": 941,
+      "title": "fix(context): context không hỏng khi thiếu xt_guard_profile; trần reviewer bỏ ký tự phân cách",
+      "merged_at": "2026-11-29T16:45:40Z",
+      "merge_commit_sha": "91e98998d941743d3c99c5bf37cd5d712e50575e",
+      "head_sha": "d2b742ad95189b780859c47860bf10321233d3d0",
+      "base_sha": "3fe49a5d3ece9303aa94fd2e03475bb1bc386ed3",
+      "url": "https://github.com/www-donghanhcungban-org/X-Templates/pull/941",
+      "sources": {
+        "files": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/941/files?per_page=100",
+        "comments": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/issues/941/comments?per_page=100",
+        "native_reviews": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/941/reviews?per_page=100"
+      },
+      "files_pages": 1,
+      "files_may_be_truncated": false,
+      "files": [
+        {
+          "path": "CHANGELOG.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 1,
+          "deletions": 0
+        },
+        {
+          "path": "docs/ops/AUDIT-STATUS.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 4,
+          "deletions": 0
+        },
+        {
+          "path": "scripts/install.py",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 1,
+          "deletions": 0
+        },
+        {
+          "path": "scripts/xt.py",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 5,
+          "deletions": 5
+        },
+        {
+          "path": "scripts/xt_pack.py",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 1,
+          "deletions": 0
+        },
+        {
+          "path": "scripts/xt_review_ceiling.py",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 7,
+          "deletions": 2
+        },
+        {
+          "path": "tests/fixtures/autonomy/scope.json",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 7,
+          "deletions": 0
+        },
+        {
+          "path": "tests/test_model_tiers.py",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 3,
+          "deletions": 0
+        },
+        {
+          "path": "tests/test_xt_cli.py",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 11,
+          "deletions": 0
+        }
+      ],
+      "comments_pages": 1,
+      "comments_may_be_truncated": false,
+      "issue_comment_count": 0,
+      "markers": [],
+      "native_reviews_pages": 1,
+      "native_reviews_may_be_truncated": false,
+      "native_reviews": [],
+      "marker_count": 0,
+      "marker_verdict_counts": {
+        "clean": 0,
+        "blocking": 0,
+        "inconclusive": 0,
+        "debt": 0
+      },
+      "distinct_reviewed_heads": [],
+      "native_review_count": 0,
+      "native_review_state_counts": {},
+      "path_only_classification": {
+        "immediate_paths": [],
+        "gate_paths": [],
+        "declared_risk_paths": [
+          "scripts/install.py",
+          "scripts/xt.py",
+          "scripts/xt_pack.py",
+          "scripts/xt_review_ceiling.py"
+        ],
+        "risk_tags": [],
+        "docs_only": false,
+        "release_version_path": false
+      }
+    },
+    {
+      "number": 940,
+      "title": "docs(plan): đối chiếu kế hoạch UACM cache-first, đăng ký tám task chưa có nhà (D-659)",
+      "merged_at": "2026-11-29T15:57:24Z",
+      "merge_commit_sha": "3fe49a5d3ece9303aa94fd2e03475bb1bc386ed3",
+      "head_sha": "21a2ef435320e64764e7c77b85a21cdd21bf6ac5",
+      "base_sha": "2e3d29cd46b1b874d3008a459808bf58eb736e34",
+      "url": "https://github.com/www-donghanhcungban-org/X-Templates/pull/940",
+      "sources": {
+        "files": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/940/files?per_page=100",
+        "comments": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/issues/940/comments?per_page=100",
+        "native_reviews": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/940/reviews?per_page=100"
+      },
+      "files_pages": 1,
+      "files_may_be_truncated": false,
+      "files": [
+        {
+          "path": "PROGRESS.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 1,
+          "deletions": 1
+        },
+        {
+          "path": "docs/autopilot/DECISIONS.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 7,
+          "deletions": 0
+        },
+        {
+          "path": "docs/autopilot/PLAN-uacm-2026-11-29.md",
+          "previous_path": null,
+          "status": "added",
+          "additions": 50,
+          "deletions": 0
+        },
+        {
+          "path": "research/2026-11-29-uacm-cache-first-reconciliation.md",
+          "previous_path": null,
+          "status": "added",
+          "additions": 135,
+          "deletions": 0
+        }
+      ],
+      "comments_pages": 1,
+      "comments_may_be_truncated": false,
+      "issue_comment_count": 0,
+      "markers": [],
+      "native_reviews_pages": 1,
+      "native_reviews_may_be_truncated": false,
+      "native_reviews": [],
+      "marker_count": 0,
+      "marker_verdict_counts": {
+        "clean": 0,
+        "blocking": 0,
+        "inconclusive": 0,
+        "debt": 0
+      },
+      "distinct_reviewed_heads": [],
+      "native_review_count": 0,
+      "native_review_state_counts": {},
+      "path_only_classification": {
+        "immediate_paths": [],
+        "gate_paths": [],
+        "declared_risk_paths": [
+          "docs/autopilot/PLAN-uacm-2026-11-29.md"
+        ],
+        "risk_tags": [],
+        "docs_only": true,
+        "release_version_path": false
+      }
+    },
+    {
+      "number": 939,
+      "title": "docs(audit): AUD-HAR-605 chấp nhận có hạn (D-658)",
+      "merged_at": "2026-11-29T15:15:40Z",
+      "merge_commit_sha": "2e3d29cd46b1b874d3008a459808bf58eb736e34",
+      "head_sha": "d9e8fceaf5b906edc47b58f25b5ef81551333190",
+      "base_sha": "3ae056675db72757d6c9c399b5b08a7c765f054d",
+      "url": "https://github.com/www-donghanhcungban-org/X-Templates/pull/939",
+      "sources": {
+        "files": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/939/files?per_page=100",
+        "comments": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/issues/939/comments?per_page=100",
+        "native_reviews": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/939/reviews?per_page=100"
+      },
+      "files_pages": 1,
+      "files_may_be_truncated": false,
+      "files": [
+        {
+          "path": "docs/autopilot/DECISIONS.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 7,
+          "deletions": 0
+        },
+        {
+          "path": "docs/ops/AUDIT-STATUS.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 1,
+          "deletions": 1
+        }
+      ],
+      "comments_pages": 1,
+      "comments_may_be_truncated": false,
+      "issue_comment_count": 0,
+      "markers": [],
+      "native_reviews_pages": 1,
+      "native_reviews_may_be_truncated": false,
+      "native_reviews": [],
+      "marker_count": 0,
+      "marker_verdict_counts": {
+        "clean": 0,
+        "blocking": 0,
+        "inconclusive": 0,
+        "debt": 0
+      },
+      "distinct_reviewed_heads": [],
+      "native_review_count": 0,
+      "native_review_state_counts": {},
+      "path_only_classification": {
+        "immediate_paths": [],
+        "gate_paths": [],
+        "declared_risk_paths": [],
+        "risk_tags": [],
+        "docs_only": true,
+        "release_version_path": false
+      }
+    },
+    {
+      "number": 938,
+      "title": "fix(review): trần reviewer nhận ra biến thể tên model bậc cao nhất (AUD-HAR-604)",
+      "merged_at": "2026-11-29T14:32:55Z",
+      "merge_commit_sha": "3ae056675db72757d6c9c399b5b08a7c765f054d",
+      "head_sha": "8a4faaeb4e2000532b0363acd044a72c9bc7debf",
+      "base_sha": "93b74915e307e6531d50b44bbcbcf61de640001f",
+      "url": "https://github.com/www-donghanhcungban-org/X-Templates/pull/938",
+      "sources": {
+        "files": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/938/files?per_page=100",
+        "comments": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/issues/938/comments?per_page=100",
+        "native_reviews": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/938/reviews?per_page=100"
+      },
+      "files_pages": 1,
+      "files_may_be_truncated": false,
+      "files": [
+        {
+          "path": "CHANGELOG.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 1,
+          "deletions": 0
+        },
+        {
+          "path": "docs/ops/AUDIT-STATUS.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 1,
+          "deletions": 1
+        },
+        {
+          "path": "scripts/xt_review_ceiling.py",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 10,
+          "deletions": 1
+        },
+        {
+          "path": "tests/test_model_tiers.py",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 7,
+          "deletions": 1
+        }
+      ],
+      "comments_pages": 1,
+      "comments_may_be_truncated": false,
+      "issue_comment_count": 0,
+      "markers": [],
+      "native_reviews_pages": 1,
+      "native_reviews_may_be_truncated": false,
+      "native_reviews": [],
+      "marker_count": 0,
+      "marker_verdict_counts": {
+        "clean": 0,
+        "blocking": 0,
+        "inconclusive": 0,
+        "debt": 0
+      },
+      "distinct_reviewed_heads": [],
+      "native_review_count": 0,
+      "native_review_state_counts": {},
+      "path_only_classification": {
+        "immediate_paths": [],
+        "gate_paths": [],
+        "declared_risk_paths": [
+          "scripts/xt_review_ceiling.py"
+        ],
+        "risk_tags": [],
+        "docs_only": false,
+        "release_version_path": false
+      }
+    },
+    {
+      "number": 937,
+      "title": "feat(profile): --closure theo biểu thức khởi tạo hằng và bí danh, context --symbols (T-5072)",
+      "merged_at": "2026-11-29T13:52:49Z",
+      "merge_commit_sha": "93b74915e307e6531d50b44bbcbcf61de640001f",
+      "head_sha": "87ee2f3511ee5b611fdcd9f26695eb5fa2f9d5a6",
+      "base_sha": "cacfa27f0e65aa03607aa5ecb9cb1d5f47bd853e",
+      "url": "https://github.com/www-donghanhcungban-org/X-Templates/pull/937",
+      "sources": {
+        "files": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/937/files?per_page=100",
+        "comments": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/issues/937/comments?per_page=100",
+        "native_reviews": "https://api.github.com/repos/www-donghanhcungban-org/X-Templates/pulls/937/reviews?per_page=100"
+      },
+      "files_pages": 1,
+      "files_may_be_truncated": false,
+      "files": [
+        {
+          "path": "CHANGELOG.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 1,
+          "deletions": 0
+        },
+        {
+          "path": "docs/autopilot/PLAN-upgrade-2026-11-27.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 1,
+          "deletions": 1
+        },
+        {
+          "path": "docs/ops/AUDIT-STATUS.md",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 1,
+          "deletions": 1
+        },
+        {
+          "path": "scripts/xt.py",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 7,
+          "deletions": 7
+        },
+        {
+          "path": "scripts/xt_guard_profile.py",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 55,
+          "deletions": 5
+        },
+        {
+          "path": "tests/test_guard_profile.py",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 70,
+          "deletions": 0
+        },
+        {
+          "path": "tests/test_xt_cli.py",
+          "previous_path": null,
+          "status": "modified",
+          "additions": 17,
+          "deletions": 0
+        }
+      ],
+      "comments_pages": 1,
+      "comments_may_be_truncated": false,
+      "issue_comment_count": 0,
+      "markers": [],
+      "native_reviews_pages": 1,
+      "native_reviews_may_be_truncated": false,
+      "native_reviews": [],
+      "marker_count": 0,
+      "marker_verdict_counts": {
+        "clean": 0,
+        "blocking": 0,
+        "inconclusive": 0,
+        "debt": 0
+      },
+      "distinct_reviewed_heads": [],
+      "native_review_count": 0,
+      "native_review_state_counts": {},
+      "path_only_classification": {
+        "immediate_paths": [],
+        "gate_paths": [],
+        "declared_risk_paths": [
+          "docs/autopilot/PLAN-upgrade-2026-11-27.md",
+          "scripts/xt.py",
+          "scripts/xt_guard_profile.py"
+        ],
+        "risk_tags": [],
+        "docs_only": false,
+        "release_version_path": false
+      }
+    }
+  ],
+  "path_classifier": {
+    "source": "scripts/xt.py at 64ed03c924a0e3172a49d642bbbe7077c3f4db9e",
+    "functions_or_constants": [
+      "IMMEDIATE_PATHS (root-prefix comparison)",
+      "_gate_path",
+      "RISK_PATH_RES",
+      "is_doc_path"
+    ],
+    "declared_merge_risk_paths": [
+      "scripts/*",
+      "framework/templates/*",
+      "docs/autopilot/PLAN*.md",
+      "docs/archive/autopilot/PLAN*.md"
+    ],
+    "notes": "Current paths only, includes previous filenames. Does not evaluate historical target policy, full native-review identity validity, hard-key diff content, title labels, CI or base ancestry."
+  },
+  "summary": {
+    "prs": 30,
+    "prs_with_markers": 3,
+    "prs_without_markers": 27,
+    "marker_total": 3,
+    "marker_verdicts": {
+      "clean": 3,
+      "blocking": 0,
+      "inconclusive": 0,
+      "debt": 0
+    },
+    "prs_with_multiple_markers": [],
+    "prs_with_multiple_reviewed_heads": [],
+    "native_review_total": 0,
+    "prs_with_native_reviews": [],
+    "prs_with_immediate_paths": [
+      964,
+      956,
+      952
+    ],
+    "prs_docs_only": [
+      965,
+      960,
+      959,
+      958,
+      955,
+      954,
+      950,
+      949,
+      947,
+      946,
+      945,
+      940,
+      939
+    ],
+    "prs_with_gate_paths": [
+      964,
+      956,
+      952
+    ],
+    "prs_with_declared_risk_paths": [
+      966,
+      965,
+      964,
+      962,
+      960,
+      959,
+      957,
+      956,
+      952,
+      951,
+      950,
+      944,
+      943,
+      942,
+      941,
+      940,
+      938,
+      937
+    ],
+    "empty_file_list_prs": [
+      961
+    ]
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "repository_revision": "64ed03c924a0e3172a49d642bbbe7077c3f4db9e",
+  "expected_baseline_revision": "64ed03c924a0e3172a49d642bbbe7077c3f4db9e",
+  "immediate_paths": {
+    "flagged": [
+      "xt.yaml",
+      "xt.yaml.backup",
+      ".claude/settings.json",
+      ".claude/settings.json.example",
+      ".github/workflows/readme.md"
+    ],
+    "source": "scripts/xt.py:7228-7267",
+    "interpretation": "File entries currently use prefix matching; suffix lookalikes trigger early review."
+  },
+  "optional_high_risk_with_blocking_mark": {
+    "verdict": "merge",
+    "review": "optional",
+    "eligible": true,
+    "high_risk": true,
+    "source": "scripts/xt.py:13053-13069",
+    "interpretation": "Intentional ADR-0079 semantics; this is not proof that the change is safe."
+  },
+  "review_evidence": {
+    "same_head_changed_scope": "ok",
+    "new_head_equal_scope_no_merge_chain": "missing",
+    "new_head_equal_scope_with_merge_chain": "ok",
+    "new_head_changed_scope_with_merge_chain": "missing",
+    "source": "scripts/xt.py:17671-17689; tests/test_review_scope.py",
+    "interpretation": "Scope equality alone cannot reuse evidence; same-head scope is currently ignored by design."
+  },
+  "status": "all current-behavior assertions passed"
+}
