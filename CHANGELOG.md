@@ -6,6 +6,10 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+## [3.38.0] - 2026-11-30
+
+Gồm 17 commit kể từ v3.37.0 (#928–#945): trần reviewer ADR-0110 do máy cưỡng chế, tầng `executor-mech`, guard PR nháp, `--closure`/`context --symbols` và bản sửa rà lô. Rà delta `55792307..2d438102` ba lô: 0 🔴; 🟠 615 và 🟢 614/616 chấp nhận có hạn 2027-01-21 (D-661). Đọc các dòng "Dự án đích:" bên dưới trước khi nâng.
+
 - AUD-HAR-610, AUD-HAR-611 (🟠), AUD-HAR-613 (🟢): trần reviewer nhận tên viết tắt và số toàn khổ của model bậc cao nhất (`GPT Astra`, `astra-gpt-6.2`, `gpt-6.２-astra`: chuẩn hoá NFKC + từ đặc trưng); `ci-check` từ chối `reviewer_effort` vượt `high` ở `xt.yaml` (khớp `pr reviewed --clean`); task tự làm ghi `(exec: mech)` chuyển tầng sâu sau `ESCALATE_AFTER` lần đỏ như mọi task tự làm. Dự án đích: `reviewer_effort: xhigh`/`max` trong `xt.yaml` sẽ làm `ci-check` đỏ — hạ về `high`.
 - AUD-HAR-608, AUD-HAR-609 (🟢): `xt.py context --symbols` ghi rõ trong help rằng `symbols` chỉ có ở `--json`; `--closure`/`context --symbols` không còn kéo cạnh bí danh cấp tệp khi định nghĩa có tham số hoặc biến cục bộ trùng tên bí danh (`local_bindings` ở `xt_guard_profile.py`). Dự án đích: cài lại khung. AUD-HAR-612 (🟠, rà ở head): `local_bindings` chỉ che bí danh theo phạm vi của chính hàm, không che qua `global`/`nonlocal`, hàm-lambda-comprehension lồng hay lớp.
 - AUD-HAR-606 (🔴), AUD-HAR-607 (🟠): `xt.py context` không còn hỏng khi `xt_guard_profile.py` vắng hoặc chạy `python3 -I` (import chỉ ở nhánh `--symbols`, qua `_sibling_imports`); `install.py`/`xt_pack.py` mang thêm `xt_guard_profile.py` sang dự án đích. Trần reviewer so tên model sau khi bỏ ký tự không phải chữ/số: `GPT 6.2 Astra`, `gpt-6-2-astra`, `gpt_6.2_astra` bị từ chối như `gpt-6.2-astra`. Dự án đích: cài lại khung để `context` chạy được.
