@@ -1492,3 +1492,10 @@
 - Lý do (tiêu chí chất lượng cuối): B tốn dòng xt.py ở trần (finish_watch nằm trong xt.py) và không chặn luồng; số đo thiếu ghi rõ là đủ (tiêu chí 1-3); AUD-HAR-628 sửa được trong một dòng nên sửa luôn
 - Đường lùi: Mở lại hai dòng sổ và đăng ký task sửa
 - Đính chính (cùng ngày): `finish_watch` nằm ở `scripts/xt_merge_intent.py`, không ở `xt.py`. Lý do vẫn đúng ở hai điểm: sửa cần đọc lại PR đã merge (`mergeCommit`) ở nhánh thoát của `merge-watch`, việc này không còn là một dòng; và số đo không chặn luồng.
+
+### D-667 · 2026-11-30T09:45:23+00:00 · Hợp nhất nghiên cứu CPU/RAM toàn chuỗi (#958) vào kế hoạch tổng thể
+
+- Phương án: (1) A: PLAN-resource riêng 8 task (đợt 0 làm ngay, đợt 2 chờ ADR và số đo), RM2-08/09/10 chưa đăng ký · (2) B: nhận nguyên 11 gói RM2 thành task và đổi mặc định chia động ngay
+- Chọn: A: PLAN-resource riêng 8 task (đợt 0 làm ngay, đợt 2 chờ ADR và số đo), RM2-08/09/10 chưa đăng ký
+- Lý do (tiêu chí chất lượng cuối): Tài liệu tự ghi mọi thuật toán, ngưỡng và ước lượng là giả thuyết chưa đo; đổi chính sách cấp phát cần ADR nối tiếp D-630/D-633/D-636 và benchmark độc lập; khoảng trống B, C đã tự kiểm trên mã nên đợt 0 an toàn phát hành riêng (tiêu chí 1-3)
+- Đường lùi: Bỏ PLAN-resource-2026-11-30, ghi Ngừng dùng cho T-5237..T-5244; không có mã nào đổi ở lát này
