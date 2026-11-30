@@ -38,7 +38,7 @@ ghi từ lệnh đã có — không thêm bước tay cho agent:
 |---|---|---|---|
 | `requirement` | `loop init` (mỗi lát của PLAN) | ID lát | `text` |
 | `task_green` | `loop record` exit 0 | ID task | `head`, `cmd_sha256` |
-| `pr` | `pr next` lần đầu thấy PR, rồi mỗi lần verdict đổi | số PR | `verdict`, `head`, `mergeable` |
+| `pr` | `pr next` lần đầu thấy PR, rồi mỗi lần verdict hoặc `mergeable` đổi | số PR | `verdict`, `head`, `mergeable` |
 | `review` | `pr reviewed` | số PR | `why` (lý do gọi: `required`, `immediate`, `suspect`), `confirmed`, `rejected` |
 | `merged` | `pr next` thấy PR đã merge | số PR | `merge_sha` |
 | `artefact` | receipt `deploy` | digest | `name` |
@@ -64,7 +64,12 @@ Mỗi số là giá trị **hoặc** `null` kèm mã lý do máy đọc trong `c
   nhất một sự kiện `pr`. Không PR nào → `null` + `no_events`.
 - **`escaped_after_merge`** = số `incident` có `introduced_by` trỏ PR của lát, trong **14 ngày** sau `merged`, nhóm theo
   `severity`. Còn PR chưa đủ 14 ngày → giá trị phần đã đóng kèm `window_open` cho phần còn mở; chưa PR nào đóng cửa sổ →
-  `null` + `window_open`.
+  `null` + `window_open`. Giới hạn (D-665, AUD-HAR-624): mẫu POST-MORTEM chưa có trường PR gây lỗi nên `incident check`
+  ghi `introduced_by` = `null` và số này chưa đếm được sự cố thật; mở lại khi cắt bản có thể đổi mẫu POST-MORTEM.
+- **Gán lát** (D-665, AUD-HAR-625, AUD-HAR-626): `pr next` theo lát đã có sự kiện của PR, không thì lát của task có bằng
+  chứng mới nhất; `deploy` theo lát có `merged` trùng HEAD, không thì như trên; `incident` theo lát của bằng chứng mới
+  nhất. Ngoài vòng autopilot không có lát nên không ghi: lead time và sự cố ghi sau khi vòng tắt bị thiếu. `pr next
+  --pr-json` cũng ghi sổ.
 
 ### 2.5 Hợp đồng đo theo cohort (T-5215, cho T-5010)
 Bổ sung cho §2.4 khi đo baseline hoặc so cohort; không đổi cách ghi sổ ở §2.3.
