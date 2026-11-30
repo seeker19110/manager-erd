@@ -4,7 +4,7 @@
 |---|---|
 | ID tính năng | Mục 12 của đề xuất 2026-11-23 — `T-4008` (SPEC này), `T-4009` (ghi và đọc), `T-4010` (baseline) |
 | Trạng thái | Approved for implementation (phiên chính tự duyệt, ADR-0008; PLAN đã duyệt ở D-544) |
-| Phiên bản | 1 |
+| Phiên bản | 1.1 (T-5215: hợp đồng đo cohort §2.5) |
 | Luật sẵn có (không chép lại) | `LOOP-ORCH-020` (chỉ tăng agent khi có số), sổ triển khai `docs/ops/DEPLOYS.json`, `xt_flow.report()` |
 | Kế hoạch | [`PLAN-improve-2026-11-23.md`](../autopilot/PLAN-improve-2026-11-23.md) lát 1E |
 
@@ -66,6 +66,23 @@ Mỗi số là giá trị **hoặc** `null` kèm mã lý do máy đọc trong `c
   `severity`. Còn PR chưa đủ 14 ngày → giá trị phần đã đóng kèm `window_open` cho phần còn mở; chưa PR nào đóng cửa sổ →
   `null` + `window_open`.
 
+### 2.5 Hợp đồng đo theo cohort (T-5215, cho T-5010)
+Bổ sung cho §2.4 khi đo baseline hoặc so cohort; không đổi cách ghi sổ ở §2.3.
+- **Đơn vị đo** là *task nghiệm thu* (task có Gate máy đã đóng khi `loop record` exit 0), không phải lát; số của lát là tổng
+  các task nghiệm thu của nó. Cohort là danh sách task nghiệm thu khai trước khi chạy.
+- **Chi phí cohort** gồm mọi lượt tiêu token để đạt task: lượt đỏ, lượt bị huỷ, retry và lượt review (kể cả review sau khi
+  đổi base). Lượt không tới được kết quả vẫn tính; bỏ chúng làm số đẹp giả.
+- **`cost_id` chống đếm trùng khi phát lại**: một `cost_id` tính một lần dù sự kiện bị phát lại, dù đọc từ sổ lát hay từ
+  transcript; hai nguồn trùng `cost_id` thì lấy một.
+- **Thiếu cost một lượt**: tổng đầy đủ của cohort là `null`, kèm độ phủ `coverage.cost_cohort` = `{turns_total, turns_costed}`;
+  số đã biết ghi riêng là `partial_usd`, không gọi là tổng.
+- **`actual` và `estimated` là hai tổng riêng** (số đo thật so với ước tính trước khi chạy); không cộng nhau, và không cộng
+  hai khoản khác tiền tệ hay khác đơn vị (USD với token) — khác đơn vị thì giữ hai khoản, không quy đổi ngầm.
+- **Phạm vi main/subagent** ghi trên từng sự kiện `cost` (`scope`: `main` hoặc `subagent`); chi phí của subagent đã gộp trong
+  lượt gọi của phiên chính thì chỉ tính ở một phạm vi, không cộng hai lần.
+- **Episode `ci-triage`** (xử lý CI đỏ ngoài task) là một khoản riêng `ci_triage`; không cộng chồng vào cost của task nghiệm
+  thu mà episode đó chạm tới.
+
 ## 3. Ca biên (Given/When/Then)
 - Given hai lát chạy song song, When cả hai ghi sự kiện, Then mỗi lát một tệp, không merge conflict ở sổ.
 - Given cùng `cost_id` ghi hai lần (thử lại), Then `cost_usd_per_slice` tính một lần.
@@ -76,6 +93,14 @@ Mỗi số là giá trị **hoặc** `null` kèm mã lý do máy đọc trong `c
 - Given PR merge 3 ngày trước, chưa có sự cố, Then `escaped_after_merge` là `null` + `window_open`, không phải 0.
 - Given dòng sổ hỏng (JSON sai, thiếu khoá, `at` không có múi giờ), Then bỏ dòng đó, đếm vào `coverage.invalid_lines`,
   không làm hỏng các số khác.
+- (T-5215) Given task nghiệm thu đỏ hai lần rồi xanh, mỗi lượt có cost, Then chi phí task gồm cả ba lượt.
+- (T-5215) Given sự kiện `cost` cùng `cost_id` phát lại từ hai nguồn, Then chi phí tính một lần.
+- (T-5215) Given một trong bốn lượt của cohort không có cost, Then tổng đầy đủ là `null`, `coverage.cost_cohort` =
+  `{turns_total: 4, turns_costed: 3}` và `partial_usd` là tổng ba lượt có số.
+- (T-5215) Given cohort có khoản `estimated` 2,0 USD và `actual` 1,5 USD, Then báo hai tổng riêng, không có tổng 3,5.
+- (T-5215) Given khoản USD và khoản chỉ có token không giá, Then giữ hai khoản, không cộng.
+- (T-5215) Given cost của subagent đã gộp trong lượt gọi của phiên chính, Then chỉ tính ở một phạm vi.
+- (T-5215) Given episode `ci-triage` chạm task nghiệm thu T, Then cost episode nằm ở `ci_triage`, không cộng vào cost của T.
 
 ## 4. Không làm
 - Không đo năng suất từng agent hay xếp hạng người; không gửi số ra ngoài repo.
