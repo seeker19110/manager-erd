@@ -2,7 +2,7 @@
 
 Stop hook chặn mọi lượt dừng khi verdict còn `continue`/`verify` và tăng `iterations`, nên phiên dừng để CHỜ CI,
 subagent hay `merge-watch` tốn một vòng và một lượt model rỗng. `loop wait --reason …` ghi khoá `wait` vào state;
-lượt Stop kế (không do chính Stop hook kích) được cho dừng, không tính vòng, khi khoá còn hạn, tiến trình `--pid`
+lượt Stop kế (kể cả lượt do chính Stop hook kích — D-677) được cho dừng, không tính vòng, khi khoá còn hạn, tiến trình `--pid`
 (nếu khai) còn sống và chưa vượt `max_waits` lần cho dừng mỗi vòng. Lệnh tiến triển (`loop record/decide/defer/block/
 resolve/unblock/stop`) xoá khoá. `core` là module `xt` (state, khoá, giờ), truyền vào để không import vòng.
 """
@@ -12,7 +12,6 @@ from __future__ import annotations
 import argparse
 import contextlib
 import datetime as _dt
-import json
 import os
 import sys
 from pathlib import Path
@@ -144,17 +143,13 @@ def _invalid(wait: Any, st: Doc) -> str:
     return f"đã cho dừng chờ {used}/{cap} lần trong vòng" if used >= cap else ""
 
 
-def _hook_turn(stdin_text: str) -> bool:
-    """Lượt Stop do chính Stop hook kích (`stop_hook_active`): không cho dừng chờ. stdin đã qua `_stop_skip`."""
-    data = json.loads(stdin_text or "{}")
-    return data.get("stop_hook_active") is True
-
-
-def grant(core: ModuleType, base: Path, stdin_text: str) -> bool:
+def grant(core: ModuleType, base: Path) -> bool:
     """Stop hook, verdict `continue`/`verify`: True → cho dừng, không tăng `iterations`, đếm `waits_granted`. Khoá hết
-    hiệu lực → xoá, False (hook chặn như cũ). Lỗi khoá/I/O → False: đường chặn thường tự fail-open."""
+    hiệu lực → xoá, False (hook chặn như cũ). Lỗi khoá/I/O → False: đường chặn thường tự fail-open. Không xét
+    `stop_hook_active` (D-677): trong vòng một phiên gần như mọi lượt Stop là lượt do hook kích; hạn, pid và
+    `max_waits` đủ chặn vòng vô hạn."""
     st = core.read_state(base) or {}
-    if "wait" not in st or not st.get("active") or _hook_turn(stdin_text):
+    if "wait" not in st or not st.get("active"):
         return False
     verdict: list[str] = []
 

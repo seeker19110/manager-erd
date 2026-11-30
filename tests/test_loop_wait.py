@@ -194,12 +194,20 @@ class LoopWaitStopHookTest(LoopWaitCase):
         self.assertEqual((st["waits_granted"], st["iterations"], "wait" in st), (2, 1, False))
         self.assertIn("2/2", self.log()[-1])
 
-    def test_stop_hook_active_turn_is_not_granted(self) -> None:
+    def test_stop_hook_active_turn_is_granted(self) -> None:
+        """D-677: lượt do chính Stop hook kích vẫn được cho dừng khi khoá chờ hợp lệ."""
         self.wait("--reason", "CI")
+        self.assertEqual(self.stop(json.dumps({"stop_hook_active": True, "session_id": SESSION})), ("", 0))
+        st = self.state()
+        self.assertEqual((st["iterations"], st["waits_granted"], "wait" in st), (0, 1, True))
+
+    def test_stop_hook_active_turn_with_expired_wait_blocks(self) -> None:
+        self.wait("--reason", "CI")
+        self.later(901)
         out, _ = self.stop(json.dumps({"stop_hook_active": True}))
         self.assertEqual(json.loads(out)["decision"], "block")
         st = self.state()
-        self.assertEqual((st["iterations"], st.get("waits_granted"), "wait" in st), (1, None, True))
+        self.assertEqual((st["iterations"], st.get("waits_granted"), "wait" in st), (1, None, False))
 
     def test_other_session_untouched(self) -> None:
         self.wait("--reason", "CI")
@@ -238,21 +246,21 @@ class LoopWaitStopHookTest(LoopWaitCase):
     def test_lock_error_falls_back_to_normal_path(self) -> None:
         self.wait("--reason", "CI")
         with unittest.mock.patch.object(xt, "update_state", side_effect=xt.StateRevConflict("lệch")):
-            self.assertFalse(lw.grant(xt, self.tmp, "{}"))
+            self.assertFalse(lw.grant(xt, self.tmp))
         with unittest.mock.patch.object(xt, "update_state", side_effect=lambda base, fn: fn({}) or {}):
-            self.assertFalse(lw.grant(xt, self.tmp, "{}"))  # vòng/khoá mất giữa đọc và khoá: không quyết gì
-        self.assertTrue(lw.grant(xt, self.tmp, "{}"))
+            self.assertFalse(lw.grant(xt, self.tmp))  # vòng/khoá mất giữa đọc và khoá: không quyết gì
+        self.assertTrue(lw.grant(xt, self.tmp))
 
     def test_log_write_error_is_ignored(self) -> None:
         self.wait("--reason", "CI")
         with unittest.mock.patch.object(xt, "_append_line", side_effect=OSError("đầy")):
-            self.assertTrue(lw.grant(xt, self.tmp, "{}"))
+            self.assertTrue(lw.grant(xt, self.tmp))
         self.assertEqual(self.state()["waits_granted"], 1)
 
     def test_inactive_loop_not_granted(self) -> None:
         self.wait("--reason", "CI")
         xt.write_state({**self.state(), "active": False}, self.tmp)
-        self.assertFalse(lw.grant(xt, self.tmp, "{}"))
+        self.assertFalse(lw.grant(xt, self.tmp))
 
     def test_concurrent_stops_respect_cap(self) -> None:
         xt.write_state({**self.state(), "max_waits": 1}, self.tmp)
@@ -262,7 +270,7 @@ class LoopWaitStopHookTest(LoopWaitCase):
 
         def worker() -> None:
             barrier.wait()
-            results.append(lw.grant(xt, self.tmp, "{}"))
+            results.append(lw.grant(xt, self.tmp))
 
         threads = [threading.Thread(target=worker) for _ in range(4)]
         for t in threads:

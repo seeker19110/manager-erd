@@ -3869,7 +3869,7 @@ def hook_stop(stdin_text: str, base: Optional[Path] = None) -> Tuple[str, int]:
     if v["verdict"] in ("continue", "verify") and st and st.get("active") and state_dir(base).is_symlink():
         return _stop_symlink(stdin_text, st, v, mode, base)
     if v["verdict"] in ("continue", "verify") and st:
-        waited = (w := addon("loop_wait")) and w.grant(sys.modules[__name__], base, stdin_text)  # ADR-0120
+        waited = (w := addon("loop_wait")) and w.grant(sys.modules[__name__], base)  # ADR-0120, D-677
         st = None if waited else _stop_write(base, lambda cur: _stop_apply(cur, mode, v, end=False))
         # chờ nền hợp lệ, lỗi khoá/rev, state biến mất, `loop stop` chen vào lúc tính verdict → cho dừng (fail-open)
         if not st or not st.get("active"):
