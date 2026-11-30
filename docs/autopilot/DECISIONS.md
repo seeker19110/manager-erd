@@ -1456,3 +1456,10 @@
 - Chọn: A: sửa 🟠 trần reviewer (610/611) và 🟢 exec-mech (613); chấp nhận có hạn 614/615/616 và 612 đã sửa ở #942
 - Lý do (tiêu chí chất lượng cuối): 615 là nợ ADR-0119 đã biết, guard.py ở trần dòng cần ADR; 614/616 không gây sai kết quả; 610/611 chặn đường lách trần reviewer (tiêu chí 1)
 - Đường lùi: Mở lại dòng sổ thành mở, tạo task sửa
+
+### D-662 · 2026-11-30T00:54:05+00:00 · Cắt bản 3.38.0 từ ứng viên hardening sau 3.37.0
+
+- Phương án: (1) A: cắt 3.38.0, đổi VERSION và CHANGELOG, GO-NO-GO v3.38.0 ký lại · (2) B: giữ 3.37.0, chữ ký ứng viên mới không được máy công nhận
+- Chọn: A: cắt 3.38.0, đổi VERSION và CHANGELOG, GO-NO-GO v3.38.0 ký lại
+- Lý do (tiêu chí chất lượng cuối): Máy chỉ nhận một GO-NO-GO mỗi phiên bản; thay đổi đã merge buộc dự án đích (trần reviewer, guard PR nháp) cần cắt bản sớm theo AGENTS.md §7 (tiêu chí 1-2)
+- Đường lùi: Hoàn tác PR cắt bản; chưa gắn tag nên không có gì phát hành
