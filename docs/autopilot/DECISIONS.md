@@ -1520,3 +1520,52 @@
 - Chọn: trường bắt buộc của Budget, không có giá trị mặc định; bổ sung SPEC khi có số đo
 - Lý do (tiêu chí chất lượng cuối): Không bịa số chưa đo (P1, SPEC ghi mọi số là đề xuất); bắt buộc truyền vào để chỗ gọi phải chọn có ý thức. Tiêu chí 1+3.
 - Đường lùi: thêm mặc định vào Budget sau khi T-5241 có dữ liệu
+
+### D-671 · 2026-11-30T14:53:39+00:00 · Stop hook tính một vòng cho mỗi lần dừng kể cả khi chỉ chờ việc nền: sửa thế nào cho khung và dự án đích?
+
+- Phương án: (1) Khai báo chờ có bằng chứng: lệnh `loop wait --reason … [--pid N] [--ttl S]` ghi hạn chờ vào state; Stop hook cho dừng không tăng vòng khi hạn còn hiệu lực (pid sống hoặc chưa quá ttl), có trần ttl và số lần cho phép; thông điệp chặn dừng dạy dùng lệnh này · (2) Chỉ không đếm vòng khi trạng thái không đổi giữa hai lần dừng (idle), có trần riêng, vẫn chặn dừng · (3) Giữ nguyên, nâng max_iterations
+- Chọn: Khai báo chờ có bằng chứng: lệnh `loop wait --reason … [--pid N] [--ttl S]` ghi hạn chờ vào state; Stop hook cho dừng không tăng vòng khi hạn còn hiệu lực (pid sống hoặc chưa quá ttl), có trần ttl và số lần cho phép; thông điệp chặn dừng dạy dùng lệnh này
+- Lý do (tiêu chí chất lượng cuối): Chỉ phương án 1 bỏ luôn lượt model vô ích và tránh trần 8 lần chặn liên tiếp của Claude Code, trong khi vẫn có bằng chứng và trần chống lách (P1, tiêu chí 1+3+4). Phương án 2 vẫn buộc model sinh lượt rỗng; phương án 3 che lỗi, không sửa.
+- Đường lùi: bỏ nhánh `wait` trong hook_stop và lệnh loop wait; hành vi về như cũ (chặn mọi lần dừng khi còn việc)
+
+### D-672 · 2026-11-30T14:58:52+00:00 · T-5239: mặc định fence của sổ registry khi nâng bản?
+
+- Phương án: (1) giữ cầu tương thích (min_protocol=1): bản cũ vẫn đọc lease mới; chỉ chặn bản cũ khi chạy `registry fence` · (2) tự fence khi nâng bản: mọi bản cũ trong domain dừng với rc 2
+- Chọn: giữ cầu tương thích (min_protocol=1): bản cũ vẫn đọc lease mới; chỉ chặn bản cũ khi chạy `registry fence`
+- Lý do (tiêu chí chất lượng cuối): Tự fence làm hỏng dự án đích còn bản cũ dùng chung khay trước khi họ kịp nâng (tiêu chí 1+2: an toàn, giữ đường lùi); fence là hành động tường minh. T-5244 xét lại sau khi có số đo.
+- Đường lùi: đặt min_protocol=2 làm mặc định trong xt_resource_registry.py
+
+### D-673 · 2026-11-30T14:58:53+00:00 · T-5239: nguồn session_id của phiên/chuỗi/pha (SPEC §6 câu 1)?
+
+- Phương án: (1) biến môi trường XT_RESOURCE_SESSION tường minh, rơi về CLAUDE_CODE_SESSION_ID khi có; launcher/harness gắn ở T-5243 · (2) launcher tự sinh định danh
+- Chọn: biến môi trường XT_RESOURCE_SESSION tường minh, rơi về CLAUDE_CODE_SESSION_ID khi có; launcher/harness gắn ở T-5243
+- Lý do (tiêu chí chất lượng cuối): Đọc biến sẵn có, không đoán và không sinh định danh giả (tiêu chí 1+3); phiên không khai vẫn phân bổ như cũ nên không phá hành vi. Việc nối launcher thuộc T-5243.
+- Đường lùi: đổi nguồn trong hàm định danh của xt_resource_registry.py
+
+### D-674 · 2026-11-30T14:58:54+00:00 · T-5239: lease kẹt ở RECOVERY_REQUIRED (daemon/tiến trình rò rỉ còn mang dấu lease)?
+
+- Phương án: (1) chỉ chẩn đoán qua `registry status`, không tự cấp lại · (2) thêm TTL để kích báo động, vẫn không tự cấp lại
+- Chọn: chỉ chẩn đoán qua `registry status`, không tự cấp lại
+- Lý do (tiêu chí chất lượng cuối): Cả hai giữ bất biến không cấp lại RAM còn sống (tiêu chí 1); chọn tối giản, chưa có số đo cho ngưỡng TTL (P1: không bịa số). Báo động thêm ở T-5243/T-5244 khi có dữ liệu.
+- Đường lùi: thêm trường since và ngưỡng cảnh báo vào registry status
+
+### D-675 · 2026-11-30T15:18:53+00:00 · Đính chính D-673 (nguồn session_id): mã chỉ đọc XT_RESOURCE_SESSION, không có fallback CLAUDE_CODE_SESSION_ID như D-673 ghi. Sửa mã hay đính chính quyết định?
+
+- Phương án: (1) Đính chính D-673: chưa có fallback; nối CLAUDE_CODE_SESSION_ID ở T-5243/T-5242 cùng lúc quyết định chia phần theo phiên · (2) Thêm fallback vào mã ngay
+- Chọn: Đính chính D-673: chưa có fallback; nối CLAUDE_CODE_SESSION_ID ở T-5243/T-5242 cùng lúc quyết định chia phần theo phiên
+- Lý do (tiêu chí chất lượng cuối): Fallback làm mọi chuỗi trong một phiên Claude dùng chung một suất, tức đổi phân bổ mặc định, trái SPEC §4 (không đổi mặc định cấp phát trước T-5244) và chưa có số đo (tiêu chí 1, P1). D-673 sai ở chỗ hứa fallback; phần còn lại (đọc biến tường minh) giữ nguyên.
+- Đường lùi: thêm fallback trong hàm labels của xt_resource_registry.py kèm test và ghi D-NNN mới
+
+### D-676 · 2026-11-30T15:18:55+00:00 · Rà #967 (blocking): chỉ sửa 🔴 hay sửa cả 🟠 #2 (xoá lease trước khi kiểm domain) và #3 (PID tái dùng ghi đè lease RECOVERY)?
+
+- Phương án: (1) Sửa 🔴 #1 và 🟠 #2, #3 trong #967; 🟠/🟢 còn lại ghi sổ · (2) Chỉ sửa 🔴, ghi nợ 🟠
+- Chọn: Sửa 🔴 #1 và 🟠 #2, #3 trong #967; 🟠/🟢 còn lại ghi sổ
+- Lý do (tiêu chí chất lượng cuối): #2 và #3 vi phạm chính tiêu chí nghiệm thu của T-5239 (SPEC §2.5 mục 1 và 3, §3: sổ không thành sổ trống, reservation không bị cấp lại) và cùng đường mã với #1, nên sửa luôn rẻ hơn mở PR nợ rồi sửa lại (tiêu chí 1+3). ADR-0062 vẫn áp cho các mục còn lại.
+- Đường lùi: tách #2/#3 thành PR nợ riêng nếu diff #967 quá lớn
+
+### D-677 · 2026-11-30T15:36:35+00:00 · Stop hook: khoá chờ `loop wait` có được tôn trọng khi `stop_hook_active=true` không? (autopilot một phiên: gần như mọi lần dừng sau lần đầu đều mang cờ này)
+
+- Phương án: (1) a: giữ như D-671 (cờ true thì không cho dừng chờ) · (2) b: bỏ điều kiện cờ; chỉ dựa vào hạn ttl, pid sống và max_waits · (3) c: chỉ cho dừng khi khoá chờ mới khai sau lần chặn cuối (wait.since > lần chặn)
+- Chọn: b: bỏ điều kiện cờ; chỉ dựa vào hạn ttl, pid sống và max_waits
+- Lý do (tiêu chí chất lượng cuối): Phương án a làm cả bản sửa vô dụng đúng ở lần dừng thứ hai (câu nhắc dạy dùng loop wait rồi dừng, hook lại chặn). Cho dừng là hướng an toàn, không tạo vòng chặn vô hạn; trần ttl/pid/max_waits đã đủ chống lách (tiêu chí 1+4). c phức tạp hơn mà không thêm an toàn. Chưa xác minh bằng phiên thật: cần đo sau khi cài.
+- Đường lùi: thêm lại điều kiện stop_hook_active ở _hook_turn trong xt_loop_wait.py (1–3 dòng)
