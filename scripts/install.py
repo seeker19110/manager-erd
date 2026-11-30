@@ -963,6 +963,7 @@ def install_framework(xt_dir: Path, label: str | None, repo: object = None) -> s
         "xt_design.py",
         "xt_toolcfg.py",
         "xt_cpu_share.py",
+        "xt_resource_policy.py",
         "xt_shard.py",
         "xt_merge_queue.py",
         "xt_review_ceiling.py",
