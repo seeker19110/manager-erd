@@ -31,6 +31,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import xt_cpu_share as cs
 
 SCRIPT = ROOT / "scripts" / "xt_cpu_share.py"
+REGISTRY = ROOT / "scripts" / "xt_resource_registry.py"
 HAS_AFFINITY = hasattr(os, "sched_getaffinity")
 REC = (
     "import json, os, sys\nfrom pathlib import Path\n"
@@ -731,11 +732,21 @@ class RunTest(unittest.TestCase):
 
     def test_off_nested_and_broken_tray(self):
         spawn = self.enterContext(mock.patch.object(cs, "spawn", return_value=9))
-        envs = ({"XT_CPU_SHARE": "OFF "}, {"XT_CPU_SHARE_ID": "9"}, {"CI": "true"})
+        envs = ({"XT_CPU_SHARE": "OFF "}, {"CI": "true"})
         for env in envs:
             with self.subTest(env=env):
                 self.assertEqual(cs.run(["true", "a"], env, False), 9)
         self.assertEqual(spawn.call_args_list, [mock.call(["true", "a"], env) for env in envs])
+        # T-5239: XT_CPU_SHARE_ID đặt tay không trỏ lease của tổ tiên → không bỏ qua khay, xin như việc mới.
+        forged = {**self.env, "XT_CPU_SHARE_ID": "9", cs.reg.LEASE_ENV: "9:0123456789abcdef"}
+        self.assertEqual(cs.run(["true", "a"], forged, False), 9)
+        child = spawn.call_args.args[1]
+        self.assertEqual(child["XT_CPU_SHARE_ID"], str(os.getpid()))
+        self.assertTrue(child[cs.reg.LEASE_ENV].startswith(f"{os.getpid()}:"))
+        self.assertIn("không trỏ lease sống của tổ tiên", self.err.getvalue())
+        self.nice.reset_mock()
+        self.aff.reset_mock()
+        spawn.reset_mock()
         self.assertEqual(cs.run(["true"], {"XDG_CACHE_HOME": str(SCRIPT)}, False), 2)
         self.assertIn("khay CPU không dùng được (NotADirectoryError", self.err.getvalue())
         self.assertIn("XT_CPU_SHARE=off", self.err.getvalue())
@@ -856,7 +867,7 @@ class JobsAndCliTest(unittest.TestCase):
         self.assertEqual(cs.jobs({**self.env, "XT_CPU_SHARE": "off"}, "fb"), "fb")
         self.assertEqual(cs.jobs({**self.env, "XT_JOBS": "5"}, "fb"), "5")
         self.assertEqual(cs.jobs({**self.env, "XT_JOBS": "999"}, "fb"), "8")
-        self.assertEqual(cs.jobs({**self.env, "XT_CPU_SHARE_ID": "1"}, "fb"), "14")
+        self.assertEqual(cs.jobs({**self.env, "XT_CPU_SHARE_ID": "1"}, "fb"), "8")  # không phải lease của tổ tiên
         self.assertEqual(cs.jobs({"XDG_CACHE_HOME": str(SCRIPT)}, "fb"), "1")
         self.assertEqual(cs.jobs({**self.env, "XT_JOBS": "abc"}, "fb"), "8")  # rác: bỏ qua
         tray = self.tmp / "xt-cpu"
@@ -989,6 +1000,7 @@ class DevTaskIntegrationTest(unittest.TestCase):
         (self.tmp / "scripts").mkdir()
         shutil.copy(ROOT / "scripts" / "dev-task.sh", self.tmp / "scripts" / "dev-task.sh")
         shutil.copy(SCRIPT, self.tmp / "scripts" / "xt_cpu_share.py")
+        shutil.copy(REGISTRY, self.tmp / "scripts" / "xt_resource_registry.py")
         (self.tmp / "rec.py").write_text(REC, encoding="utf-8")
         self.out = self.tmp / "out"
         self.out.mkdir()
@@ -1134,6 +1146,7 @@ class XtYamlTestFastTest(unittest.TestCase):
         self.cmd = line.split(":", 1)[1].strip()
         (self.tmp / "scripts").mkdir()
         shutil.copy(SCRIPT, self.tmp / "scripts" / "xt_cpu_share.py")
+        shutil.copy(REGISTRY, self.tmp / "scripts" / "xt_resource_registry.py")
         (self.tmp / "scripts" / "xt.py").write_text("print('tests.test_a.A')\n", encoding="utf-8")
         self.bin = self.tmp / ".bin"
         self.bin.mkdir()
@@ -1353,7 +1366,7 @@ class LiveCliTest(unittest.TestCase):
         _, err2 = second.communicate(timeout=120)
         self.assertEqual((first.returncode, second.returncode), (0, 0), err1 + err2)
         self.assertIn("chờ khay: khay đầy (1/1 việc)", err2)
-        self.assertEqual(list(tray.glob("*.json")), [])
+        self.assertEqual(list(tray.glob("*.json")), [tray / cs.reg.HEADER])  # header sổ ở lại; lease đã trả
 
 
 if __name__ == "__main__":
