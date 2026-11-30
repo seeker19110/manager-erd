@@ -36,7 +36,7 @@ ghi từ lệnh đã có — không thêm bước tay cho agent:
 
 | `kind` | Lệnh ghi | `ref` | `data` bắt buộc |
 |---|---|---|---|
-| `requirement` | `loop init` (mỗi lát của PLAN) | ID lát | `text` |
+| `requirement` | `loop init` (mỗi lát còn task mở của PLAN) | ID lát | `text` |
 | `task_green` | `loop record` exit 0 | ID task | `head`, `cmd_sha256` |
 | `pr` | `pr next` lần đầu thấy PR, rồi mỗi lần verdict hoặc `mergeable` đổi | số PR | `verdict`, `head`, `mergeable` |
 | `review` | `pr reviewed` | số PR | `why` (lý do gọi: `required`, `immediate`, `suspect`), `confirmed`, `rejected` |

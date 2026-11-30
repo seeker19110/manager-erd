@@ -3394,7 +3394,7 @@ def _slices() -> Any:
         return importlib.import_module("xt_slice")
     except ImportError:  # số đo không chặn luồng: thiếu module cạnh xt.py → cảnh báo, các lệnh chạy tiếp không ghi sổ
         print("⚠ thiếu xt_slice.py cạnh xt.py — không ghi sổ lát", file=sys.stderr)
-        return types.SimpleNamespace(**dict.fromkeys("task_green on_init on_pr on_deploy".split(), lambda *_: None))
+        return type("NoSlices", (), {"__getattr__": lambda _self, _name: lambda *_: None})()  # mọi nguồn: no-op
 
 
 COST_KEYS = ("id", "usd", "in", "out", "price_in", "price_out", "source", "as_of")
@@ -19021,7 +19021,7 @@ def cmd_pr(args: argparse.Namespace) -> int:
         return 2
     d, _, rec = _pr_next_state(pr, base)
     _, out = _eval_pr_next(pr, d, rec, base)
-    _slices().on_pr(sys.modules[__name__], base, pr, d)
+    _slices().on_pr(sys.modules[__name__], loop_root(base), pr, d)  # sổ của cây đang sửa như `loop` (AUD-HAR-628)
     if out["action"] == "merge" and d.get("lane") == "derived":  # chỉ steward merge làn derived (ADR-0087)
         out.pop("merge_intent", None)
         out = {**out, "action": "wait", "why": DERIVED_STEWARD, "do": DERIVED_WAIT}

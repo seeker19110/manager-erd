@@ -1118,6 +1118,12 @@
    "ids": [
     "AUD-HAR-621"
    ]
+  },
+  {
+   "reason": "Rà #956: `pr next` ghi sổ lát ở gốc `loop_root` của worktree đang sửa (628) do tests.test_slice_ledger_e2e kiểm bằng git worktree thật và lệnh `pr next --pr-json`; đây là số đo trong sổ, không phải quyết định hook/merge của corpus.",
+   "ids": [
+    "AUD-HAR-628"
+   ]
   }
  ]
 }

@@ -14,7 +14,6 @@ from types import ModuleType
 from typing import Any, Callable, cast
 
 import xt_release_ops as ops
-import xt_slice
 
 Doc = dict[str, Any]
 MAX = 1024 * 1024
@@ -380,7 +379,8 @@ def incident(core: ModuleType, args: argparse.Namespace) -> int:
             )
             if not exempt and not any(test_exists(root, m[1], m[2]) for m in TEST_REF.finditer(row)):
                 errors.append(line)
-        xt_slice.on_incident(core, root, file.relative_to(root).as_posix(), text)  # SPEC-slice-ledger §2.3
+        # SPEC-slice-ledger §2.3; qua `_slices()`: thiếu `xt_slice.py` chỉ cảnh báo, mã thoát giữ nguyên
+        core._slices().on_incident(core, root, file.relative_to(root).as_posix(), text)
         print(
             json.dumps({"missing_lines": errors}, ensure_ascii=False)
             if args.json

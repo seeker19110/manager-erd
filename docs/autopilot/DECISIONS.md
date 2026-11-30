@@ -1484,3 +1484,11 @@
 - Chọn: A: giữ hành vi hiện tại, ghi giới hạn và nợ có hạn
 - Lý do (tiêu chí chất lượng cuối): B đổi POST-MORTEM dự án đích (cần cắt bản) và tốn dòng xt.py ở trần; số đo không chặn luồng nên giới hạn ghi rõ là đủ (tiêu chí 1-3)
 - Đường lùi: Mở lại các dòng sổ thành mở và đăng ký task sửa
+
+### D-666 · 2026-11-30T05:36:06+00:00 · Sổ lát sau rà #956: merge-watch không ghi merged và deploy quay lui chủ động chưa có test riêng
+
+- Phương án: (1) A: chấp nhận có hạn 2027-01-21, ghi nợ AUD-HAR-627/629 · (2) B: sửa ngay finish_watch gọi nguồn ghi và thêm test quay lui riêng
+- Chọn: A: chấp nhận có hạn 2027-01-21, ghi nợ AUD-HAR-627/629
+- Lý do (tiêu chí chất lượng cuối): B tốn dòng xt.py ở trần (finish_watch nằm trong xt.py) và không chặn luồng; số đo thiếu ghi rõ là đủ (tiêu chí 1-3); AUD-HAR-628 sửa được trong một dòng nên sửa luôn
+- Đường lùi: Mở lại hai dòng sổ và đăng ký task sửa
+- Đính chính (cùng ngày): `finish_watch` nằm ở `scripts/xt_merge_intent.py`, không ở `xt.py`. Lý do vẫn đúng ở hai điểm: sửa cần đọc lại PR đã merge (`mergeCommit`) ở nhánh thoát của `merge-watch`, việc này không còn là một dòng; và số đo không chặn luồng.

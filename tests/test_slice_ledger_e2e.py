@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import io
 import json
 import os
@@ -184,6 +185,27 @@ class SliceSourcesE2ETest(SliceSourcesTestBase):
             self.green()
         self.assertEqual(self.kinds(), ["cost"])  # `cost` ghi ở xt.py; nguồn của `xt_slice` bỏ qua
 
+    def test_incident_check_without_module_warns_and_keeps_exit_code(self):
+        """Rà #956 (🟠): `xt_field` từng import cứng `xt_slice` → thiếu module làm `incident check` exit 1."""
+        self.init()
+        self.green()
+        with unittest.mock.patch.dict(sys.modules, {"xt_slice": None}):
+            self.assertIn("thiếu xt_slice.py", self.incident())
+        self.assertNotIn("incident", self.kinds())
+
+    def test_pr_next_in_another_worktree_writes_that_worktree_ledger(self):
+        """AUD-HAR-628: `pr next` ghi vào sổ của cây đang sửa (`loop_root`), như `loop init`/`loop record`."""
+        wt = self.tmp / "wt"
+        self.git("worktree", "add", "-q", "-b", "wt", str(wt))
+        self.enterContext(contextlib.chdir(wt))
+        self.init()
+        self.green()
+        self.pr_next()
+        ledger = xt.state_dir(wt) / xt.SLICES_SUBDIR / "PLAN-e2e__T-0010.jsonl"
+        rows = [json.loads(x) for x in ledger.read_text(encoding="utf-8").splitlines()]
+        self.assertIn("pr", [r["kind"] for r in rows])
+        self.assertFalse(self.folder().exists())  # sổ của checkout chính không bị ghi
+
     def test_write_error_warns_and_never_changes_exit_code(self):
         self.init()
         self.green()
@@ -246,7 +268,10 @@ class SliceModuleEdgeTest(SliceSourcesTestBase):
             xt_slice.on_init(xt, self.repo, "docs/autopilot/missing.md")
         self.assertFalse(self.folder().exists())
         self.folder().mkdir(parents=True)
-        (self.folder() / "x__T-1.jsonl").write_text("{hỏng\n[1]\n" + json.dumps({"kind": "pr"}) + "\n", "utf-8")
+        deep = "[" * 200_000  # lồng quá sâu: json ném RecursionError (rà #956)
+        (self.folder() / "x__T-1.jsonl").write_text(
+            f"{{hỏng\n[1]\n{deep}\n" + json.dumps({"kind": "pr"}) + "\n", "utf-8"
+        )
         (self.folder() / "y__T-2.jsonl").mkdir()  # không đọc được: bỏ qua
         self.assertEqual(xt_slice.events(xt, self.repo), [])
 
