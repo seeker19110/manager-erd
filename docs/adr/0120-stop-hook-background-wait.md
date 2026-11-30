@@ -35,7 +35,8 @@ Stop hook (`xt.py loop hook-stop`, qua `.claude/hooks/stop-guard.sh`) chặn m�
 ## Hệ quả
 
 - Tốt: chờ CI/subagent/merge-watch không còn tốn vòng hay lượt model; vẫn có trần và dấu vết (`waits_granted`, `hook-stop.log`).
-- Xấu: thêm một khoá state; pid có thể bị hệ điều hành tái dùng trong hạn ttl (trần 3600 giây giới hạn thiệt hại). Model khai `loop wait` rồi dừng liên tục được cho dừng tới `max_waits` lần mỗi vòng mà không tiến triển; mỗi lần dừng là một lần khai mới có lý do ghi trong state.
+- Xấu: thêm một khoá state; pid có thể bị hệ điều hành tái dùng trong hạn ttl (trần 3600 giây giới hạn thiệt hại). Model khai `loop wait` rồi dừng liên tục được cho dừng tới `max_waits` lần mỗi vòng mà không tiến triển; một lần khai cho dừng nhiều lần trong hạn ttl (tới `max_waits`), lý do ghi trong state. **Rủi ro dừng hẳn:** khai `loop wait` khi không có việc nền nào sẽ báo về (không `--pid`, không `run_in_background`/subagent đang chạy) rồi dừng thì không sự kiện nào gọi lại model — autopilot đứng yên tới khi người gõ; trước ADR này hook ép làm tiếp. Vì vậy câu nhắc chỉ cho khai khi việc nền sẽ báo về, và nên kèm `--pid`. `max_waits` hiện là hằng số (không có cờ chỉnh) — chữ "mặc định 60" chỉ là giá trị đó.
+- Khoá `wait` ghi và xoá ở gốc dự án (`CLAUDE_PROJECT_DIR`, như `hook-stop`), không theo worktree của cwd — làm lát kế ở worktree khi chờ CI (LOOP-DESIGN-029) vẫn khai được; lệnh tiến triển xoá khoá ở cùng gốc.
 - Hạn chế đã biết: câu nhắc `loop wait` trong lý do chặn dừng là chữ cố định trong `xt.py`, nên bản cài thiếu `xt_loop_wait.py` vẫn thấy câu nhắc tới lệnh không có (gọi sẽ ra lỗi argparse). Hiện câu nhắc theo điều kiện tốn thêm dòng `xt.py`, vốn đang ở đúng trần.
 - `xt.py` chạm đúng trần dòng (23 626/23 626): lần thêm kế phải tách logic trước.
 - **Dự án đích** phải cài lại khung (`install.py`, hoặc artefact `xt_pack.py`) để có `xt_loop_wait.py` và lệnh `loop wait`; cần cắt bản để đích nhận.
@@ -53,4 +54,4 @@ Stop hook (`xt.py loop hook-stop`, qua `.claude/hooks/stop-guard.sh`) chặn m�
 
 ## Implementation status
 
-Đã làm ở nhánh `fix/stop-hook-wait` (chưa mở PR).
+Đã làm ở nhánh `fix/stop-hook-wait-r` (PR #968).

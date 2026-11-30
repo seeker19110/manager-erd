@@ -295,6 +295,17 @@ class LoopWaitProgressTest(LoopWaitCase):
         self.assertEqual(run_main("loop", "block", "--reason", "kẹt")[0], 0)
         self.assertNotIn("wait", self.state())
 
+    def test_wait_and_clear_use_hook_root_from_other_worktree(self) -> None:
+        other = self.tmp / "side-worktree"
+        other.mkdir()
+        stub = {c: (lambda args, base: 0) for c in lw.PROGRESS_CMDS}
+        with unittest.mock.patch.object(xt, "loop_root", lambda base: other):
+            self.assertEqual(self.wait("--reason", "CI")[0], 0)  # cwd ở worktree khác: vẫn ghi ở gốc Stop hook đọc
+            self.assertIn("wait", self.state())
+            with unittest.mock.patch.dict(xt.LOOP_HANDLERS, stub):
+                self.assertEqual(xt.cmd_loop(argparse.Namespace(loop_cmd="verify")), 0)
+            self.assertNotIn("wait", self.state())
+
     def test_other_commands_keep_wait(self) -> None:
         self.wait("--reason", "CI")
         run_main("loop", "status")
@@ -369,6 +380,8 @@ class AliveTest(unittest.TestCase):
             self.assertTrue(lw.alive(LIVE))
         with unittest.mock.patch.object(os, "kill", side_effect=ProcessLookupError):
             self.assertFalse(lw.alive(DEAD))
+        with unittest.mock.patch.object(os, "kill", side_effect=OverflowError):
+            self.assertFalse(lw.alive(10**12))
         with unittest.mock.patch.object(lw, "POSIX", False):
             self.assertFalse(lw.alive(os.getpid()))
 

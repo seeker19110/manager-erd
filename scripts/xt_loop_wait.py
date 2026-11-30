@@ -23,7 +23,7 @@ Handler = Callable[[argparse.Namespace, Path], int]
 TTL_DEFAULT = 900  # giây; cũng là trần khi không khai `--pid`
 TTL_HARD = 3600  # trần cứng khi có `--pid`
 MAX_WAITS_DEFAULT = 60  # số lần cho dừng chờ mỗi vòng — đề xuất, chưa đo (D-671)
-PROGRESS_CMDS = ("record", "decide", "defer", "block", "resolve", "unblock", "stop")
+PROGRESS_CMDS = ("record", "decide", "decide-prod", "defer", "block", "resolve", "unblock", "resume", "verify", "stop")
 POSIX = os.name == "posix"  # `os.kill(pid, 0)` chỉ là phép thử trên POSIX; Windows coi như không kiểm được
 
 
@@ -39,7 +39,7 @@ def alive(pid: int) -> bool:
         os.kill(pid, 0)
     except PermissionError:
         return True
-    except OSError:
+    except (OSError, OverflowError):
         return False
     return True
 
@@ -62,7 +62,7 @@ def handler(core: ModuleType, cmd: str) -> Optional[Handler]:
     inner: Handler = base
 
     def run(args: argparse.Namespace, root: Path) -> int:
-        clear(core, root)
+        clear(core, core.project_dir())  # khoá nằm ở gốc Stop hook đọc, không ở worktree của cwd
         return inner(args, root)
 
     return run

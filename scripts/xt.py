@@ -3801,7 +3801,7 @@ def _stop_reason(st: Dict[str, Any], v: Dict[str, Any], mode: Optional[str], xt:
         f"[autopilot vòng {st['iterations']}/{st.get('max_iterations', 50)}] Chưa xong: {v['reason']}. "
         f"Gate qua `{xt} loop record --task <ID> -- '<lệnh Gate>'` (một đối số bọc nháy đơn; `'` bên trong viết `'\\''`); "
         "commit nhỏ, đẩy theo lát; quyết định → `loop decide`; "
-        "chờ việc nền (CI, subagent, merge-watch) → `loop wait --reason … [--pid …]` rồi dừng, không dừng trống; "
+        "chờ việc nền sẽ báo về (merge-watch/subagent chạy nền) → `loop wait --reason … [--pid …]` rồi dừng; "
         "việc cần người → `loop defer` (mọi việc phụ thuộc → `loop block`)." + one + _mode_warning(mode)
     )
 
@@ -10790,7 +10790,7 @@ LOOP_HANDLERS: Dict[str, Callable[[argparse.Namespace, Path], int]] = {
 }
 
 
-LOOP_HOOK_CMDS = ("hook-stop", "checkpoint")  # Claude Code gọi từ hook: gốc theo CLAUDE_PROJECT_DIR, không theo cwd
+LOOP_HOOK_CMDS = ("hook-stop", "checkpoint", "wait")  # hook đọc/ghi: gốc theo CLAUDE_PROJECT_DIR, không theo cwd
 
 
 def cmd_loop(args: argparse.Namespace) -> int:
