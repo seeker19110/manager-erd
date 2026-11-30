@@ -109,9 +109,16 @@ gate_red_summary() { # $1=tệp log → stdout
 git_dir_of() { # $1=toplevel (vật lý) $2=--git-dir|--git-common-dir
   local d
   d="$(cd -P -- "$1" 2>/dev/null && git rev-parse "$2" 2>/dev/null)" && [ -n "$d" ] || return 1
-  case "$d" in /*) ;; *) d="$1/$d" ;; esac
-  (cd -P -- "$d" 2>/dev/null && pwd -P)
+  is_abs "$d" || d="$1/$d"
+  phys "$d"
 }
+
+# T-5219 (AUD-HAR-617): mọi phép so đường dẫn ở nhánh commit so DẠNG VẬT LÝ (`pwd -P`), không so chuỗi git in ra.
+# Windows Git Bash: git in `C:/x` (cả `--git-dir`, tệp `gitdir` của worktree), `pwd -P` in `/c/x`, CLAUDE_PROJECT_DIR có thể
+# là `C:\x` — so chuỗi thì checkout chính thành "repo ngoài dự án" và cổng bị bỏ lặng lẽ. `cd -P` của Git Bash nhận cả
+# `C:/x`, `c:\x`, `/c/x`; trên POSIX gộp symlink và `/` cuối. Không vào được thư mục → 1, không in gì.
+phys() { [ -n "$1" ] && (cd -P -- "$1" 2>/dev/null && pwd -P); }
+is_abs() { case "$1" in /* | [A-Za-z]:[/\\]*) return 0 ;; esac; return 1; }
 
 # Worktree của CHÍNH repo dự án (AUD-HAR-442): in gốc cổng trên worktree = `$1/<tiền tố của gốc dự án trong repo>`
 # (monorepo `apps/web` → `<worktree>/apps/web`). 1 = repo khác (hoặc dự án không có trên worktree) → luật cũ; 2 = git
@@ -125,7 +132,7 @@ git_dir_of() { # $1=toplevel (vật lý) $2=--git-dir|--git-common-dir
 # (hiếm) → luật cũ.
 same_repo_root() { # $1=gốc repo nhận commit (vật lý) $2=gốc dự án (vật lý)
   local xtop c1 c2 gd p="" pre r
-  xtop="$(git -C "$2" rev-parse --show-toplevel 2>/dev/null)" && [ -n "$xtop" ] || return 2
+  xtop="$(phys "$(git -C "$2" rev-parse --show-toplevel 2>/dev/null)")" || return 2
   c1="$(git_dir_of "$1" --git-common-dir)" && c2="$(git_dir_of "$xtop" --git-common-dir)" || return 2
   gd="$(git_dir_of "$1" --git-dir)" || return 2
   [ "$c1" = "$c2" ] && [ ! -L "$1/.git" ] || return 1
@@ -136,7 +143,7 @@ same_repo_root() { # $1=gốc repo nhận commit (vật lý) $2=gốc dự án (
     # `read` trả 1 khi tệp thiếu xuống dòng cuối dù đã đọc được dòng (review #680 R2-2)
     [ -f "$1/.git" ] && [ "${gd%/*}" = "$c1/worktrees" ] && [ -f "$gd/gitdir" ] &&
       { IFS= read -r p || [ -n "$p" ]; } <"$gd/gitdir" || return 1
-    case "$p" in /*) ;; *) p="$gd/$p" ;; esac # `worktree.useRelativePaths` (git 2.48): tương đối theo gitdir
+    is_abs "$p" || p="$gd/$p" # `worktree.useRelativePaths` (git 2.48): tương đối theo gitdir; Windows: `C:/…/.git`
     # thư mục cha chuẩn hoá vật lý (macOS /var → /private/var); thành phần cuối so theo TÊN, tệp thật đã kiểm ở trên
     [ "${p##*/}" = .git ] && [ "$(cd -P -- "${p%/*}" 2>/dev/null && pwd -P)" = "$1" ] || return 1
   fi
@@ -159,8 +166,17 @@ if [ "$XG_COMMIT" = "true" ] && { [ "$XG_NO_VERIFY" != "true" ] || [ "${XT_GUARD
   cdir="$XG_COMMIT_DIR"
   top=""
   [ -n "$cdir" ] && top="$(git -C "$cdir" rev-parse --show-toplevel 2>/dev/null)"
-  # git trả đường dẫn vật lý; gốc dự án có thể đi qua symlink (macOS: /var → /private/var) → so theo `pwd -P`.
-  xroot="$(cd "$XT_ROOT" 2>/dev/null && pwd -P)" || xroot="$XT_ROOT"
+  # Cả hai phía về dạng vật lý (`phys`, T-5219): gốc dự án qua symlink (macOS /var → /private/var), Git Bash `C:/x` ≠ `/c/x`.
+  # Không chuẩn hoá được → giữ chuỗi cũ (luật cũ, không chặn — fail-open về luồng) nhưng NÓI RA: so chuỗi có thể nhầm
+  # checkout chính thành repo khác và bỏ cổng.
+  xroot="$(phys "$XT_ROOT")" || {
+    xroot="$XT_ROOT"
+    echo "⚠️ Không chuẩn hoá được đường dẫn gốc dự án ($XT_ROOT) — có thể nhận nhầm repo nhận commit, cổng commit KHÔNG chạy nếu nhầm; chạy cổng (dev-task.sh gate) trước khi đẩy." >&2
+  }
+  if [ -n "$top" ]; then
+    ptop="$(phys "$top")" && top="$ptop" ||
+      echo "⚠️ Không chuẩn hoá được đường dẫn repo nhận commit ($top, git in ra) — nếu đây là dự án thì cổng commit KHÔNG chạy cho commit này; chạy cổng (dev-task.sh gate) trước khi đẩy." >&2
+  fi
   # Worktree của CHÍNH repo (`.claude/worktrees/<tên>` dưới gốc, hay ngoài gốc; cả checkout chính khi phiên mở trong
   # worktree) là mã của dự án, không phải repo khác → cổng chạy trên CHÍNH worktree: tệp đổi, xt.yaml, `commit_gate`,
   # `gate_config_changed` theo cây đó, và dev-task.sh của worktree (vòng `gate` dưới đây tìm ở `$groot` trước). Lý do

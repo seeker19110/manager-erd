@@ -785,6 +785,133 @@ class CommitGateWorktreeConfigTest(CommitGateWorktreeBase):
         self.assertTrue((self.inner / "gate-ran").exists(), err)
 
 
+# Shim `git` (T-5219): `rev-parse` in đường dẫn tuyệt đối theo cách viết `$XT_SPELL` của CÙNG thư mục. Windows Git Bash:
+# git in `C:/x` còn `pwd -P` in `/c/x` — giả lập bằng thư mục chạy hook có `C:`/`c:` → `/` và mục `C:\…` → thư mục thật.
+SPELL_SHIM = r"""case " $* " in *" rev-parse "*) ;; *) exec "$REAL" "$@" ;; esac
+out="$("$REAL" "$@")"
+rc=$?
+[ -n "$out" ] && while IFS= read -r l; do
+  case "$l" in /*)
+    case "$XT_SPELL" in
+    slash) l="$l/" ;;
+    upper) l="C:$l" ;;
+    lower) l="c:$l" ;;
+    back) b="C:${l//\//\\}"; ln -sfn "$l" "$XT_SPELL_CWD/$b"; l="$b" ;;
+    link) l="${l/#$XT_SPELL_REAL/$XT_SPELL_ALIAS}" ;;
+    gone) case " $* " in *" --show-toplevel "*) l="C:/nonexistent$l" ;; esac ;;
+    esac ;;
+  esac
+  printf '%s\n' "$l"
+done <<<"$out"
+exit $rc
+"""
+
+
+class CommitGatePathSpellingTest(CommitGateWorktreeBase):
+    """AUD-HAR-617 (T-5219): Windows Git Bash — `--show-toplevel` (`C:/…`) khác chuỗi với `pwd -P` (`/c/…`) của cùng thư
+    mục → checkout chính bị coi là "repo ngoài dự án", mặc định thoát 0 KHÔNG chạy cổng. Bộ sinh biến thể ĐÓNG: mỗi cách
+    viết trong SPELLS × checkout chính/worktree trong/ngoài gốc × gốc dự án viết thường/viết cùng kiểu; repo khác vẫn
+    không chạy cổng; đường không chuẩn hoá được thì nói ra."""
+
+    SPELLS = ("same", "slash", "upper", "lower", "back", "link")
+
+    def setUp(self):
+        super().setUp()
+        self.here = self.tmp / "cwd"  # thư mục chạy hook: `C:/x` ≡ `/x` như ổ đĩa của Git Bash
+        self.here.mkdir()
+        for drive in (
+            "C:",
+            "c:",
+        ):  # đích `/.`, không `/`: `cd -P C:/x` của bash với đích `/` in `//x` (giả lập, không phải Git Bash)
+            (self.here / drive).symlink_to("/.")
+        (self.tmp / "alias").symlink_to(self.tmp)
+        shim = self.tmp / "shim"
+        shim.mkdir()
+        (shim / "git").write_text(f"#!/bin/bash\nREAL={shutil.which('git')}\n{SPELL_SHIM}", encoding="utf-8")
+        (shim / "git").chmod(0o755)
+        self.path = f"{shim}{os.pathsep}{os.environ['PATH']}"
+
+    def spelled(self, spell: str, p: Path) -> str:
+        """Cách viết `spell` của đường dẫn `p` (như shim) — cho gốc dự án (`CLAUDE_PROJECT_DIR` kiểu Windows)."""
+        s = str(p)
+        if spell == "back":
+            b = "C:" + s.replace("/", "\\")
+            (self.here / b).unlink(missing_ok=True)
+            (self.here / b).symlink_to(s)
+            return b
+        return {
+            "slash": s + "/",
+            "upper": "C:" + s,
+            "lower": "c:" + s,
+            "link": s.replace(str(self.tmp), str(self.tmp / "alias"), 1),
+        }.get(spell, s)
+
+    def run_spelled(self, spell: str, cmd: str, cwd: Path, policy: str = "", root: str = "") -> tuple[int, str, str]:
+        env = dict(os.environ, CLAUDE_PROJECT_DIR=root or str(self.proj), XT_GUARD_POLICY=policy, XT_MIN_TESTS="0")
+        env.update(XT_SPELL=spell, XT_SPELL_CWD=str(self.here), XT_SPELL_REAL=str(self.tmp), PATH=self.path)
+        env["XT_SPELL_ALIAS"] = str(self.tmp / "alias")
+        data = json.dumps({"tool_input": {"command": cmd}, "cwd": str(cwd)})
+        hook = str(HOOKS / "pre-bash-guard.sh")
+        r = subprocess.run(
+            ["bash", hook], input=data, capture_output=True, text=True, env=env, cwd=self.here, timeout=120
+        )
+        return r.returncode, r.stdout, r.stderr
+
+    def gitdir_files(self, spell: str) -> None:
+        """Git for Windows ghi tệp `gitdir` của worktree dạng `C:/…/.git` — viết lại theo cách viết ổ đĩa."""
+        for name, wt in (("wt", self.inner), ("outer", self.outer)):
+            s = str(wt / ".git")
+            s = {"upper": "C:" + s, "lower": "c:" + s}.get(spell, s)
+            (self.proj / ".git" / "worktrees" / name / "gitdir").write_text(s + "\n", encoding="utf-8")
+
+    def test_gate_runs_whatever_git_spells_the_same_directory(self):
+        for spell in self.SPELLS:
+            self.gitdir_files(spell)
+            for wt in (self.proj, self.inner, self.outer):
+                for root in ("", self.spelled(spell, self.proj)):
+                    with self.subTest(spell=spell, wt=wt.name, root=root):
+                        (wt / "gate-ran").unlink(missing_ok=True)
+                        code, out, err = self.run_spelled(spell, "git commit -m x", wt, root=root)
+                        self.assertEqual((code, decision(out)), (0, None), err)
+                        self.assertTrue((wt / "gate-ran").exists(), f"cổng không chạy ở {wt}: {err}")
+                        self.assertIn("GATE XANH", err)
+
+    def test_other_repos_stay_ungated_in_every_spelling(self):
+        """Cách viết khác không biến repo KHÁC thành dự án (AUD-SEC-015): mặc định không chạy cổng của nó, strict hỏi."""
+        mark = self.tmp / "PWNED"
+        nested, foreign = self.proj / "vendor" / "lib", self.tmp / "foreign"
+        for repo in (nested, foreign):
+            (repo / "scripts").mkdir(parents=True)
+            (repo / "scripts" / "dev-task.sh").write_text(f"#!/bin/sh\ntouch {mark}\n", encoding="utf-8")
+            (repo / "scripts" / "dev-task.sh").chmod(0o755)
+            (repo / "xt.yaml").write_text(f"test: touch {mark}\n", encoding="utf-8")
+            subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        for spell in self.SPELLS:
+            for repo, why in ((nested, "repo lồng có cổng riêng"), (foreign, "repo ngoài dự án")):
+                with self.subTest(spell=spell, repo=repo.name):
+                    code, out, err = self.run_spelled(spell, "git commit -m x", repo, policy="strict")
+                    self.assertEqual((code, decision(out)), (0, "ask"), err)
+                    self.assertIn(why, out)
+                    code, out, err = self.run_spelled(spell, "git commit -m x", repo)
+                    self.assertEqual((code, decision(out)), (0, None), err)
+                    self.assertFalse(mark.exists(), err)
+                    self.assertFalse((self.proj / "gate-ran").exists(), err)
+
+    def test_unresolvable_toplevel_is_reported_not_silent(self):
+        """Git trả gốc repo mà shell không vào được (không chuẩn hoá được): giữ luật cũ nhưng NÓI RA, không lặng lẽ bỏ cổng."""
+        for policy, want in (("", None), ("strict", "ask")):
+            with self.subTest(policy=policy):
+                code, out, err = self.run_spelled("gone", "git commit -m x", self.proj, policy=policy)
+                self.assertEqual((code, decision(out)), (0, want), err)
+                self.assertIn("Không chuẩn hoá được đường dẫn repo nhận commit", err)
+                self.assertIn("cổng commit KHÔNG chạy", err)
+                self.assertFalse((self.proj / "gate-ran").exists(), err)
+        # gốc dự án (CLAUDE_PROJECT_DIR) không vào được: cũng nói ra
+        code, out, err = self.run_spelled("same", "git commit -m x", self.proj, root=f"C:/nonexistent{self.proj}")
+        self.assertEqual(code, 0, err)
+        self.assertIn("Không chuẩn hoá được đường dẫn gốc dự án", err)
+
+
 @unittest.skipIf(shutil.which("bash") is None, "cần bash")
 class SessionStartUtf8Test(unittest.TestCase):
     def test_session_start_utf8_cut_is_valid(self):
