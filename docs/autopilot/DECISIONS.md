@@ -1463,3 +1463,10 @@
 - Chọn: A: cắt 3.38.0, đổi VERSION và CHANGELOG, GO-NO-GO v3.38.0 ký lại
 - Lý do (tiêu chí chất lượng cuối): Máy chỉ nhận một GO-NO-GO mỗi phiên bản; thay đổi đã merge buộc dự án đích (trần reviewer, guard PR nháp) cần cắt bản sớm theo AGENTS.md §7 (tiêu chí 1-2)
 - Đường lùi: Hoàn tác PR cắt bản; chưa gắn tag nên không có gì phát hành
+
+### D-663 · 2026-11-30T02:10:41+00:00 · Xử lý AUD-HAR-617/618 (🟠) từ audit danh tính bằng chứng CI (T-5217)
+
+- Phương án: (1) A: chấp nhận có hạn 2027-01-21, sửa ở task đăng ký sau · (2) B: sửa ngay khoá rest_rollup và danh mục check kiểm mã ở xt.py
+- Chọn: A: chấp nhận có hạn 2027-01-21, sửa ở task đăng ký sau
+- Lý do (tiêu chí chất lượng cuối): Ruleset main có 5 check bắt buộc nên 618 không trúng ở repo khung; không job nào trùng tên giữa workflow nên 617 chưa va chạm thật; xt.py ở trần dòng và hướng sửa 618 đổi thiết kế (danh mục check ở xt.yaml) cần SPEC (tiêu chí 1-3)
+- Đường lùi: Mở lại hai dòng sổ thành mở và đăng ký task sửa
