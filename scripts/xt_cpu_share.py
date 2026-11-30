@@ -9,7 +9,8 @@ Công thức, với n = số nhân hiệu dụng (affinity, cắt theo quota cgr
 max(1, n // 4), usable = n − reserve. Mỗi việc chỉ lấy phần còn trống sau khi trừ mọi lease đang chạy.
 Cổng tải: áp lực = MAX(CPU bận thật từ /proc/stat qua 0,5 s, loadavg 1 phút / n, PSI `some avg10` / 100), 1,0 = bão hoà;
 đóng khi vượt ngưỡng cao (85 %), mở lại khi xuống dưới ngưỡng thấp (cao − 15 điểm); luôn nhận khi khay trống. Việc của
-PR đầu hàng bỏ qua cổng tải và có tối đa một suất bổ sung trong ngân sách CPU. Bị từ chối thì chờ lùi dần, không hạn thời gian.
+PR đầu hàng bỏ qua cổng tải và có tối đa một suất bổ sung trong ngân sách CPU. Bị từ chối thì chờ lùi dần, không hạn thời gian,
+và dậy sớm khi có lease được trả (T-5238). Mẫu CPU lấy ngoài khoá; trong khoá chỉ dùng khi còn mới và khớp trạng thái khay.
 
 Fail-open về luồng: `XT_CPU_SHARE=off` (mặc định ở CI, `XT_CPU_SHARE=on` bật lại), nền tảng không có `fcntl` thì chạy lệnh như cũ. Khay hỏng dừng trước khi chạy lệnh;
 khi lệnh đã chạy, khay giữ mã thoát của lệnh."""
@@ -61,6 +62,10 @@ AVG10_RE = re.compile(r"^some\b.*?\bavg10=([0-9]{1,3}(?:\.[0-9]+)?)(?:\s|$)", re
 FORWARD = frozenset({"SIGINT", "SIGTERM", "SIGHUP"})
 DEPTH = 64  # trần độ sâu khi lần ngược tiến trình cha
 LOCK_POLL = 0.05
+FRESH = 2.0  # giây: mẫu CPU lấy ngoài khoá cũ hơn mức này thì lấy lại (T-5238)
+SAMPLE_TRIES = 3  # số lần lấy mẫu ngoài khoá trước khi đo trong khoá như cũ
+WAKE_POLL = 0.25  # giây giữa hai lần waiter xem có lease vừa được trả
+RELEASED = "released"
 
 
 class AdmissionExpired(ValueError):
@@ -99,6 +104,22 @@ class Seen:
     head_waiting: bool
     pressure: float | None
     closed: bool
+
+
+@dataclass(frozen=True)
+class Stale:
+    """Cổng tải cần mẫu CPU mới cho trạng thái khay `generation`."""
+
+    generation: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Sample:
+    """Mẫu áp lực CPU lấy ngoài khoá, kèm trạng thái khay lúc quyết định đo và thời điểm đo xong."""
+
+    pressure: float | None
+    generation: tuple[str, ...]
+    at: float
 
 
 @dataclass(frozen=True)
@@ -422,6 +443,96 @@ def gated(active: int, slots: int, head: bool, head_waiting: bool) -> bool:
     return 0 < active < slots and not head and not head_waiting
 
 
+def generation(jobs: Sequence[dict[str, Any]], head_waiting: bool) -> tuple[str, ...]:
+    """Dấu trạng thái khay mà mẫu CPU phụ thuộc: các lease đang chạy và có PR đầu hàng đang chờ."""
+    return (str(head_waiting), *sorted(f"{e['pid']}:{e.get('start')}:{e['jobs']}" for e in jobs))
+
+
+def gate_pressure(
+    probe: Sample | None, gen: tuple[str, ...], n: int, inside: Callable[[int], float | None] | None
+) -> float | None | Stale:
+    """Áp lực cho cổng tải: đường lùi đo trong khoá; không thì dùng mẫu ngoài khoá khi còn mới và cùng trạng thái khay."""
+    if inside is not None:
+        return inside(n)
+    if probe is None or probe.generation != gen or time.monotonic() - probe.at > FRESH:
+        return Stale(gen)
+    return probe.pressure
+
+
+def grant(
+    d: Path,
+    sh: Shape,
+    jobs: Sequence[dict[str, Any]],
+    entry: dict[str, object],
+    why: str,
+    proc: Path,
+    requested: int | None,
+    memory: tuple[int, int] | None,
+    deadline: float | None,
+) -> Job | str:
+    """Sau quyết định cổng (dưới khoá): ngân sách CPU/RAM tính trên trạng thái vừa đọc; ghi lease hoặc bản ghi chờ."""
+    me = os.getpid()
+    cpus = () if why else worker_budget(sh, jobs, requested)
+    if not cpus:
+        why = why or "hết ngân sách CPU"
+    cost, reserve = memory or (0, 0)
+    if cpus and memory:
+        cap = memory_workers(memory_kib(proc), reserve, cost, jobs)
+        if cap is None:
+            raise ValueError("không đo được RAM khả dụng")
+        cpus = cpus[:cap]
+        if not cpus:
+            why = "thiếu RAM khả dụng"
+    if not cpus:
+        put(d, f"{WAIT}{me}.json", entry)
+        return why
+    ensure_admission_time(deadline)
+    k = len(cpus)
+    put(d, f"{JOB}{me}.json", {**entry, "cpus": list(cpus), "jobs": k, "usable": sh.usable, "memory_mib": cost * k})
+    (d / f"{WAIT}{me}.json").unlink(missing_ok=True)
+    log(f"việc nặng: {k} tiến trình trên {len(cpus)}/{sh.n} nhân (dành {sh.reserve}; {len(jobs) + 1}/{sh.slots} việc)")
+    return Job(cpus, k)
+
+
+def commit(
+    d: Path,
+    sh: Shape,
+    head: bool,
+    limits: tuple[float, float],
+    proc: Path,
+    probe: Sample | None,
+    inside: Callable[[int], float | None] | None,
+    requested: int | None,
+    memory: tuple[int, int] | None,
+    deadline: float | None,
+) -> Job | str | Stale:
+    """Giao dịch dưới khoá: đọc khay, dùng mẫu CPU khi cổng tải quyết định, tính lại ngân sách. Không ngủ trong khoá, trừ
+    đường lùi `inside`."""
+    me = os.getpid()
+    with locked(d, deadline):
+        jobs = load(d, JOB, proc)
+        parents = ancestors(me, proc)
+        for active in jobs:
+            if active["pid"] in parents:
+                ensure_admission_time(deadline)
+                return Job((), min(active["jobs"], requested or active["jobs"]), nested=True)
+        waits = [e for e in load(d, WAIT, proc) if e["pid"] != me]
+        head_waiting = any(e.get("head") is True for e in waits)
+        p: float | None = None
+        if gated(len(jobs), sh.slots, head, head_waiting):
+            got = gate_pressure(probe, generation(jobs, head_waiting), sh.n, inside)
+            if isinstance(got, Stale):
+                return got
+            p = got
+        ok, closed, why = decide(Seen(len(jobs), sh.slots, head, head_waiting, p, (d / CLOSED).exists()), *limits)
+        if closed:
+            (d / CLOSED).touch()
+        else:
+            (d / CLOSED).unlink(missing_ok=True)
+        entry: dict[str, object] = {"pid": me, "start": started(me, proc), "head": head}
+        return grant(d, sh, jobs, entry, "" if ok else why, proc, requested, memory, deadline)
+
+
 def attempt(
     d: Path,
     sh: Shape,
@@ -433,47 +544,50 @@ def attempt(
     memory: tuple[int, int] | None = None,
     deadline: float | None = None,
 ) -> Job | str:
-    """Một lần xin vào khay (dưới khoá): Job khi nhận, lý do khi phải chờ."""
+    """Một lần xin vào khay: Job khi nhận, lý do khi phải chờ. Mẫu CPU (SAMPLE giây) lấy ngoài khoá; mẫu lệch trạng thái
+    hay cũ thì lấy lại; quá SAMPLE_TRIES lần hoặc `measure` ném lỗi thì đo trong khoá như trước T-5238 (đường lùi)."""
+    probe = None
+    for _ in range(SAMPLE_TRIES):
+        got = commit(d, sh, head, limits, proc, probe, None, requested, memory, deadline)
+        if not isinstance(got, Stale):
+            return got
+        try:
+            p = measure(sh.n)
+        except Exception as e:
+            log(f"đo CPU ngoài khoá lỗi ({type(e).__name__}: {e}); đo trong khoá")
+            break
+        probe = Sample(p, got.generation, time.monotonic())
+    final = commit(d, sh, head, limits, proc, None, measure, requested, memory, deadline)
+    assert not isinstance(final, Stale)  # có `inside` thì giao dịch luôn quyết định
+    return final
+
+
+def released(d: Path) -> str:
+    """Dấu lần trả lease gần nhất; thiếu → rỗng."""
+    try:
+        return (d / RELEASED).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+
+
+def release(d: Path) -> None:
+    """Trả lease của tiến trình này rồi đổi dấu trả (ghi nguyên tử, tệp tạm riêng) để waiter dậy; lỗi ghi dấu → bỏ qua."""
     me = os.getpid()
-    with locked(d, deadline):
-        jobs = load(d, JOB, proc)
-        parents = ancestors(me, proc)
-        for active in jobs:
-            if active["pid"] in parents:
-                ensure_admission_time(deadline)
-                return Job((), min(active["jobs"], requested or active["jobs"]), nested=True)
-        waits = [e for e in load(d, WAIT, proc) if e["pid"] != me]
-        head_waiting = any(e.get("head") is True for e in waits)
-        p = measure(sh.n) if gated(len(jobs), sh.slots, head, head_waiting) else None
-        seen = Seen(len(jobs), sh.slots, head, head_waiting, p, (d / CLOSED).exists())
-        ok, closed, why = decide(seen, *limits)
-        if closed:
-            (d / CLOSED).touch()
-        else:
-            (d / CLOSED).unlink(missing_ok=True)
-        entry: dict[str, object] = {"pid": me, "start": started(me, proc), "head": head}
-        cpus = worker_budget(sh, jobs, requested) if ok else ()
-        if not cpus:
-            why = why or "hết ngân sách CPU"
-        cost, reserve = memory or (0, 0)
-        if cpus and memory:
-            cap = memory_workers(memory_kib(proc), reserve, cost, jobs)
-            if cap is None:
-                raise ValueError("không đo được RAM khả dụng")
-            cpus = cpus[:cap]
-            if not cpus:
-                why = "thiếu RAM khả dụng"
-        if not cpus:
-            put(d, f"{WAIT}{me}.json", entry)
-            return why
-        ensure_admission_time(deadline)
-        k = len(cpus)
-        put(d, f"{JOB}{me}.json", {**entry, "cpus": list(cpus), "jobs": k, "usable": sh.usable, "memory_mib": cost * k})
-        (d / f"{WAIT}{me}.json").unlink(missing_ok=True)
-        log(
-            f"việc nặng: {k} tiến trình trên {len(cpus)}/{sh.n} nhân (dành {sh.reserve}; {len(jobs) + 1}/{sh.slots} việc)"
-        )
-        return Job(cpus, k)
+    (d / f"{JOB}{me}.json").unlink(missing_ok=True)
+    tmp = d / f".{RELEASED}.{me}.tmp"
+    with suppress(OSError):
+        tmp.write_text(f"{me}:{time.time_ns()}", encoding="utf-8")
+        os.replace(tmp, d / RELEASED)
+
+
+def nap(d: Path, mark: str, span: float, sleep: Callable[[float], None]) -> None:
+    """Ngủ tối đa `span` giây theo bước WAKE_POLL; dậy ngay khi dấu trả lease khác `mark` (lấy trước lần xin vừa rồi,
+    nên lease trả giữa lần xin và lúc ngủ không bị lỡ)."""
+    left = span
+    while left > 0 and released(d) == mark:
+        step = min(WAKE_POLL, left)
+        sleep(step)
+        left -= step
 
 
 def ensure_admission_time(deadline: float | None) -> None:
@@ -490,7 +604,8 @@ def admit(
     measure: Callable[[int], float | None] = pressure,
     sleep: Callable[[float], None] = time.sleep,
 ) -> Job:
-    """Thử lại lùi dần (1 s, nhân đôi, trần 30 s) với hạn chờ tuỳ chọn."""
+    """Thử lại lùi dần (1 s, nhân đôi, trần 30 s), dậy sớm khi có lease được trả, với hạn chờ tuỳ chọn. Thoát vì bất kỳ
+    lý do gì (hết hạn, SIGINT) đều dọn bản ghi chờ."""
     limits, wait, last = thresholds(env), FIRST_WAIT, ""
     requested = user_jobs(env)
     cost = env_int(env, "XT_RESOURCE_RAM_PER_WORKER", 1)
@@ -500,17 +615,17 @@ def admit(
     deadline = time.monotonic() + timeout if timeout else None
     try:
         while True:
+            mark = released(d)
             got = attempt(d, sh, head, limits, proc, measure, requested, memory, deadline)
             if isinstance(got, Job):
                 return got
             if got != last:
                 log(f"chờ khay: {got}")
                 last = got
-            sleep(wait if deadline is None else min(wait, remaining(deadline, got)))
+            nap(d, mark, wait if deadline is None else min(wait, remaining(deadline, got)), sleep)
             wait = min(wait * 2, MAX_WAIT)
-    except AdmissionExpired:
+    finally:
         (d / f"{WAIT}{os.getpid()}.json").unlink(missing_ok=True)
-        raise
 
 
 def plain(cmd: Sequence[str], env: Mapping[str, str]) -> int:
@@ -661,7 +776,7 @@ def run(cmd: Sequence[str], env: Mapping[str, str], head: bool) -> int:
         with child_subreaper(group) as grouped:
             rc = spawn(cmd, child_env(env, job), group=grouped)
     finally:
-        (tray / f"{JOB}{os.getpid()}.json").unlink(missing_ok=True)
+        release(tray)
     return exit_code(rc)
 
 

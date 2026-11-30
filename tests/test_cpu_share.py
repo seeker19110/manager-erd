@@ -551,13 +551,173 @@ class TrayTest(unittest.TestCase):
 
     def test_admit_backs_off_without_deadline(self):
         answers = iter(["khay đầy (1/1 việc)", "khay đầy (1/1 việc)", "áp lực CPU 90%", "x", "x", "x", "x", "x"])
-        waits: list[float] = []
+        steps: list[float] = []
+        slept: list[float] = []  # tổng giờ ngủ (đồng hồ giả) tại mỗi lần xin
         final = cs.Job((2,), 1)
-        seq = [*answers, final]
-        with mock.patch.object(cs, "attempt", side_effect=seq):
-            self.assertEqual(cs.admit({}, self.sh, False, self.d, sleep=waits.append), final)
-        self.assertEqual(waits, [1.0, 2.0, 4.0, 8.0, 16.0, 30.0, 30.0, 30.0])
+        seq = iter([*answers, final])
+
+        def ask(*_a: object) -> cs.Job | str:
+            slept.append(sum(steps))
+            return next(seq)
+
+        with mock.patch.object(cs, "attempt", side_effect=ask):
+            self.assertEqual(cs.admit({}, self.sh, False, self.d, sleep=steps.append), final)
+        gaps = [b - a for a, b in zip(slept, slept[1:])]
+        self.assertEqual(gaps, [1.0, 2.0, 4.0, 8.0, 16.0, 30.0, 30.0, 30.0])
+        self.assertEqual(set(steps), {cs.WAKE_POLL})  # ngủ từng bước để dậy được khi có lease trả
         self.assertEqual(self.err.getvalue().count("chờ khay"), 3)  # chỉ log khi lý do đổi
+
+
+class SampleOutsideLockTest(unittest.TestCase):
+    """T-5238: mẫu CPU lấy ngoài `flock`, kiểm độ mới/trạng thái trong giao dịch, waiter dậy khi lease trả."""
+
+    setUp = TrayTest.setUp
+    other = TrayTest.other
+
+    def lock_free(self) -> bool:
+        """Khoá khay đang rảnh? (`flock` theo mô tả tệp mở: fd mới trong cùng tiến trình vẫn xung đột với khoá đang giữ.)"""
+        fcntl = __import__("fcntl")
+        fd = os.open(self.d / cs.LOCK, os.O_RDWR)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return False
+        finally:
+            os.close(fd)
+        return True
+
+    def test_sample_is_taken_outside_the_lock(self):
+        self.other(os.getppid(), cpus=list(range(2, 10)), jobs=8)
+        free: list[bool] = []
+
+        def measure(_n: int) -> float:
+            free.append(self.lock_free())
+            return 0.1
+
+        got = cs.attempt(self.d, self.sh, False, self.limits, self.proc, measure)
+        self.assertEqual(got, cs.Job((10, 11, 12, 13), 4))
+        self.assertEqual(free, [True])  # đo đúng một lần, lúc khay không bị khoá
+
+    def test_two_requesters_never_double_grant(self):
+        """A đo ngoài khoá; trong lúc đó B (PID khác) nhận lease. A thấy trạng thái đổi → lấy mẫu lại, tính trên lease mới."""
+        self.other(os.getppid(), cpus=[2, 3, 4, 5], jobs=4)
+        other = 1  # PID 1 luôn sống; /proc giả nên không là tổ tiên
+        calls: list[int] = []
+
+        def b_measure(_n: int) -> float:
+            return 0.0
+
+        def a_measure(_n: int) -> float:
+            calls.append(len(calls))
+            if len(calls) == 1:
+                with mock.patch.object(cs.os, "getpid", return_value=other):
+                    b = cs.attempt(self.d, self.sh, False, self.limits, self.proc, b_measure)
+                self.assertEqual(b, cs.Job((6, 7, 8, 9, 10, 11), 6))
+            return 0.0
+
+        a = cs.attempt(self.d, self.sh, False, self.limits, self.proc, a_measure)
+        self.assertEqual(len(calls), 2)  # mẫu đầu lệch trạng thái → lấy lại, không cấp theo số cũ
+        self.assertEqual(a, cs.Job((12, 13), 2))
+        leases = cs.load(self.d, cs.JOB, self.proc)
+        cpus = [c for e in leases for c in e["cpus"]]
+        self.assertEqual(len(cpus), len(set(cpus)))
+        self.assertLessEqual(sum(e["jobs"] for e in leases), self.sh.usable)
+
+    def test_stale_samples_fall_back_to_measuring_inside_the_lock(self):
+        self.other(os.getppid(), cpus=list(range(2, 10)), jobs=8)
+        clock = iter(range(0, 1000, int(cs.FRESH) + 1))  # đồng hồ giả: mỗi lần đọc trôi quá FRESH, mẫu luôn cũ
+        free: list[bool] = []
+
+        def measure(_n: int) -> float:
+            free.append(self.lock_free())
+            return 0.1
+
+        with mock.patch.object(cs.time, "monotonic", side_effect=lambda: float(next(clock))):
+            got = cs.attempt(self.d, self.sh, False, self.limits, self.proc, measure)
+        self.assertEqual(got, cs.Job((10, 11, 12, 13), 4))
+        self.assertEqual(free, [True] * cs.SAMPLE_TRIES + [False])  # đường lùi: lần cuối đo trong khoá như cũ
+
+    def test_measure_error_falls_back_to_old_behaviour(self):
+        self.other(os.getppid(), cpus=list(range(2, 10)), jobs=8)
+        answers = iter([RuntimeError("hỏng"), 0.99])
+        free: list[bool] = []
+
+        def measure(_n: int) -> float:
+            free.append(self.lock_free())
+            got = next(answers)
+            if isinstance(got, Exception):
+                raise got
+            return got
+
+        self.assertEqual(
+            cs.attempt(self.d, self.sh, False, self.limits, self.proc, measure),
+            "áp lực CPU 99% (nhận lại khi dưới 70%)",
+        )
+        self.assertEqual(free, [True, False])
+        self.assertIn("đo CPU ngoài khoá lỗi (RuntimeError: hỏng)", self.err.getvalue())
+        self.assertFalse((self.d / f"{cs.JOB}{os.getpid()}.json").exists())
+
+        def broken(_n: int) -> float:
+            raise RuntimeError("luôn hỏng")
+
+        with self.assertRaisesRegex(RuntimeError, "luôn hỏng"):  # như trước T-5238: lỗi đo trong khoá lan ra
+            cs.attempt(self.d, self.sh, False, self.limits, self.proc, broken)
+        self.assertFalse((self.d / f"{cs.JOB}{os.getpid()}.json").exists())
+
+    def test_waiter_wakes_when_a_lease_is_released(self):
+        self.d.mkdir()
+        steps: list[float] = []
+        seq = iter(["khay đầy (1/1 việc)", "khay đầy (1/1 việc)", cs.Job((2,), 1)])
+
+        def pause(s: float) -> None:
+            steps.append(s)
+            if len(steps) == 5:  # đang ngủ ở khoảng lùi thứ hai (2 s): việc khác trả lease
+                with mock.patch.object(cs.os, "getpid", return_value=1):
+                    cs.release(self.d)
+
+        with mock.patch.object(cs, "attempt", side_effect=lambda *_a: next(seq)):
+            self.assertEqual(cs.admit({}, self.sh, False, self.d, sleep=pause), cs.Job((2,), 1))
+        self.assertEqual(sum(steps), 1.0 + cs.WAKE_POLL)  # dậy sau một bước, không ngủ hết 2 s
+
+    def test_release_during_attempt_is_not_lost(self):
+        self.d.mkdir()
+        steps: list[float] = []
+        seq = iter(["khay đầy (1/1 việc)", cs.Job((2,), 1)])
+
+        def ask(*_a: object) -> cs.Job | str:
+            with mock.patch.object(cs.os, "getpid", return_value=1):
+                cs.release(self.d)  # trả lease sau khi waiter đã đọc khay, trước khi nó ngủ
+            return next(seq)
+
+        with mock.patch.object(cs, "attempt", side_effect=ask):
+            cs.admit({}, self.sh, False, self.d, sleep=steps.append)
+        self.assertEqual(steps, [])
+
+    def test_release_marks_and_tolerates_errors(self):
+        self.other(os.getpid(), jobs=1)
+        before = cs.released(self.d)
+        cs.release(self.d)
+        self.assertFalse((self.d / f"{cs.JOB}{os.getpid()}.json").exists())
+        self.assertNotEqual(cs.released(self.d), before)
+        self.assertEqual(list(self.d.glob(".*.tmp")), [])
+        cs.release(self.tmp / "missing")  # không ghi được dấu: bỏ qua, không lỗi
+        self.assertEqual(cs.released(self.tmp / "missing"), "")
+
+    def test_cancelled_waiter_is_cleaned_and_does_not_block_next(self):
+        self.other(os.getppid(), cpus=list(range(2, 14)), jobs=12)
+        wait = self.d / f"{cs.WAIT}{os.getpid()}.json"
+
+        def interrupt(_s: float) -> None:
+            self.assertTrue(wait.exists())  # đang chờ với cờ PR đầu hàng
+            raise KeyboardInterrupt
+
+        with self.assertRaises(KeyboardInterrupt):
+            cs.admit({}, self.sh, True, self.d, self.proc, sleep=interrupt)
+        self.assertFalse(wait.exists())
+        (self.d / f"{cs.JOB}{os.getppid()}.json").unlink()
+        with mock.patch.object(cs.os, "getpid", return_value=1):
+            got = cs.attempt(self.d, self.sh, False, self.limits, self.proc, lambda _n: 0.0)
+        self.assertIsInstance(got, cs.Job)  # không phải "nhường việc của PR đầu hàng đang chờ"
 
 
 class RunTest(unittest.TestCase):
