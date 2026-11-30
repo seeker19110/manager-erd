@@ -27,7 +27,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 os.environ.setdefault("XT_GUARD_PHASE", "harden")
 sys.path.insert(0, str(ROOT / ".claude" / "hooks"))
+sys.path.insert(0, str(ROOT / "tests"))
 import guard
+from nonet import isolate_network
 
 J = "".join
 G = J(["gi", "t"])
@@ -53,6 +55,9 @@ def decide(cmd: str, root: Path = ROOT) -> dict:
 
 class Base(unittest.TestCase):
     root = ROOT
+
+    def setUp(self) -> None:
+        isolate_network(self)  # không gọi gh thật qua merge-check (kết quả không phụ thuộc mạng, như signoff12)
 
     def assert_codes(self, cases: tuple[tuple[str, str], ...]) -> None:
         for cmd, code in cases:
