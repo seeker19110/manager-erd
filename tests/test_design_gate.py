@@ -1039,12 +1039,12 @@ class DesignLoopTest(DesignRepoCase):
         """Bộ cài tối giản (không có xt_design.py): không có lệnh con, vòng như cũ."""
         self.write("PROJECT.md", "Duyệt thiết kế: khách\n")
         with unittest.mock.patch.object(xt, "SCRIPT_DIR", self.tmp):
-            self.assertIsNone(xt.design_module())
+            self.assertIsNone(xt.addon("design"))
             self.assertEqual(self.next_ids(), (["T-001", "T-002"], {}))
             self.assertEqual(self.record("T-001")[0], 0)
             with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
                 xt.build_parser().parse_args(["stage", "design-check"])
-        self.assertIs(xt.design_module(), d)
+        self.assertIs(xt.addon("design"), d)
 
 
 class DesignGuardTest(TmpRepoCase):

@@ -3,7 +3,7 @@ title: Thiết kế vòng lặp: 4 con số, tiêu chí dừng máy kiểm, bằ
 kind: module
 prefix: LOOP-DESIGN
 applies_to: [all]
-updated: 2026-11-25
+updated: 2026-11-30
 ---
 
 # Thiết kế vòng lặp: 4 con số, tiêu chí dừng máy kiểm, bằng chứng
@@ -49,8 +49,8 @@ updated: 2026-11-25
 | `inactive` | Chưa `loop init` hoặc đã tắt | Cho dừng |
 | `blocked` | `loop block` đã gọi · `same_failure_count ≥ 3` · `task_runs` của một task ≥ `max_task_runs` (mặc định 6, ADR-0052) · không thấy PLAN · PLAN không có task | Cho dừng, `active=false`, ghi `final_verdict` |
 | `budget` | `iterations ≥ max_iterations` (mặc định 100; một phiên `max(40, 8 × task chưa làm)`) · quá `deadline` (`--hours`) | Cho dừng, `active=false` |
-| `continue` | Còn task `[ ]`, hoặc blueprint còn MUST mở (pha harden; pha build không chặn — ADR-0046) / miễn trừ không hợp lệ (thiếu lý do, MUST `Miễn` thiếu `Duyệt:`) / dòng mục sai định dạng hoặc bị xoá | **Chặn dừng**, `iterations += 1`, nêu task kế |
-| `verify` | Task `[x]` nhưng không có evidence, `exit_code ≠ 0`, `cmd ≠ Gate` khai trong PLAN, hoặc evidence có từ trước lần `loop init` này (vòng/PLAN trước) · task `[~]` không ghi `— Bỏ: <lý do>` · dòng task sai định dạng · (ở Stop hook) đủ bằng chứng nhưng chưa `loop verify` xanh trên cây hiện tại | **Chặn dừng**, yêu cầu `loop record` / `loop verify` lại |
+| `continue` | Còn task `[ ]`, hoặc blueprint còn MUST mở (pha harden; pha build không chặn — ADR-0046) / miễn trừ không hợp lệ (thiếu lý do, MUST `Miễn` thiếu `Duyệt:`) / dòng mục sai định dạng hoặc bị xoá | **Chặn dừng**, `iterations += 1`, nêu task kế; ngoại lệ: khoá `loop wait` còn hiệu lực (ADR-0120) → cho dừng, không tăng vòng |
+| `verify` | Task `[x]` nhưng không có evidence, `exit_code ≠ 0`, `cmd ≠ Gate` khai trong PLAN, hoặc evidence có từ trước lần `loop init` này (vòng/PLAN trước) · task `[~]` không ghi `— Bỏ: <lý do>` · dòng task sai định dạng · (ở Stop hook) đủ bằng chứng nhưng chưa `loop verify` xanh trên cây hiện tại | **Chặn dừng**, yêu cầu `loop record` / `loop verify` lại (cùng ngoại lệ `loop wait`) |
 | `done` | Mọi task có bằng chứng xanh đúng Gate và blueprint 0 MUST mở — ở pha build (`delivery_phase: build` trong cây làm việc) MUST mở không chặn, verdict ghi `open_must` và "trả ở `/complete`" (ADR-0046; `release-check` hàng `blueprint` vẫn đòi hết) (blueprint khai ở `loop init` phải tồn tại; biến mất giữa chừng thì PLAN là nguồn sự thật và lý do verdict ghi rõ blueprint không được kiểm) | Cho dừng, `active=false` |
 
 Mặc định khuyến nghị: `--max-iterations` 60–100 cho một PLAN ≤ 10 task; `--hours` ≤ 16; headless thêm `--max-turns`
@@ -111,7 +111,7 @@ và `--max-budget-usd` (cùng `--permission-mode` và `--settings .claude/settin
 |---|---|---|---|
 | `xt.py loop status` | `xt.py loop status --json` | SessionStart hook (cả sau compaction), trước khi chọn task | verdict ∈ {continue, verify, done}; `done-pending-human`/`blocked`/`budget` → người |
 | `xt.py loop checkpoint` | qua `.claude/hooks/pre-compact.sh` | PreCompact hook | luôn exit 0; ghi `state.json.checkpoint` |
-| `xt.py loop hook-stop` | qua `.claude/hooks/stop-guard.sh` | Stop hook | `decision: block` khi continue/verify; cap 8 lần chặn (`CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`) |
+| `xt.py loop hook-stop` | qua `.claude/hooks/stop-guard.sh` | Stop hook | `decision: block` khi continue/verify (trừ `loop wait` còn hạn — ADR-0120); cap 8 lần chặn (`CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`) |
 | `xt.py loop record` | `xt.py loop record --task T-001 -- <Gate>` | Mỗi task | exit 0; timeout `XT_RECORD_TIMEOUT=1800` |
 | `xt.py loop stats` | `xt.py loop stats --json` | Báo cáo cuối phiên, bàn giao | `first_pass_rate`, `needs_3_plus` ghi vào báo cáo (`LOOP-DESIGN-024`) |
 | `xt.py loop verify` | `xt.py loop verify --all` (không `--all`: chỉ Gate có đầu vào đổi — giữa vòng) | Khi mọi task đã xanh, trước khi dừng (`LOOP-DESIGN-022`) | mọi Gate và lệnh `— Kiểm:` của blueprint exit 0 trên cây hiện tại; `verified.json` khớp dấu vân tay cây và `mode: "all"` (D-084) |

@@ -27,6 +27,6 @@ Giao thức đầy đủ: `<FW>/11-autonomous-loop/README.md`; file này là che
 9. ≥ 80 % trần vòng/giờ/tiền → Bàn giao vào PROGRESS, commit + push.
 
 ## Kết thúc đợt → audit → đợt kế (không dừng — ADR-0047)
-- Stop hook quyết: `continue`/`verify` → làm theo lý do nó in; `blocked`/`budget` → dừng, báo lý do + bước kế, không khai "xong".
+- Stop hook quyết: `continue`/`verify` → làm theo lý do nó in; `blocked`/`budget` → dừng, báo lý do + bước kế, không khai "xong". Dừng để chờ việc nền → `<XT> loop wait --reason … [--pid N]` trước (ADR-0120).
 - `done`/`done-pending-human` → `<XT> loop stats`, báo cáo ≤ 20 dòng, gọi `<XT> loop next-step --prs <JSON pr next của đợt>`. `pr` → bước 6; `stage-submit` → trình MVP ngay; `audit` → `/audit delta` (lần đầu `full`); `replan` → PLAN đợt kế từ 🔴/🟠 + MUST mở (chép nguyên dòng task chờ người), tự duyệt, `loop init` → bước 5; `verify` → `loop verify --all`; `blocked`/`budget` → dừng, báo; `ready-for-complete` → `feedback collect`, đề xuất `/complete`, dừng.
 - `stage-submit` → trình, gọi lại `loop next-step`; smoke đỏ → `replan`. `stage-approve` → đối chiếu tiêu chí MVP trong PLAN, duyệt hoặc mở lại theo `reason`. `stage-reopen` → mở lại, tiếp tục giai đoạn 1. `wait-approval` → báo người, dừng.
