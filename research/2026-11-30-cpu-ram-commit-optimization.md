@@ -1,40 +1,51 @@
-# X-Templates — Kế hoạch tối ưu CPU, RAM và luồng commit
+# X-Templates — Ngân sách CPU/RAM cho toàn chuỗi công việc và nhiều phiên
 
 **Ngày nghiên cứu:** 30/11/2026, múi giờ Việt Nam.\
-**Phạm vi:** X-Templates Core, cơ chế phân phối tới dự án đích, nhiều phiên trên cùng miền tài nguyên; ưu tiên Linux/WSL2.\
-**Snapshot mã nguồn:** main tại **70ac74db6a2dbc875d67d4d5792af10854cf94db**.\
-**Trạng thái:** tài liệu nghiên cứu và kế hoạch đề xuất để review; chưa triển khai mã sản phẩm, thay cấu hình Windows/WSL hoặc cập nhật PLAN chính thức.\
-**Yêu cầu của chủ dự án:** một lượt commit được sử dụng ngân sách CPU lớn; RAM động có trần 20 GB; CPU và RAM cùng ràng buộc, điều kiện nào đạt trước quyết định mức cấp phát.
+**Phạm vi:** toàn chuỗi chuẩn bị môi trường, phát triển, kiểm tra, commit, CI, đóng gói, phát hành và vận hành; nhiều phiên, repo và worktree trong cùng miền tài nguyên; ưu tiên Linux/WSL2.\
+**Snapshot:** phân tích manager ban đầu tại **70ac74db6a2dbc875d67d4d5792af10854cf94db**; mở rộng danh mục đường chạy tại **dca8d0bc427c17f2d97b6a6fc3fdb7c108c92383**.\
+**Trạng thái:** nghiên cứu và kế hoạch trong PR nháp; chưa thay mã chạy, cấu hình Windows/WSL, PLAN chính thức, ADR hoặc task state.\
+**Yêu cầu cập nhật:** từng phiên đăng ký nhu cầu thực của cả chuỗi; CPU và RAM cùng giới hạn; máy có **≤4 CPU hiệu dụng** chạy từng chuỗi nặng với toàn bộ ngân sách khả dụng; máy **>4 CPU** chia động để mọi phiên tiến triển hợp lý. RAM WSL mong muốn có trần 20 GB cho toàn VM.
 
 ## 1. Quyết định kiến trúc đề xuất
 
-Nâng cấp bộ điều phối **scripts/xt_cpu_share.py hiện có** thành cơ chế cấp CPU/RAM theo tác vụ và theo pha, với **tối đa một chủ sở hữu lượt CPU cao trong mỗi miền tài nguyên**. Lượt commit nhận tối đa phần CPU còn được phép và RAM thực sự còn dùng được. Các tác vụ khác tiếp tục công việc nhẹ hoặc sử dụng phần ngân sách chưa được cấp khi không làm trì hoãn công việc ưu tiên.
+Mở rộng **scripts/xt_cpu_share.py hiện có** thành bộ điều phối nhiều tài nguyên theo **phiên → chuỗi công việc → pha → tác vụ con**. Mọi công việc có khả năng dùng ngân sách lớn đăng ký trước khi khởi chạy. Nhận dạng công việc thực, đo nhu cầu và tốc độ theo số worker, rồi cấp phát trong một sổ chung của miền thực thi.
 
-Trần tài nguyên là giới hạn tối đa. Số worker vận hành được chọn từ phép đo hiệu quả, có thể thấp hơn trần. Với cấu hình tham chiếu 14 CPU logic, phần dự phòng 2 CPU cho phép trần 12 CPU tương đương; RAM WSL2 tối đa 20 GB là trần của toàn máy ảo.
+Hai chế độ tách bạch:
 
-Thứ tự ưu tiên đầu tư:
+| CPU hiệu dụng của miền | Chính sách đích | Quyền sử dụng |
+|---|---|---|
+| 0 < C ≤ 4 | Một chuỗi nặng hoạt động tại một thời điểm | Chuỗi được quyền dùng đủ C CPU và RAM an toàn còn khả dụng; worker nội bộ vẫn có thể song song |
+| C > 4 | Chia động theo nhu cầu và công bằng giữa các phiên | Có phần chia công bằng và phần mượn lúc còn dư; phân bổ lại khi phiên vào/ra hoặc đổi pha |
 
-1. Đo hiện trạng và làm rõ mức bảo đảm CPU/RAM.
-2. Sửa đường cấp phát đang giữ khóa khi lấy mẫu CPU và độ trễ đánh thức hàng chờ.
-3. Hoàn thiện RAM admission, vòng đời lease và tương thích phiên bản.
-4. Thêm một lượt commit dùng ngân sách lớn, cấp phát theo pha và kiểm soát ngân sách con.
-5. Giảm kiểm tra trùng khi chứng minh được cùng đầu vào; cải thiện test weights và batching có kiểm chứng.
-6. Mở rộng cưỡng chế bằng hệ điều hành và fairness nâng cao khi số đo cho thấy cần thiết.
+**Chỉ đạo mới thay đề xuất “một chủ burst” cho máy lớn.** Không để phiên đến trước giữ cố định C−2 trong khi phiên khác có nhu cầu hợp lệ đang chờ. Nếu ngân sách chung là 20 CPU và hai phiên có cùng trọng số, đủ RAM, cùng dùng hữu ích được 10 CPU trở lên, điểm phân chia là khoảng 10/10. Nếu policy máy giữ 2 CPU và ngân sách chung chỉ còn 18, điểm phân chia là 9/9. Nếu một phiên chỉ dùng hiệu quả 2 CPU, phiên kia có thể mượn phần còn lại. Các ví dụ là phép tính chính sách, chưa phải số đo hiệu năng.
 
-Không cần dựng lại registry, test selector, shard engine, hệ thống merge hay một daemon bắt buộc. T-5082, T-5069 và T-5072 đã có triển khai tại snapshot được kiểm tra. [R01][R02][R03]
+Trần tài nguyên không phải số tài nguyên bắt buộc tiêu thụ. Phần mượn chỉ hợp lệ khi có cách trả hoặc điều chỉnh thật. CPU có thể chia thời gian bằng backend phù hợp; RAM đang dùng chỉ được giải phóng khi worker/service giảm hoặc kết thúc. Tối ưu thời gian hoàn thành toàn nhóm, thời gian chờ và độ công bằng; không dùng mục tiêu CPU/RAM luôn 100% làm tiêu chuẩn thành công.
 
-### 1.1. Điều chỉnh so với đề xuất ban đầu
+Thứ tự đầu tư:
 
-| Đề xuất ban đầu | Phương án sau nghiên cứu |
+1. Lập danh mục mọi đường chạy và đo nhu cầu theo pha, bao gồm hậu duệ và service ngoài cây tiến trình.
+2. Hoàn thiện registry chung, danh tính phiên/chuỗi, RAM admission, lifecycle và tương thích phiên bản.
+3. Giao sớm sửa sampling dưới khóa và đánh thức hàng chờ, giữ baseline để so sánh.
+4. Triển khai chế độ tuần tự toàn tài nguyên cho máy nhỏ và chia công bằng có mượn cho máy lớn.
+5. Bổ sung adapter worker, checkpoint và accounting; đóng các đường chạy trực tiếp còn hở.
+6. Tối ưu lựa chọn worker theo số đo, giảm kiểm tra trùng, weights/batching; mở rộng backend khi có bằng chứng.
+
+Tái sử dụng registry, test selector, shard engine và hệ thống merge hiện hữu. T-5082, T-5069, T-5072 đã có triển khai tại snapshot gốc. Giao thức mới cần một chủ quyết định nguyên tử trong domain; chưa bắt buộc dựng daemon thường trực. [R01][R02][R03]
+
+### 1.1. Điều chỉnh và phạm vi hiệu lực
+
+| Ý tưởng cũ hoặc cách hiểu chưa đủ | Quyết định sau yêu cầu mới |
 |---|---|
-| Một phiên giữ tài nguyên lớn từ đầu tới cuối commit | Một chủ lượt CPU cao; cấp và trả CPU/RAM theo pha hoặc batch có ranh giới an toàn |
-| Số worker bằng maxcore − 2 hoặc 90% CPU | Đây là trần; chọn worker theo CPU, RAM, số việc hữu ích và đường cong hiệu năng |
-| Tăng RAM WSL lên 20 GB là đủ | Cần đồng thời bật và hiệu chỉnh RAM admission trong manager |
-| Chỉ đếm phiên đang chạy | Đếm lease thực sự, ngân sách con và cây tiến trình còn sống |
-| Đợi bằng vòng lặp backoff dài | Hàng đợi có thứ tự, đánh thức khi tài nguyên được trả và kiểm tra lại nguyên tử |
-| Tăng CPU để commit nhanh hơn | Đo queue, startup/import, test, I/O và phần trùng lặp; tối ưu đúng phần chi phối |
+| Tối ưu riêng lúc commit | Đăng ký mọi chuỗi nặng trong toàn quy trình; git commit thường chỉ là pha cuối nhẹ |
+| Một phiên lớn giữ C−2 hoặc 90% | Máy lớn chia công bằng theo nhu cầu; các con số này chỉ có thể là trần chung của profile máy, không là quyền cố định của một phiên |
+| Máy 4 CPU chỉ dùng 2 hoặc 3 | Máy ≤4 CPU cấp đủ 1/2/3/4 tương ứng cho một chuỗi; không áp C−1, C−2, 90% hoặc share 2/3 |
+| Chỉ gắn nhãn nặng/nhẹ | Hồ sơ định lượng CPU-time, RAM peak, đường cong thời gian theo worker, độ song song hữu ích và độ tin cậy |
+| Chia đều mãi theo số cửa sổ đang mở | Chia theo phiên có nhu cầu chạy thực; phiên đang đọc/chờ mạng không giữ CPU nặng |
+| Tăng RAM WSL lên 20 GB là đủ | Trần toàn VM + admission theo RAM an toàn + đo cây tiến trình/service |
+| Trả lease khi launcher thoát | Chỉ trả phần tài nguyên đã xác minh không còn bị workload sở hữu |
+| Fairness nâng cao để sau | Chia công bằng và chống chiếm giữ là yêu cầu của bản đầu trên máy lớn; dự báo lợi ích nâng cao có thể triển khai sau |
 
-Đây là lựa chọn kỹ thuật đề xuất. Việc bật mặc định phụ thuộc vào benchmark và nghiệm thu, không có tỷ lệ tăng tốc được cam kết trước.
+Mọi thuật toán và ngưỡng dưới đây là đề xuất cần triển khai và nghiệm thu. Không có tỷ lệ tăng tốc được cam kết trước.
 
 ## 2. Hiện trạng đã xác minh
 
@@ -44,6 +55,8 @@ Không cần dựng lại registry, test selector, shard engine, hệ thống me
 
 **Đối chiếu trước khi trình PR:** main đã tiến tới `01b1e30e2ca7f55a348080c3f241cff8b8f4cde1` qua [PR #956](https://github.com/www-donghanhcungban-org/X-Templates/pull/956), tại 12:31:43 ngày 30/11/2026, giờ Việt Nam. [Delta so với snapshot nghiên cứu](https://github.com/www-donghanhcungban-org/X-Templates/compare/70ac74db6a2dbc875d67d4d5792af10854cf94db...01b1e30e2ca7f55a348080c3f241cff8b8f4cde1) bổ sung module và kiểm thử sổ lát, cùng danh sách phân phối/typecheck và trọng số shard; không đổi bộ điều phối CPU/RAM, runner hoặc các hook được phân tích. Benchmark triển khai phải ghim lại revision và tập test mới.
 
+**Mở rộng nghiên cứu toàn chuỗi:** đã đối chiếu main tại `dca8d0bc427c17f2d97b6a6fc3fdb7c108c92383` (#957, 13:05:36 ngày 30/11/2026, giờ Việt Nam). Delta từ 01b1e30e sửa sổ lát/worktree và đường thiếu module; không đổi CPU manager, dev-task, xt.yaml, hooks, pack hoặc CI. Danh mục ở §5 dùng mốc mới này; các phát hiện manager ở §2 giữ snapshot gốc. [Q00]
+
 Tài liệu tham chiếu ngày 27/11/2026 ghi host 32 GB RAM, WSL2 14 CPU logic / 12 GB RAM. Chỉ đạo mới thay trần RAM mong muốn bằng 20 GB. Cấu hình đang chạy trên laptop chưa được đọc trực tiếp trong nghiên cứu này.
 
 ### 2.2. Những phần đã triển khai
@@ -51,7 +64,7 @@ Tài liệu tham chiếu ngày 27/11/2026 ghi host 32 GB RAM, WSL2 14 CPU logic 
 | Thành phần | Hiện trạng tại snapshot | Hệ quả cho kế hoạch |
 |---|---|---|
 | T-5082, xt_cpu_share.py | Lease CPU nguyên tử, RAM ước lượng khi bật, affinity, cổng tải, ưu tiên PR đầu hàng | Mở rộng thành phần hiện hữu |
-| Ngân sách CPU | 14 CPU → reserve 2, usable 12, job đầu 8, job sau tối đa 4 | Chế độ burst 12 cần thay đổi policy, không chỉ đổi biến môi trường |
+| Ngân sách CPU | 14 CPU → reserve 2, usable 12, job đầu 8, job sau tối đa 4 | Chia động và chế độ máy nhỏ cần đổi policy, không chỉ đổi biến môi trường |
 | Tích hợp runner | Các đường gate, test, shard, lint, typecheck, build, E2E đi qua manager theo phạm vi hiện hữu | Kiểm parity và khoảng hở, không viết wrapper thứ hai |
 | gate-par | Chia 1 worker cho lint, 1 cho typecheck, phần còn lại cho build rồi test; ngân sách nhỏ chạy tuần tự | Mở rộng hợp đồng ngân sách con cho adapter tùy chỉnh |
 | Phân phối | Manager và xt_shard đã có trong installer, pack, typecheck | Mọi module mới tiếp tục cập nhật đủ ba danh sách |
@@ -80,6 +93,8 @@ Nguồn: runner, cấu hình core, PLAN, CI và ADR hiện hành. [R01][R02][R03
 
 **H. Chỉ số áp lực đang gộp nhiều ý nghĩa.** max(CPU busy, loadavg/n, CPU PSI some) trộn mức sử dụng và mức chờ, có thể khác phạm vi tài nguyên. Ngưỡng 85/70 là chính sách admission hiện hành, không phải quota CPU. Thay chính sách cần ADR nối tiếp và số đo. [R04][S02]
 
+**I. Chưa có mô hình nhu cầu và chia lại giữa các phiên.** worker_budget chỉ cấp phần còn lại cho requester mới; run áp affinity/XT_JOBS một lần rồi đợi kết thúc. Registry chưa có session demand/target/applied/ack. Grant hiện tại không phải bộ tối ưu theo đường cong tốc độ/RAM của từng pha. Biến môi trường worker chỉ là yêu cầu; adapter của từng tool và cơ chế cập nhật grant mới quyết định được mức dùng thực. Các đường mutation, benchmark, generic executor và service ngoài subtree cần kiểm riêng ở §5. [R01][Q02][Q03]
+
 ### 2.4. Kiểm chứng nhỏ đã thực hiện
 
 Gọi các hàm thuần từ đúng source được ghim, không khởi chạy workload:
@@ -101,26 +116,29 @@ Probe trả exit 0. Đây là xác minh hành vi tính toán, không phải benc
 
 ## 3. Các phương án đã so sánh
 
-| Phương án | Điểm mạnh | Hạn chế | Quyết định |
+| Phương án | Lợi ích | Hạn chế | Quyết định |
 |---|---|---|---|
-| Giữ cơ chế 8+4 hiện tại | Đã có code, ít thay đổi | RAM opt-in, queue dài, chưa có commit burst | Giữ làm baseline và rollback |
-| Tuần tự toàn bộ gate, mỗi lượt tối đa 12 | Đơn giản, dễ chống hai việc CPU nặng tranh nhau | Có thể giữ ngân sách khi đang chạy phần tuần tự hoặc chờ I/O; throughput kém với tác vụ nhỏ | Giữ làm chế độ đối chứng |
-| Một commit burst và cấp tài nguyên theo pha | Giữ yêu cầu một chủ CPU cao, tận dụng phần chưa cấp, ưu tiên commit | Cần lifecycle, ngân sách con và ranh giới pha rõ | Phương án đích ưu tiên |
-| Weighted multi-resource fairness đầy đủ | Hữu ích khi nhiều repo có nhu cầu CPU/RAM khác nhau | Phức tạp, dự báo workload chưa đủ tốt | Xem xét sau khi FIFO/aging bộc lộ hạn chế |
-| Offload toàn bộ sang CI/server | Giảm tải local trong các trường hợp phù hợp | Thêm độ trễ, hạ tầng và hợp đồng dữ liệu; không thay được local gate bắt buộc | Tùy chọn tương lai |
+| Giữ share 2/3 rồi phần còn lại | Đã có code, đường lùi rõ | Phụ thuộc thứ tự tới; thiếu nhu cầu theo pha và chia lại | Baseline/rollback |
+| Một chuỗi dùng toàn ngân sách | Dễ kiểm soát peak và tranh chấp | Máy lớn có thể bỏ phí tài nguyên khi chuỗi không dùng hết | Bắt buộc cho C≤4 theo yêu cầu; đối chứng trên máy lớn |
+| Chia đều cố định C/N | Dễ giải thích cho việc giống nhau | Phiên idle hoặc bão hòa sớm vẫn giữ phần; không xét RAM | Chỉ là điểm xuất phát trong ca đồng nhất |
+| Chia động có trọng số, xét CPU/RAM và cho mượn phần dư | Phù hợp nhiều phiên; trả phần dư khi nhu cầu đổi | Cần profile, checkpoint và backend đúng capability | Phương án đích cho C>4 |
+| Tối đa throughput bằng cách luôn ưu tiên job hiệu quả nhất | Có thể giảm tổng thời gian ở một số workload | Có thể bỏ đói job khác, phụ thuộc dự báo | Chỉ dùng lợi ích biên để chọn phần dư trong ràng buộc công bằng |
+| Offload sang runner khác | Giảm tranh chấp local nếu đủ điều kiện | Có chi phí chuyển dữ liệu, queue và môi trường | Tùy chọn theo workload/domain |
 
-DRF là cơ sở nghiên cứu về fairness nhiều loại tài nguyên. Thuộc tính lý thuyết của DRF không tự áp dụng cho scheduler local có ước lượng sai, ưu tiên commit và tác vụ không thể ngắt. Bản đầu nên dùng priority, FIFO và aging dễ kiểm chứng. [S08]
+DRF xét phần tài nguyên chiếm tỷ lệ lớn nhất của mỗi bên khi có nhiều loại tài nguyên. Kế hoạch dùng nguyên tắc này để tránh chia CPU mà bỏ quên RAM. Đây là **heuristic có ràng buộc cho job local**, không tuyên bố giữ đầy đủ định lý DRF khi worker rời rạc, dự báo sai, có ưu tiên hoặc job không thể ngắt. [S08]
+
+Không có một tỷ lệ cố định tối ưu mọi workload. Hai việc có khả năng tăng tốc tuyến tính có thể hoàn tất cả nhóm trong thời gian tương tự dù chạy lần lượt hoặc chia đều; việc có hiệu suất giảm khi tăng worker thường hưởng lợi từ chia sẻ. Điều cần quyết định bằng benchmark là mean/p95 thời gian từ lúc yêu cầu, thời điểm xong cả nhóm và mức chờ lâu nhất, với cùng lượng công việc và chất lượng.
 
 ## 4. Mục tiêu và bất biến
 
 ### 4.1. Mục tiêu đo được
 
-- Giảm thời gian từ yêu cầu commit tới hoàn tất, tính cả queue.
+- Giảm thời gian từ yêu cầu tới hoàn tất của từng chuỗi và của toàn nhóm phiên, tính cả queue.
 - Giảm CPU-time cho các kiểm tra tương đương bị thực thi lặp.
-- Duy trì throughput của toàn nhóm phiên ở mức chấp nhận được.
+- Tăng throughput hữu ích, giữ công bằng và giới hạn starvation ở những checkpoint đã cam kết.
 - Ngăn cấp ngân sách CPU/RAM chồng nhau trong phạm vi quản lý.
 - Hạn chế swap và độ trễ do thiếu RAM/I/O bằng admission sớm.
-- Bảo đảm phiên chờ biết đang chờ CPU, RAM, lượt burst, tác vụ ưu tiên hay recovery.
+- Giải thích được phần chia công bằng, phần mượn, nhu cầu chưa đáp ứng và lý do chờ CPU/RAM/checkpoint/recovery.
 - Tự thích nghi theo máy; cấu hình 14 CPU / 20 GB chỉ thuộc profile máy của chủ dự án.
 
 ### 4.2. Bất biến phải giữ
@@ -129,7 +147,9 @@ DRF là cơ sở nghiên cứu về fairness nhiều loại tài nguyên. Thuộ
 - Giữ tập test bắt buộc, coverage core 100% dòng và nhánh, exit code, signal và lỗi discovery/import.
 - Không biến thiếu RAM, missing shard, timeout hoặc tác vụ chưa chạy thành pass.
 - Không hạ Guard, hook hoặc quyền merge để đạt KPI.
-- Một ngân sách cha phải bao phủ tất cả nhánh chạy đồng thời thuộc tác vụ.
+- Một ngân sách cha bao phủ mọi nhánh đồng thời; nhiều child không tạo thêm suất công bằng cho cùng phiên.
+- C≤4: đúng một chuỗi nặng hoạt động; C>4: phần mượn không trở thành quyền giữ độc chiếm.
+- Sổ chỉ ghi giảm cam kết sau khi backend/worker đã áp dụng thật; RAM của service tồn tại lâu vẫn được tính.
 - Chỉ trả ngân sách sau khi xác minh công việc sở hữu tài nguyên đã kết thúc.
 - Dữ liệu registry hỏng hoặc không rõ phiên bản không được diễn giải là “trống”.
 - Không ghi cứng 20 GB vào mọi dự án; dùng cấu hình máy và discovery.
@@ -138,233 +158,369 @@ DRF là cơ sở nghiên cứu về fairness nhiều loại tài nguyên. Thuộ
 
 Các yêu cầu dự án lấy từ AGENTS, xt.yaml và ADR. [R02][R04][R05][R06][R08]
 
-## 5. Kiến trúc đề xuất
+## 5. Kiến trúc và danh mục toàn chuỗi
 
-Một bộ điều phối duy nhất gồm các trách nhiệm discovery, telemetry, allocator, registry, queue, supervisor và adapter. Giữ entry point xt_cpu_share.py và đường gọi dev-task.sh; chỉ tách module khi trách nhiệm tăng đủ để cần tách.
+Giữ entry point xt_cpu_share.py và dev-task.sh. Bộ điều phối có discovery, telemetry/profile, allocator, registry/queue, supervisor và adapter. Tách module theo trách nhiệm khi cần; một giao thức chung phục vụ mọi repo trong cùng miền.
 
 ~~~mermaid
 flowchart TD
-    A["Hook hoặc task runner"] --> B["Nhận dạng tác vụ và pha"]
-    B --> C{"Có kiểm tra tương đương đang chạy?"}
-    C -- "Có bằng chứng snapshot" --> D["Theo dõi kết quả chung"]
-    C -- "Không" --> E["Hàng đợi ưu tiên"]
-    E --> F{"Đủ CPU, RAM và quyền burst?"}
-    F -- "Chưa đủ" --> E
-    F -- "Đủ" --> G["Ghi lease nguyên tử"]
-    G --> H["Supervisor và ngân sách con"]
-    H --> I["Chạy pha và ghi số đo"]
-    I --> J["Xác minh kết thúc rồi trả lease"]
-    J --> E
+    A["Phiên và chuỗi đăng ký"] --> B["Xác định pha và hồ sơ nhu cầu"]
+    B --> C{"CPU hiệu dụng ≤4?"}
+    C -- "Có" --> D["Một chuỗi dùng toàn ngân sách"]
+    C -- "Không" --> E["Chia công bằng và cho mượn phần dư"]
+    D --> F["Kiểm CPU và RAM nguyên tử"]
+    E --> F
+    F --> G["Adapter chạy và đo toàn workload"]
+    G --> H["Checkpoint hoặc kết thúc"]
+    H --> B
 ~~~
 
-Nhánh dùng kết quả chung chỉ bật sau khi hoàn thành gói snapshot/receipt. Bản đầu vẫn chạy kiểm tra mới. Hàng đợi tài nguyên chỉ điều khiển local execution; hàng merge PR hiện có vẫn giữ vai trò và thứ tự riêng.
+### 5.1. Resource domain và nơi thực thi
 
-### 5.1. Phạm vi resource domain
+Domain là miền cùng quan sát ngân sách, tiến trình và registry: ví dụ một user trong cùng Ubuntu WSL, nhiều repo/worktree. Identity kết hợp boot, user, namespace/cgroup boundary và capability; path khác nhau không chứng minh có máy khác nhau. Hai domain dưới cùng quota cha vẫn có thể tranh nhau.
 
-Domain phải mô tả miền mà các bên cùng quan sát tiến trình, ngân sách và registry. Ví dụ: một user trong cùng Ubuntu WSL, nhiều repo và worktree.
+Đăng ký ở **nơi thực sự chạy compute**. CLI Docker local có thể giao việc cho daemon/BuildKit local, container, Kubernetes hoặc máy remote. Hosted CI của repo chạy trên runner của từng job; không kéo các VM độc lập vào hàng tuần tự của WSL cá nhân. Self-hosted runner dùng chung một máy phải tham gia cùng ngân sách phù hợp; `CI=true` không chứng minh isolation. [W07][W11][Q09]
 
-Domain identity có thể kết hợp boot identity, user, namespace/cgroup boundary và khả năng quan sát. Không dùng path hash đơn lẻ làm bằng chứng tách biệt vật lý. Hai domain cùng chịu hạn mức cha vẫn có thể tranh nhau; khi không có coordinator chung, chỉ công bố giới hạn cục bộ.
-
-Một registry trong Ubuntu không tự quản lý toàn Windows, user khác, distro khác hoặc container không chia sẻ hợp đồng. Muốn kiểm soát tổng ở cấp host cần adapter/coordinator riêng, chưa phải yêu cầu bắt buộc của bản đầu.
+Một sổ trong WSL không tự kiểm soát Windows, user khác, distro khác hoặc container không phối hợp. Chỉ công bố bảo đảm trong phạm vi đo và cưỡng chế được; muốn phủ host cần coordinator/hạn mức cha tương ứng.
 
 ### 5.2. Ba mức bảo đảm
 
 | Mức | Bảo đảm | Điều kiện |
 |---|---|---|
-| Admission | Tổng ngân sách đã cấp không vượt ngân sách quản lý | Mọi bên trong domain dùng cùng giao thức |
-| Tool control | Worker và các nhánh tuân thủ ngân sách | Adapter được kiểm chứng; lệnh tùy chỉnh có hợp đồng |
-| OS enforcement | Giới hạn tác động lên nhóm tiến trình ở cấp hệ điều hành | Có capability và quyền delegation phù hợp |
+| Admission | Tổng cam kết khả thi theo ngân sách và ước lượng đã chốt | Mọi launcher trong domain dùng chung giao thức |
+| Tool control | Worker và nhánh con tuân thủ grant/checkpoint | Adapter theo tool/version được kiểm chứng |
+| OS enforcement | Giới hạn hoặc chia thời gian cho nhóm workload thực | Backend và delegation phù hợp, gồm service ngoài subtree khi có |
 
-RAM theo dự báo không phải hard limit. CPU worker count không phải CPU time quota. Mỗi kết quả info/status phải công bố mức bảo đảm thực sự đang có.
+Worker count không phải CPU quota; RAM dự báo không phải hard limit. Status phải hiện cả mức bảo đảm, phần không quản lý được và độ trễ chia lại. Lệnh tùy ý chạy ngoài các launcher được quản lý không tự được bao phủ.
 
-## 6. Chính sách CPU và RAM
+### 5.3. Khi nào bắt buộc đăng ký
 
-### 6.1. CPU khả dụng và trần cho burst
+Ba lớp dưới đây là **policy đề xuất**, không phải số đo khẳng định mọi lần gọi đều nặng:
 
-CPU hiệu dụng là mức nhỏ nhất của affinity/cpuset và quota được xác minh, xét cgroup cha. Giữ quota dạng phân số; worker vẫn là số nguyên.
+- **H — bắt buộc:** họ công việc có thể tạo tải lớn, hoặc lệnh tùy chỉnh chưa chứng minh giới hạn. Đăng ký trước khi chạy; cache hit hợp lệ có thể kết thúc nhanh.
+- **C — có điều kiện:** được đi đường nhẹ khi hợp đồng tool, scope đầu vào, cấu hình và profile còn hiệu lực chứng minh giới hạn nhỏ. Thiếu bằng chứng chuyển H trước khi khởi chạy.
+- **L — nhẹ:** thao tác điều khiển/đọc có phạm vi hữu hạn; nếu phát sinh tác vụ con nặng, child phải xin ngân sách trước khi chạy.
 
-Với miền có ít nhất 4 CPU tương đương, trần burst đề xuất:
+Không chờ CPU lên 90% hoặc RAM gần hết mới đăng ký. Không dùng tên alias, số file, một cờ môi trường tự khai hoặc số giây đơn lẻ làm tiêu chuẩn duy nhất. Áp concurrency/rate budget cho tổng các việc nhẹ để hàng trăm child “nhẹ” không trở thành đường vượt quản lý. Resource class không thay quyền thực thi, guard hay phê duyệt phát hành.
+
+### 5.4. Danh mục công việc cần quản lý
+
+| Đoạn quy trình | Lớp mặc định | Thành phần ngân sách và ranh giới đăng ký |
+|---|---|---|
+| Đọc/sửa file nhỏ, xem status/plan/PR | L | Chỉ thao tác hữu hạn; index/generate lớn là job riêng |
+| Bootstrap, cài dependency sạch/cache lạnh | H | Resolver, giải nén, hash, lifecycle script, wheel/native build; đăng ký trước install có thể sinh compute [W01][W02][W03] |
+| Kiểm cache/dependency metadata | C | Kiểm scope và script thực; cache ấm không tự chứng minh nhẹ |
+| Lint/typecheck/phân tích toàn dự án | H | Parser, AST/type graph, dependency closure, workers [W04] |
+| Format/syntax một file | C | Tool/plugin có thể mở rộng tới toàn project; format toàn repo đánh giá lại |
+| Test suite, integration, coverage | H | Worker, fixture, DB/app, subprocess, gộp coverage; test đơn nhỏ có thể C |
+| Mutation, fuzz, ma trận test | H | Fan-out và lượt lặp; giới hạn cả số child lẫn ngân sách mỗi child |
+| Browser E2E/visual | H | Browser theo worker, app/DB, video/trace/screenshot; tính cả setup/teardown [W05] |
+| Compile/link, bundle/minify, codegen, build tài liệu | H | Phân biệt compiler, linker hoặc các pha ít song song; native thread pools cũng phải nhận budget |
+| Watch/dev server | C | Initial build/rebuild nặng đăng ký; RAM thường trú được tính riêng khi idle |
+| Docker/BuildKit build, import/export, nhiều kiến trúc | H | Đăng ký daemon/builder thực, layer/compression và child build; giới hạn số step không thay quota của từng step [W07][W08] |
+| Security scan, CodeQL, SBOM/index toàn kho | H/C | Full history/database/analysis là H; API/metadata nhỏ là C; một số scan có bước build [W09] |
+| Git commit thường, rev-parse/status/diff nhỏ | L/C | Hook có gate thì gate là H; command lớn/full tree đánh giá scope |
+| Clone/fetch/push lớn, gc/repack/index-pack/bundle | H/C | Pack, delta, nén/hash và hook; thread count có thể làm tăng RAM; không coi mọi push là chỉ chờ mạng [W10] |
+| Đóng gói/archive/release verification | H/C | Theo dữ liệu và thuật toán thực; script publish có thể gọi build [W01] |
+| Deploy/preview/rollback smoke/acceptance | H/C | Build/test local, client transfer, service/DB ở đúng domain; quyền deploy được xét riêng |
+| CI gates/shards/release | H ở runner | Registry theo máy/miền chạy job; remote wait local là L [W11] |
+| Migration/import/reindex/backup/restore DB lớn | H | Server DB và client nén/transfer; hai phía có thể khác domain [W12][W13] |
+| Load/performance/soak test | H | Generator và target, CPU/RAM/I/O; cô lập thí nghiệm khi cần, không ép generator bão hòa làm sai phép đo [W14] |
+| Suy luận local, embeddings, semantic indexing | H | Runtime/model resident, batch, preprocessing; GPU/VRAM là ngân sách riêng nếu có [W15][W16] |
+| API remote, đợi CI/approval/network | L tại client | Chỉ nhả compute ở checkpoint đã xác minh; preprocess/download giải nén lớn là pha H riêng |
+| Cleanup/cache eviction/maintenance lớn | C | Scope scan/delete/archive; không tự flush cache cả máy để cải thiện biểu đồ |
+
+Install là ví dụ cần theo dõi cả chuỗi: thời gian tải mạng có thể nối ngay sang native build. Adapter chưa kiểm soát được ranh giới thì giữ reservation của pha đó; không nhả rồi để script tự chuyển sang compute không qua admission.
+
+### 5.5. Đường chạy thực tế của X-Templates
+
+| Đường hiện hữu | Kết luận tại snapshot mới | Việc phải làm |
+|---|---|---|
+| dev-task gate/gate-fast/gate-par/test/shard/lint/typecheck/build/e2e | Đã đi qua manager; gate-par chia ngân sách con ở mức hiện có | Mở rộng session/chain/phase; giữ gate semantics [Q01][Q02] |
+| setup/bootstrap | Chưa ở danh sách wrapper, có thể cài/build dependency | Bọc trước đường nặng, không gắn nhãn mọi setup đều compile [Q02] |
+| run_gate_shell | Generic executor chưa tự acquire; loop/blueprint/floor/stage/release có thể gọi vào | Chặn tại biên thực thi, kế thừa lease đã xác minh, giữ mã thoát/evidence [Q03] |
+| mutate-guard | ThreadPoolExecutor theo args.jobs, direct path chưa nhận XT_JOBS | Adapter và registration cho execution; --list vẫn nhẹ [Q03] |
+| test-weights trực tiếp | Chạy test tuần tự để đo trọng số; wrapper dev-task đã có | Bọc đường trực tiếp; giữ tính hợp lệ thí nghiệm, không ép song song [Q02][Q03] |
+| perf sample/trial, field-export | Gọi subprocess/lặp workload trực tiếp; field-check nhỏ | Đăng ký experiment hoặc pha thực, ghi grant và interference [Q03][Q04] |
+| autonomy-bench | Duyệt corpus fixture chính sách và file tạm | Profile theo corpus; không mô tả thành inference hay tải app thật [Q03] |
+| Core build | xt.yaml gọi xt.py stats, chỉ thống kê metadata | Phân loại theo command thực, không áp profile biên dịch [Q01][Q03] |
+| Core pack/install/upgrade | Pack dùng ZIP_STORED; installer copy/render; upgrade gọi blueprint-status không --run | Profile đọc/hash/copy theo scope; không giả định tự chạy full build/test sản phẩm [Q05][Q06] |
+| Pack web-api-ts | Build tạo tar/gzip và hash, không compile TypeScript; Vitest chưa nhận XT_JOBS | Adapter worker theo version và profile đóng gói thực [Q07][Q10] |
+| Pack preview/Docker Compose | Build/save/load/compose ngoài cây CLI; compose chưa có CPU/RAM limit | Theo dõi builder/container ID, owned/shared service và đúng domain [Q08][Q11] |
+| App serve, DB, watch, daemon | Có process/service sống dài hơn command khởi chạy | Tính RAM tồn tại lâu; active burst đăng ký, idle không giữ toàn CPU |
+| loop run/API/merge polling | Có thể chủ yếu đợi remote; local child mới dùng compute | Giữ record phiên, chỉ cấp lease cho nhu cầu thực [Q03] |
+| CI hosted hiện tại | Có nhiều shard/job trên runner riêng; manager có đường bỏ qua khi CI | Khai báo isolation rõ; shared self-hosted cần chung allocator, không tin riêng CI=true [Q09][R01] |
+
+Đây là kiểm đường thực thi, chưa phải kết quả đo CPU/RAM cho từng command. Native Node/Go/Rust/Make và thư viện tạo thread có parallel defaults riêng; đặt XT_JOBS không tự điều khiển tất cả. Registry mới phải đi cùng adapter đã kiểm chứng. Existing lint batching, shard weights, gate-par và evidence reuse được giữ.
+
+## 6. Định lượng nhu cầu và phân bổ CPU/RAM
+
+### 6.1. Ngân sách chung và chế độ máy nhỏ
+
+CPU hiệu dụng C là mức nhỏ nhất của affinity/cpuset và quota được xác minh, xét cgroup cha. Giữ quota dạng phân số; không lấy số CPU host làm ngân sách của container.
+
+| C hiệu dụng | Chế độ | CPU được quyền dùng của một chuỗi nặng |
+|---|---|---|
+| 0,5 / 1,5 / 2,5 / 3,5 | serialized_full | Đủ 0,5 / 1,5 / 2,5 / 3,5 tương đương; quota phân số giữ nguyên |
+| 1 / 2 / 3 / 4 | serialized_full | Đủ 1 / 2 / 3 / 4; chỉ một chuỗi nặng trong domain |
+| >4 | fair_shared | Phần chia công bằng cộng phần mượn hợp lệ trong ngân sách chung |
+
+Ở serialized_full, không giữ một phần CPU cố định cho chuỗi nặng thứ hai; PR-head không tạo thêm slot. “Toàn bộ RAM” nghĩa quyền dùng tới headroom an toàn sau hệ thống, workload ngoài quản lý và RAM service đã dùng/cam kết. Không malloc trước toàn RAM, không cấp 20 GB riêng cho từng phiên, không vượt quota cha. Control/status/cancel/heartbeat nhẹ vẫn chạy được. Công việc ngoài domain vẫn có thể tranh CPU; đây không phải độc quyền toàn máy vật lý.
+
+Ở fair_shared, xác định **B_CPU = ngân sách CPU chung của domain**. Trần C−2/90% nếu profile máy chọn giữ lại chỉ áp cho B_CPU, không cho riêng phiên đầu. Profile tham chiếu 14 CPU có thể bắt đầu với B_CPU=12 để so baseline; profile throughput có thể thử tới C nếu đáp ứng độ phản hồi và điều kiện máy. Không mặc định mọi máy 20 CPU chỉ được dùng 18.
+
+Worker là đơn vị thực thi, CPU là năng lực theo thời gian. Một worker vẫn có thể chạy dưới quota 0,5 CPU; tool tuần tự có thể chỉ dùng 1 dù entitlement là 4. Đủ CPU không bỏ qua RAM. Khi C đi qua ngưỡng 4, chuyển mode ở checkpoint/drain: C giảm từ 5 xuống 4 khi nhiều chuỗi sống thì dừng admission mới và chuyển TRANSITION_DRAIN; không ghi “đã tuần tự” trước khi thực tế chỉ còn một chuỗi.
+
+### 6.2. “Nặng bao nhiêu” là hồ sơ nhiều chiều
+
+Không gom mọi nhu cầu thành một điểm nặng duy nhất. Mỗi **pha** cần hồ sơ dưới đây, rồi ghép thành chuỗi có quan hệ trước/sau và song song:
+
+| Trường | Đơn vị/ý nghĩa | Dùng để quyết định |
+|---|---|---|
+| CPU work | CPU-second của toàn workload | Tổng lượng xử lý; khác thời gian chạy thực |
+| C_min / C_useful / C_max | CPU tương đương, độ song song hữu ích, giới hạn tool | Mức tối thiểu khả thi, điểm nên cấp, trần có thể dùng |
+| T(w), throughput(w) | Thời gian/tốc độ tại w worker và grant đã ghi | Cấp thêm worker có thực sự rút ngắn công việc không |
+| M_fixed, M(w), service footprint | MiB/GiB, peak hoặc upper estimate có margin | Admission và chọn worker cùng CPU |
+| Scope và cache | Số/nhóm test, dữ liệu, graph, cache lạnh/ấm | Phân biệt hai lần chạy cùng tên nhưng chi phí khác |
+| I/O, PSI, throttling | Dữ liệu quan sát và thời gian bị chậm | Nhận biết bottleneck ngoài CPU, tránh thêm worker gây thrash |
+| Remaining work | Nhóm/batch còn lại, khoảng thời gian dự báo | Ước lượng lợi ích/độ trễ; unknown phải hiện rõ |
+| Malleability | Có đổi worker được không, checkpoint ở đâu, thời gian tới checkpoint | Khi nào phần mượn có thể trả thật |
+| Provenance/confidence | Tool/runtime/config/hardware, số mẫu, tuổi profile, sai số | Chấp nhận profile hoặc dùng fallback bảo thủ |
+
+Ví dụ giả định: một pha có 80 CPU-second và chạy 20 giây thì mức CPU thực dùng trung bình khoảng 4 CPU tương đương. Con số đó chưa chứng minh cấp 8 CPU sẽ còn 10 giây: có thể bị giới hạn bởi phần tuần tự, I/O hoặc dependency. Phải đo T(w) ở các mức hợp lệ. Job đang bị quota 9 CPU không tự có useful demand chỉ 9; dùng backlog/parallelism và đường cong đo, nếu không nó có thể không bao giờ tăng lại khi đối thủ kết thúc.
+
+Với pha nối tiếp, không cộng mọi peak RAM thành một reservation giữ suốt chuỗi. Lấy nhu cầu của pha sắp chạy cộng service còn sống; với nhánh đồng thời phải cộng nhu cầu đồng thời và xử lý phần chia sẻ đúng phạm vi. Phần công việc còn lại có thể dự báo để lập lịch, nhưng không giữ tài nguyên cho mọi pha tương lai.
+
+### 6.3. Đo, học profile và xử lý lần đầu
+
+Ưu tiên accounting toàn nhóm: CPU-time của workload, peak memory cùng phạm vi, wall time và số worker/grant thực. Khi backend có số đo cgroup, dùng chúng với capability detection; fallback process tree phải hiện giới hạn, đặc biệt service ngoài subtree và bộ nhớ dùng chung. Không lấy max RSS một process làm peak cả job. [S01][S03]
+
+Khóa profile tối thiểu gồm project/task/phase, command và config digest, runtime/tool/dependency version, nhóm/kích thước input, trạng thái cache, hardware/quota class và adapter version. Profile hiệu năng không thay identity receipt kiểm tra đúng đầu vào ở §9.
+
+Quy trình đề xuất:
+
+1. Lần đầu: profile từ adapter đáng tin + giới hạn bảo thủ; unknown không được coi RAM vô hạn. Nếu không dự báo nổi mức tối thiểu an toàn thì chờ/khai rõ cần profile, không bỏ admission.
+2. Đo ngay trong các lần chạy công việc thật; không chạy cả suite nhiều lần trước mọi commit chỉ để lập lịch.
+3. Lưu T(w), CPU-time, peak, lượng việc hoàn thành và interference; mẫu ít ghi confidence thấp, không gọi một peak là p95 tin cậy.
+4. Thử 1/2/4/... worker khi tài nguyên cho phép trong benchmark kiểm soát, rồi chọn điểm có lợi cho toàn nhóm. Không ngoại suy tuyến tính RAM/tốc độ tới mức chưa kiểm chứng.
+5. Đổi tool/input class/cache/hardware đáng kể thì hạ độ tin cậy hoặc invalidation; cập nhật dự báo, biên an toàn và lỗi ước lượng sau run.
+
+M(w) có thể bắt đầu bằng M_fixed + w × M_worker + M_services, nhưng đây là mô hình gần đúng. Cache, shared memory, browser, linker và native allocator có thể phi tuyến; dữ liệu thực quyết định envelope. Peak của run bị quota/pressure lớn cần gắn nhãn điều kiện, không dùng như mẫu độc lập không nhiễu.
+
+### 6.4. RAM admission đồng thời với CPU
+
+Ba lớp RAM: trần toàn WSL/VM; ngân sách quản lý; reservation của workload/phase. memory=20GB là trần VM theo nhu cầu, không bảo đảm Windows còn trống đúng 32−20 GB. [S04]
 
 ~~~text
-C_burst_ceiling = min(
-    0.90 × C_effective,
-    C_effective − 2,
-    ngân sách sau reserve của policy máy
-)
-~~~
+H = min(MemAvailable đúng miền,
+        headroom ở cgroup hiện tại và từng ancestor có giới hạn,
+        headroom của hạn mức bổ sung đã xác minh)
 
-Ví dụ 14 CPU, reserve hiện hữu 2: trần 12 CPU tương đương. Nếu chính sách máy giữ lại nhiều hơn, trần thấp hơn tiếp tục có hiệu lực. Đối với C_effective < 4, kể cả quota phân số 0,5/1,5/2,5/3,5, dùng chính sách riêng bảo đảm còn khả năng chạy một worker tuần tự trong quota hệ điều hành; không áp phép trừ 2 gây ngân sách âm.
-
-Ngân sách còn cấp mới bằng trần quản lý trừ các reservation gốc đang sống. Chỉ cộng mỗi cây tác vụ một lần trong sổ toàn domain; sublease của pha/child là phần chia bên trong reservation cha, không cộng lại vào tổng CPU hoặc RAM toàn miền. Nếu chuyển quyền sở hữu reservation giữa các pha, cập nhật phải nguyên tử. Khi quota bên ngoài bị hạ xuống thấp hơn tổng cam kết, dừng cấp mới và chuyển chế độ suy giảm tới khi workload drain hoặc cơ chế OS có hiệu lực; không sửa số trên sổ rồi coi worker cũ đã mất.
-
-Burst eligibility cho phép vượt trần share 2/3 hiện tại, nhưng luôn chịu CPU còn lại, RAM và test parallelism. Mode chia sẻ cũ vẫn tồn tại làm đối chứng/rollback.
-
-### 6.2. Ba lớp RAM
-
-1. **Trần WSL2:** memory=20GB cho toàn VM, thuộc cấu hình máy.
-2. **Ngân sách quản lý:** giới hạn hiệu lực sau reserve hệ thống và tải đang dùng.
-3. **Lease của tác vụ:** chi phí nền cộng phần dành cho worker trong pha đang chạy.
-
-WSL có thể dùng bộ nhớ theo nhu cầu trong trần cấu hình. Cơ chế thu hồi cache và độ trễ hoàn trả RAM phụ thuộc phiên bản/cấu hình. 32 − 20 không có nghĩa Windows chắc chắn còn trống 12 GB. [S04]
-
-Công thức admission đề xuất:
-
-~~~text
-H = min(
-    MemAvailable của miền,
-    headroom của cgroup hiện tại và từng cgroup cha có giới hạn,
-    headroom của giới hạn bổ sung đã xác minh
-)
-
-U = tổng trên reservation gốc max(0, reservation_i − observed_owned_usage_i)
-
+U = tổng reservation gốc max(0, reservation_i − observed_owned_usage_i)
 RAM_for_new_work = max(0, H − RAM_reserve − U)
 
-M_requested(w) = M_fixed + w × M_worker_conservative + M_child_services
+Một ứng viên chỉ khả thi nếu đồng thời:
+  CPU_cost(ứng viên) vừa ngân sách áp dụng;
+  phần RAM cam kết tăng thêm ≤ RAM_for_new_work;
+  worker/parallelism/capability của tool cho phép;
+  mode, fairness và checkpoint cho phép.
 ~~~
 
-H đã phản ánh phần đang dùng. Vì vậy chỉ trừ U khi có phép đo per-job cùng phạm vi và đủ mới. Khi chưa đo được, giữ fallback bảo thủ hiện hữu, ghi rõ lý do và giới hạn khả năng burst. Không đơn giản xóa phép trừ reservation.
+H đã phản ánh RAM đang dùng. Chỉ trừ U theo công thức khi usage per-job đủ mới, cùng phạm vi, không double-count child/service. Chưa có số đo thì giữ fallback bảo thủ hiện hữu và ghi rõ mức underutilization; không xóa toàn bộ reservation khỏi phép tính. “Phần tăng thêm” xét cả reservation cũ của cùng job, không cấp lại nguyên gói như job mới.
 
-Với Docker/database/browser do task dùng nhưng nằm ngoài subtree, adapter phải đưa chi phí vào hợp đồng hoặc báo không thể bảo đảm phạm vi.
+Không đủ RAM cho fixed overhead + một worker thì chờ hoặc báo không thể vừa. Không dùng max(1, ...) để ép chạy. Quota hoặc memory limit cha giảm thì dừng admission mới, cập nhật target và drain thật; không chỉnh sổ thành đủ trong khi workload cũ vẫn sống.
 
-### 6.3. Điều kiện nào đạt trước
+RAM dùng để **so fairness** là dung lượng quản lý trong cùng epoch, có định nghĩa ổn định và accounting phù hợp; không dùng headroom còn trống thay mẫu số vì headroom tự giảm khi cấp việc. Admission vẫn dùng headroom mới nhất và cam kết chưa dùng. Nếu chưa tính được RAM share đáng tin, báo fairness CPU + RAM admission bảo thủ, không nhận đủ đa tài nguyên.
 
-Tác vụ được cấp w lớn nhất mà đồng thời thỏa:
+### 6.5. Chia công bằng giữa các phiên trên máy lớn
+
+Đơn vị chia cấp ngoài là phiên đã xác minh, không phải số process. Nhiều chuỗi/child của một phiên cùng dùng phần của phiên đó. Phiên idle có record nhưng không giữ CPU; phiên cần RAM chưa vừa vẫn được ghi nhận trong hàng chờ và aging.
+
+Với CPU là bottleneck, cùng mức ưu tiên và RAM đủ, nền dễ kiểm chứng là **weighted max-min theo nhu cầu**:
 
 ~~~text
-CPU_cost(w) ≤ CPU_available
-M_requested(w) ≤ RAM_for_new_work
-w ≤ task_parallelism
-w ≤ user_requested_max
-có quyền burst nếu yêu cầu chế độ CPU cao
+cpu_target_i = min(cpu_useful_demand_i, lambda × weight_i)
+Chọn lambda để phân phối hết B_CPU mà các nhu cầu hợp lệ có thể dùng.
+Trọng số mặc định của các phiên ngang quyền = 1.
 ~~~
 
-Sau đó bộ chọn hiệu năng có thể lấy w nhỏ hơn nếu phép đo cho thấy thời gian hoàn thành gần tối ưu với tài nguyên thấp hơn.
+Khi RAM cũng ràng buộc, xét nhu cầu dưới dạng các ứng viên worker/batch khả thi. Chỉ số định hướng cho một phiên trong lúc giải bài toán phân bổ:
 
-Nếu RAM không đủ cho một worker cùng chi phí nền, chờ hoặc báo workload không thể vừa ngân sách. Không dùng max(1, ...) để bỏ qua giới hạn RAM.
+~~~text
+dominant_share_i = max(cpu_target_i / B_CPU,
+                       committed_memory_i / B_RAM) / weight_i
+~~~
 
-### 6.4. Ước lượng RAM
+Ưu tiên nâng phiên có share thấp/thiếu phần đã cam kết, với aging cho waiter; mỗi bước phải vừa cả CPU/RAM. Fixed memory, granularity và job không ngắt được có thể không cho các share bằng nhau. Ghi target cùng grant đã áp dụng và lý do lệch; không tuyên bố đây là DRF lý tưởng. Tổng reservation gốc được tính một lần; sublease chỉ chia trong parent. [S08]
 
-Profile theo project, loại task, runtime/tool version và kích thước/nhóm test. Lưu peak hoặc percentile bảo thủ cùng margin; mẫu ít phải hiện độ tin cậy thấp. Không chuyển mọi peak thành một percentile “chắc chắn” khi chỉ đo vài lượt.
+cpu_target trong công thức là phương án allocator đang xét, không phải bằng chứng phiên đã được phục vụ. Fairness deficit/aging qua thời gian dùng grant đã xác nhận và CPU service thực đo, cùng RAM còn cam kết; một phiên target=9 nhưng applied=0 vẫn là phiên chưa được phục vụ. Không trộn target tương lai với accounting lịch sử.
 
-Cần tách:
+Ví dụ tính toán riêng với **pool quản lý 18 CPU / 18 GiB**, đã loại dự phòng và overhead, không phải mặc định của WSL 20 GB:
 
-- chi phí nền của runner và các service;
-- RAM của worker;
-- các nhóm test nặng khác thường;
-- page cache và bộ nhớ được chia sẻ;
-- khác biệt giữa RSS, số cộng RSS của process và memory.current của cgroup.
+| Phiên | Chi phí giả định mỗi worker | Một phân bổ khả thi | Phần tài nguyên chi phối |
+|---|---|---|---|
+| A | 1 CPU + 0,5 GiB | 12 worker = 12 CPU + 6 GiB | max(12/18, 6/18) = 2/3 |
+| B | 1 CPU + 2 GiB | 6 worker = 6 CPU + 12 GiB | max(6/18, 12/18) = 2/3 |
+| Tổng | — | 18 CPU + 18 GiB | Vừa cả hai điều kiện |
 
-Unknown profile dùng mức thận trọng và giới hạn concurrency; không coi unknown là vô hạn. Bật RAM admission mặc định cho core sau khi có hiệu chỉnh; custom command giữ trạng thái capability rõ ràng cho tới khi adapter đủ thông tin.
+Chia 9/9 worker trong ví dụ này cần 22,5 GiB nên không khả thi. Phân bổ 12/6 minh họa vì sao công bằng đa tài nguyên không luôn là CPU bằng nhau. Dữ liệu thực còn phải tính fixed/service memory, envelope và khả năng tăng tốc.
 
-### 6.5. Điều khiển thích ứng
+Thuật toán thực dụng cho bản đầu:
 
-Đo CPU utilization, CPU throttling, RAM headroom, memory/I/O PSI, swap và thời gian hoàn thành. PSI mô tả thời gian workload bị trì hoãn vì thiếu tài nguyên; nó khác với tỷ lệ CPU bận. [S02]
+1. Thu thập phiên/pha READY, lượng việc còn lại, min/useful/max, RAM và checkpoint; xác minh live grants và telemetry.
+2. Chọn tập có thể chạy đồng thời với RAM tối thiểu, theo lượt công bằng và aging. Nếu mọi phiên không cùng vừa RAM thì một số phải xếp hàng; không hứa mỗi phiên luôn có 1/N RAM.
+3. Cấp mức khả thi ban đầu, rồi tăng từng quantum/batch theo thiếu hụt phần công bằng. Dừng khi CPU, RAM, I/O hoặc parallelism đạt giới hạn.
+4. Phân phối phần dư cho phiên còn dùng hữu ích; ưu tiên lợi ích tăng thêm đã đo khi không vi phạm fairness/aging. Khi chưa có T(w) đáng tin, dùng round-robin công bằng, không bịa dự báo.
+5. Ghi generation, target, phần mượn, cam kết RAM và capability nguyên tử; áp thay đổi qua backend/adapter. Chỉ tăng grant bên nhận sau khi giảm phía nhả đã có hiệu lực hoặc backend chia CPU đã xác nhận.
+6. Tính lại khi phiên tới/rời, pha đổi, batch xong, capacity/pressure đổi; polling chỉ là fallback. Hysteresis/cooldown tránh đổi worker liên tục.
 
-- CPU bận cao, throughput tốt, RAM/I/O bình thường: tiếp tục trong trần.
-- RAM thấp hoặc memory pressure tăng bền: dừng cấp mới, hạ nhu cầu ở batch/lượt sau.
-- I/O pressure cao: giảm đồng thời các nhóm I/O nặng dù CPU còn dư.
-- Lợi ích tăng worker rất nhỏ: giữ mức thấp hơn.
-- Phục hồi ổn định qua nhiều cửa sổ: tăng một bước ở điểm an toàn.
-- Giữ hysteresis/cooldown; không thay worker mỗi mẫu đo.
+Để không bỏ đói job RAM lớn, sau ngưỡng chờ đã chốt, dừng backfill có thể kéo dài việc giải phóng lượng RAM cần cho job đó. Job nhỏ chỉ lấp chỗ trống nếu hoàn tất/nhả trước reservation bảo vệ đã cam kết; không liên tục nhét job mới khiến job lớn không bao giờ vừa. Job vượt tổng capacity phải báo không khả thi, không chờ vô hạn. Backfill theo thời lượng và reservation bảo vệ có tiền lệ trong scheduler thực tế; ở đây chỉ mượn nguyên tắc, không thêm Slurm làm dependency. [W18]
 
-Đây là bộ điều khiển admission, không phải cơ chế tự kill test để lấy lại RAM.
+### 6.6. Phần mượn, CPU chia thời gian và RAM không thu hồi trên giấy
 
-## 7. Registry, hàng đợi và vòng đời
+Phần chia công bằng là target trong tập nhu cầu hiện tại, không phải CPU vật lý cố định. Phần mượn dùng được khi chưa có người cần, nhưng có điều kiện hoàn trả. Tách hai vòng điều khiển:
 
-### 7.1. Khóa ngắn, lease dài
+- **CPU:** trên backend phù hợp, parent giới hạn tổng ngân sách và sibling weights chia thời gian giữa các phiên hoạt động; child nhàn cho bên khác dùng phần dư. Per-child quota nếu dùng phải cập nhật theo target, tránh cap cố định làm CPU dư bị bỏ phí. Kernel mô tả weights là cơ chế work-conserving; weights không thay RAM admission. [S01][S05]
+- **Worker/RAM:** thay mức song song tại batch/checkpoint mà adapter hỗ trợ; worker cũ kết thúc rồi mới nhả phần RAM tương ứng. Không kill test, freeze process giữ lock hoặc hạ memory limit như cách chia lại thông thường.
 
-Lấy mẫu có thời gian chờ ở ngoài khóa. Trong khóa: đọc state, xác minh owner/schema/domain, kiểm độ mới telemetry, tính lại tất cả ngân sách và ghi lease bằng thao tác nguyên tử. Không sleep, chờ tác vụ hoặc gọi lệnh ngoài trong vùng khóa.
+Trọng số ưu tiên phiên trong policy khác trọng số CPU-time của backend. Adapter phải ánh xạ CPU targets hợp lệ sang weights/quota thích hợp; không mặc định hai policy weight=1 luôn đòi hai CPU shares bằng nhau khi RAM đã làm target khác. Đồng thời kiểm cpuset/affinity thực cho phép đạt share và mượn phần dư, tránh kế thừa pinning cũ khiến đổi weight không có hiệu lực mong muốn.
 
-Telemetry cũ hoặc sai generation phải được đo lại ở ngoài khóa hoặc xử lý bảo thủ. Ngân sách phải được tái kiểm trong khóa để hai phiên không cùng dùng một snapshot trống.
+Không có backend chia CPU thời gian thì chỉ hứa fairness ở checkpoint có thể thực hiện. Một command không có checkpoint/worker control có thể giữ phần tới khi kết thúc; trước khi cho mượn phải ghi rõ giới hạn này, ưu tiên batch hữu hạn hoặc profile bảo thủ. Một daemon nhỏ được chọn sau này cũng không tự tạo checkpoint cho lệnh tùy ý.
 
-### 7.2. Hợp đồng lease phiên bản mới
+Backend OS cho phép giảm entitlement CPU của một job đang có nhiều worker mà không nhất thiết kill worker; RAM những worker đó vẫn được giữ trong sổ cho tới khi giải phóng. Nếu RAM chưa đủ cho phiên mới thì nó vẫn chờ RAM. Khi chưa thể cho phiên đó runnable, bên đang chạy được mượn CPU nhàn để sớm hoàn tất/nhả RAM; không ép xuống target danh nghĩa rồi bỏ trống phần CPU còn lại. Grant mục tiêu, grant đang hiệu lực và workers đang drain phải được hiển thị riêng.
 
-Các trường cần thiết:
+### 6.7. Ví dụ 20 CPU và mục tiêu nhanh toàn diện
 
-| Nhóm | Nội dung |
+Giả sử B_CPU=20, các phiên ngang quyền, profile/capability hợp lệ và RAM đủ; bảng là ví dụ thiết kế:
+
+| Nhu cầu thực | Phân bổ hợp lý | Lý do |
+|---|---|---|
+| A và B đều dùng hiệu quả ≥10 CPU | Khoảng 10/10 | Điểm công bằng cho workload CPU tương tự |
+| A chỉ dùng hữu ích 2, B dùng được ≥18 | 2/18 | Không giữ 8 CPU nhàn cho A |
+| Chỉ A READY và dùng được 20 | Tới 20, phần vượt share khi có cạnh tranh là phần mượn | Tận dụng lúc không có nhu cầu khác; phải có cơ chế chia lại |
+| B tới khi A đang dùng phần mượn | Target mới theo nhu cầu; áp CPU share/quota hoặc chờ checkpoint có ghi rõ | Không mặc định người tới trước giữ 18 mãi |
+| A bão hòa ở 6, B ở 8 | 6/8; còn 6 có thể dùng cho việc đủ điều kiện khác | Không tạo worker vô ích để đạt 100% |
+| RAM chỉ đủ một pha lớn | Chạy pha đó và bảo vệ lượt job đang chờ | CPU dư không làm RAM xuất hiện |
+| Một phiên chỉ chờ CI remote | Không giữ local heavy CPU | Chuỗi còn record; resume local phải xin lại |
+
+Nếu B_CPU=18 do policy máy, hàng đầu trở thành 9/9; không chia 18 cho A rồi coi B chỉ có phần còn lại của máy. Ngược lại, 18/2 có thể đúng nếu B thực sự chỉ cần 2. Công bằng được xét cùng nhu cầu, khả năng tăng tốc và thời gian đã nhận tài nguyên.
+
+Thử nghiệm minh họa, không phải benchmark repo: T(10)=60 giây và T(20)=50 giây cho hai job giống nhau. Chạy lần lượt ở 20 cho thời điểm xong 50/100 giây, trung bình 75; chia 10/10 cho cả hai xong ở 60, trung bình 60. Với tăng tốc tuyến tính hoàn hảo, thời điểm xong cả nhóm có thể bằng nhau và chạy job ngắn trước có lợi về trung bình. Vì thế không hứa một policy thắng mọi chỉ số; chốt ưu tiên công bằng/latency/throughput trước khi chọn từ số đo.
+
+### 6.8. Điều khiển theo áp lực và lợi ích
+
+CPU bận cao mà throughput còn tốt không phải lỗi cần chặn. PSI đo thời gian bị trì hoãn vì thiếu tài nguyên, khác utilization. [S02] Dùng pressure, headroom, throttling, swap và throughput để quyết định:
+
+- Memory pressure bền hoặc headroom giảm: dừng admission mới, giảm nhu cầu batch sau; giữ lỗi tài nguyên đúng semantics.
+- I/O pressure tăng và tiến độ giảm: giảm nhóm cùng I/O dù CPU còn trống.
+- Thêm worker không giảm thời gian đáng kể: dừng tăng, chuyển phần dư cho job khác có lợi.
+- Phục hồi ổn định: thử tăng một bước ở checkpoint, không đổi theo từng mẫu nhiễu.
+
+Thời gian còn lại là dự báo có khoảng bất định. Không dùng việc tự khai “sắp xong” để vượt hàng vô hạn. Fairness/aging là ràng buộc; lợi ích biên là cách sử dụng phần linh hoạt, không thay toàn bộ hàng chờ.
+
+## 7. Registry, đăng ký từng phiên và vòng đời
+
+### 7.1. Đăng ký tự động và ba lớp danh tính
+
+Mỗi phiên độc lập được launcher/hook đăng ký hoặc gắn lại session identity đã xác minh. Người dùng không cần nhập tay trước từng lệnh. Có ba đối tượng khác nhau:
+
+1. **Session record:** danh tính gốc, trạng thái và tổng nhu cầu; đơn vị chia công bằng. Phiên chưa có việc READY không giữ CPU nặng.
+2. **Chain record:** cả chuỗi và quan hệ dependency/phase; tồn tại cả khi chờ tài nguyên hoặc remote.
+3. **Lease/sublease:** quyền tài nguyên đang hiệu lực cho đoạn chạy và các child; không cấp trùng cha/con.
+
+CLI trực tiếp không có session context nhận root identity theo hợp đồng launcher. Child kế thừa phải kiểm parent/domain/owner/generation, không tin biến môi trường đơn lẻ. Mở thêm process/chain trong cùng phiên không tạo phần chia mới. Session ID không phải ranh giới bảo mật chống người dùng cố ý khai nhiều phiên; nếu cần công bằng theo người/project phải thêm cấp principal phù hợp, không suy diễn từ PID.
+
+Tất cả phiên cần đăng ký để hệ thống biết active, READY, WAIT_EXTERNAL và nhu cầu sắp tới. Tuy nhiên **không chia theo số cửa sổ mở** và không giữ trước ngân sách cho phiên đang suy nghĩ/đọc. Session registration khác resource admission.
+
+### 7.2. Khóa ngắn, quyết định nguyên tử
+
+Sampling chờ, đọc process chậm và lệnh ngoài đều ở ngoài khóa. Trong khóa: đọc state, xác minh domain/schema/owner, kiểm telemetry freshness, tính vector target cho tập phiên, kiểm CPU/RAM và ghi allocation epoch nguyên tử. Không sleep hoặc chờ workload trong flock.
+
+Mọi cập nhật áp grant phải gắn generation và acknowledgement. Một transaction giữ reservation cũ cho tới khi có bằng chứng giảm thực; transaction khác không dùng trước phần pending reclaim. CPU backend dùng weights được mô tả theo mô hình riêng: tổng fair targets nằm trong pool, parent cap ràng buộc tổng CPU thực; các **ceiling có thể chồng** không được cộng như reservation độc quyền. RAM reservation vẫn cộng theo mức cam kết thực.
+
+Giữ một authority quyết định ở mỗi epoch, dù là lock cùng state hoặc một coordinator được bầu. Supervisors/clients nhận thông báo và fallback polling có giới hạn. Cần kiểm owner mất giữa tính target, áp backend và ack; process/state cũ không được tự cấp chồng. Thiết kế daemon hay không chốt sau khi đo độ phức tạp, không bắt buộc một service thường trực chỉ để tạo sổ.
+
+### 7.3. Hợp đồng dữ liệu đề xuất
+
+| Nhóm | Trường cần thiết |
 |---|---|
-| Phiên bản | schema, protocol capability, generation/epoch |
-| Danh tính | lease ID ngẫu nhiên, domain, boot identity, owner PID/start identity, process group/cgroup khi có |
-| Công việc | project, task class, phase, parent lease, identity đầu vào nếu áp dụng |
-| Tài nguyên | CPU budget dạng chính xác, worker cap, RAM reservation, mức quan sát, accounting timestamp |
-| Lịch | queued sequence, priority, queued time, deadline nếu có, burst owner |
-| Vòng đời | QUEUED, ACQUIRED, RUNNING, DRAINING, RELEASED, FAILED/CANCELLED, RECOVERY_REQUIRED |
+| Phiên bản/phạm vi | schema, protocol capability, domain, boot identity, allocation epoch/generation |
+| Danh tính | session/chain/lease/parent ID; owner PID/start identity; process group/cgroup; nonce |
+| Nhu cầu | task/phase, READY hoặc đang đợi dependency; min/useful/max CPU, M(w), profile version/confidence, remaining work |
+| Phân bổ | fair target, applied CPU grant/ceiling, borrowed CPU, worker cap thực, committed RAM, observed usage và timestamp, pending reclaim/ack |
+| Thực thi ngoài subtree | builder/container/service ID, domain, owned/shared, reference count và cách accounting |
+| Lịch | ticket/time, weight/priority có giới hạn, fairness deficit, aging, queue/runtime deadline riêng |
+| Input/evidence | manifest, snapshot/candidate identity khi cần; không chứa secrets hoặc toàn bộ environment |
+| Capability | CPU backend, worker resize, checkpoint, memory accounting, containment, giới hạn tốt nhất có thể |
+| Vòng đời | trạng thái chuỗi, trạng thái lease, outcome và bằng chứng drain tách riêng |
 
-Generation/nonce giúp chặn thông điệp cập nhật cũ, nhưng không tự dừng process cũ. Fencing registry không thay cho process containment.
+Generation/fencing từ chối cập nhật cũ, nhưng không làm process cũ tự biến mất. Trạng thái “xong lệnh” và “đã trả tài nguyên” là hai sự kiện khác nhau.
 
-### 7.3. Hàng đợi và ưu tiên
+### 7.4. Hàng đợi, ưu tiên và phân chia lại
 
-Đề xuất phân loại:
+Mặc định phiên ngang quyền có weight=1. Commit tương tác/PR-head có thể nhận weight hoặc ưu tiên bắt đầu **có giới hạn và có ADR**, không thêm slot trong mode ≤4 và không bỏ đói mọi phiên thường. Priority/FIFO/aging xử lý thứ tự và chờ; không thay allocator định lượng ở §6.
 
-- Guard và thao tác nhẹ cần phản hồi nhanh: đường riêng trong phần dự phòng.
-- Commit tương tác: ưu tiên lượt cấp tài nguyên nặng.
-- Gate của PR đầu hàng: giữ liên kết với PR queue hiện hữu, xác minh đúng caller.
-- Test/build thông thường.
-- Benchmark/audit nền.
+Trong cùng lớp dùng ticket FIFO; ghi fairness trên cửa sổ thời gian để công việc đến sau không luôn chịu thiệt. Aging và cơ chế bảo vệ job RAM lớn áp ở checkpoint. Thời gian/quantum chỉ chốt sau baseline, test dùng clock/events giả thay sleep thời gian thực.
 
-Thứ tự chi tiết giữa commit và PR-head được ghi trong ADR nối tiếp để không âm thầm đổi D-630/D-633. Mọi lớp đều chịu cùng ngân sách CPU/RAM; ưu tiên không cho phép cấp vượt.
+Đánh thức khi đăng ký READY, release, đổi phase/demand/capacity hoặc generation. Không giữ backoff 30 giây trong khi grant đã trả mà waiter chưa biết. Đo ready→target→applied riêng; không báo đã chia lại chỉ vì JSON đổi.
 
-FIFO theo ticket trong cùng lớp. Aging hoặc giới hạn chuỗi lượt ưu tiên giúp công việc nền không bị đói. Giá trị thời gian/chuỗi ban đầu chỉ bật thử và phải đo; test dùng clock giả để kiểm chính sách, không dùng thời gian thực cố định dễ flaky.
+### 7.5. Vòng đời chuỗi và checkpoint
 
-Đánh thức khi release/generation đổi. Có thể dùng notification nền tảng hoặc polling ngắn có jitter với trần đã đo; giữ polling fallback khi mất notification. Không cần daemon thường trực trong bản đầu.
+~~~text
+REGISTERED → QUEUED → ADMITTED → RUNNING_PHASE → CHECKPOINT
+  CHECKPOINT → RUNNING_PHASE                 (đổi pha trong grant)
+  CHECKPOINT → WAIT_EXTERNAL → RESUME_QUEUED  (nhả compute thật, xin lại khi cần)
+  RUNNING_PHASE/CHECKPOINT → DRAINING → RELEASED
+  lỗi/hủy/crash → DRAINING hoặc RECOVERY_REQUIRED → RELEASED sau xác minh
+~~~
 
-### 7.4. Một chủ burst và nhường theo batch
+Trong mode máy nhỏ, các pha kế nhau thuộc cùng đoạn heavy không nhường slot chỉ vì đo thấy CPU thấp; chỉ chuyển lượt tại kết thúc hoặc checkpoint nhả quyền rõ ràng. Khi WAIT_EXTERNAL/resume, chuỗi trở lại hàng chờ theo policy, không tự lấy grant cũ. Thao tác nhẹ điều khiển/hủy không cần heavy permit.
 
-- Chỉ một lease/nhóm pha có quyền CPU cao.
-- Khi commit tới, ngừng cấp batch nền lớn mới; batch đang chạy hoàn tất bình thường.
-- Chỉ lấy phần tài nguyên thực sự đã được trả.
-- Tác vụ nền nhỏ được chạy trong phần chưa cấp khi không vi phạm ưu tiên hoặc reservation.
-- Không cho mượn một reservation chỉ vì biểu đồ CPU tức thời thấp.
-- Không tự suspend/freeze job đang giữ lock, rồi cho job phụ thuộc vào lock đó chạy.
-- Task không có checkpoint có thể làm commit chờ tới khi task kết thúc. Không hứa thời gian chờ tuyệt đối nếu command không có giới hạn phù hợp.
+Được vào WAIT_EXTERNAL khi adapter xác nhận không còn child/external compute dùng grant cũ. Service idle còn sống phải giữ reservation RAM riêng hoặc chuyển ownership nguyên tử. Không tự coi network wait là checkpoint: install có thể chuyển sang compile ngay sau download. Remote CI/API wait được nhả compute local khi điều kiện này đạt; snapshot/dependency đổi trong thời gian chờ phải được kiểm lại lúc resume.
 
-### 7.5. Kết thúc và phục hồi
+Không suspend/freeze lệnh đang giữ lock để giả lập checkpoint. Git index/worktree locks và resource lease là hai loại khóa khác nhau; quy định thứ tự, không giữ khóa sửa dữ liệu trong lúc xếp hàng tài nguyên tạo vòng chờ. Sau khi nhận tài nguyên phải kiểm lại snapshot phù hợp.
 
-Supervisor phải xử lý cả thành công, lỗi, hủy, deadline, launcher crash và normal leader exit khi còn hậu duệ.
+### 7.6. Kết thúc, service và phục hồi
 
-- Có cgroup được quản lý: kiểm subtree đã rỗng trước release; tận dụng populated notification khi được hỗ trợ.
-- Chỉ có process group: công bố phạm vi quản lý; kiểm identity, nhóm và tiến trình đã biết; đánh dấu recovery khi còn nghi ngờ.
-- SIGKILL/TTY/setsid: bắt buộc có ca kiểm riêng và capability cụ thể.
-- Heartbeat/TTL hết hạn kích hoạt xác minh, không tự cấp lại.
-- Có orphan chưa xác minh được: giữ reservation/quarantine và báo lý do; không dùng PID trùng để kill.
-- Owner khởi chạy chưa ghi xong process identity: state ACQUIRED/SPAWNING giữ tài nguyên cho tới khi recovery xác định kết quả.
+Supervisor xét thành công/lỗi/hủy/deadline, launcher crash và normal leader exit còn hậu duệ. Có containment thì xác minh phạm vi rỗng; chỉ process group thì công bố giới hạn, dùng start identity và danh sách đã biết. SIGKILL, TTY, setsid và khoảng ACQUIRED/SPAWNING chưa ghi identity phải có recovery riêng.
 
-Linux cgroup có cơ chế theo dõi process trong cả subtree; giới hạn và thông báo rỗng phụ thuộc hierarchy/capability. [S01]
+Docker/BuildKit, browser service, DB hoặc runtime local có thể sống ngoài subtree. Adapter theo dõi ID thực và ownership; command CLI thoát chưa có nghĩa job hoàn tất. Shared service chỉ tính một lần ở cấp domain, phân bổ attribution có hợp đồng; refcount không tự chứng minh service hết việc. Không dừng hoặc thu hồi service của bên khác. Daemon giữ RAM sau lệnh là nhu cầu thường trú, không thành RAM đã trả. [W06][W07][W16]
 
-### 7.6. Tương thích phiên bản
+Heartbeat/TTL hết hạn kích hoạt xác minh, không cấp lại tự động. Orphan chưa rõ thì quarantine reservation và báo recovery; không kill theo PID trùng. Cancellation giữ exit/signal semantics và chỉ giải phóng phần đã được chứng minh.
 
-Dùng registry và entry point hiện hữu. Migration phải xét các client cũ đang chạy; không mở một thư mục “v2” độc lập rồi cho hai thế hệ cùng cấp tài nguyên.
+### 7.7. Tương thích phiên bản
 
-Bản đầu của protocol mới: dừng admission mới trong giai đoạn nâng, chờ lease cũ kết thúc, kiểm không còn workload cũ, đồng thời nâng cấp hoặc vô hiệu hóa đường khởi chạy client cũ bằng cơ chế vận hành có hiệu lực. Chỉ sau đó chuyển epoch/schema và mở admission. Việc không thấy lease cũ ở một thời điểm không ngăn một client cũ chạy sau đó. Client mới không thể tự buộc client cũ chưa hiểu protocol phải từ chối. Nếu không kiểm soát được các entry point cũ, phải giữ cầu tương thích được cả hai phía hỗ trợ hoặc chưa bật policy/protocol mới; không chỉ tạo schema mới rồi hứa mixed-version an toàn.
+Dùng registry/entry point hiện hữu; không mở sổ v2 độc lập rồi để client v1 vẫn cấp trên sổ cũ. Migration: dừng admission mới, drain workload cũ, nâng hoặc vô hiệu hóa có hiệu lực mọi launcher cũ trong domain, rồi mới chuyển epoch/schema. Không thấy lease cũ ở một thời điểm không ngăn client cũ khởi chạy sau đó.
 
-Rollback gồm cả code và registry protocol. Giữ nguyên dữ liệu chẩn đoán; không xóa registry đang có lease để “sửa nhanh”.
+Nếu không kiểm soát được entry point cũ, giữ cầu tương thích cả hai phía hiểu hoặc chưa bật protocol mới. Rollback bao gồm code, schema và grants đang sống; giữ chẩn đoán, không xóa registry để “sửa nhanh”. Self-hosted runner, source/.pyz và template đã cài phải cùng hợp đồng hoặc từ chối có lý do.
 
-## 8. Ngân sách con và các pha
+## 8. Ngân sách con và adapter toàn chuỗi
 
-Giữ gate-par hiện tại làm baseline. Bổ sung parent-owned budget cho những adapter có thể tạo song song nhiều tầng.
+Giữ gate-par hiện có làm baseline. Context đã xác minh đưa session/chain/phase và sublease cho child; child không acquire lại như một root mới và không tự mỗi nhánh lấy toàn máy. Tất cả nhánh đồng thời, native thread pool và service nằm trong envelope cha.
 
-Ví dụ một lượt được cấp 12 CPU tương đương:
+Ví dụ trên domain có B_CPU=12: một phiên READY có thể mượn tới 12 khi hữu ích; hai phiên nhu cầu tương tự có target 6+6; ba phiên 4+4+4. Các con số còn chịu RAM và checkpoint. Một chuỗi được **grant hiện hành 6** có thể có các pha:
 
-| Pha | Hành vi đề xuất |
+| Pha | Hợp đồng ngân sách |
 |---|---|
-| Chuẩn bị/kiểm cấu hình | Nhận ngân sách nhỏ phù hợp; giữ quyền ưu tiên nếu cần pha kế |
-| Lint/typecheck | Chia theo nhu cầu đo được và tổng ngân sách; không tự mỗi nhánh lấy 12 |
-| Test | Có thể nhận tới 12 khi CPU/RAM/scaling cho phép |
-| Gộp kết quả/coverage | Hạ yêu cầu ở ranh giới xác nhận worker test đã hết |
-| Hoàn tất Git | Trả phần tài nguyên nặng; giữ kiểm dữ liệu/commit theo hợp đồng riêng |
+| Chuẩn bị dependency/cache | Theo profile install thực; chỉ nhả khi có checkpoint được điều khiển |
+| Lint/typecheck | Chia tổng 6 theo nhu cầu của các nhánh; pha đơn chỉ dùng mức có ích |
+| Test/mutation/build | Worker nhận grant thực, không lấy số CPU host; batch cập nhật target khi hỗ trợ |
+| Coverage/package/hash | Giảm worker sau drain pha trước; service còn sống vẫn tính RAM |
+| Git commit | Trả heavy compute khi validation xong và không còn hậu duệ; giữ hợp đồng snapshot |
+| CI remote/deploy wait | Chain record vẫn còn; local heavy permit được nhả tại checkpoint đúng |
+| Resume smoke/acceptance | Xin lại trước compute, kiểm input/domain/service thay đổi |
 
-Không tạo quãng hở snapshot giữa validation và commit. Việc trả CPU không cho phép thay đổi dữ liệu đã được xác nhận. Ngay trước khi tạo commit, đối chiếu candidate index/tree cuối cùng và các đầu vào khác của hợp đồng với snapshot đã kiểm. Formatter hoặc hook sửa nội dung sau validation làm receipt cũ mất hiệu lực và yêu cầu kiểm lại phù hợp.
+Máy C=4 áp cùng hợp đồng cha/con với CPU entitlement 4 và chỉ một heavy chain. Tuần tự giữa các chuỗi không đồng nghĩa test phải chỉ một worker. Ngược lại, test-weights/perf thí nghiệm có thể cần tuần tự nội bộ để số đo hợp lệ; “được dùng toàn bộ” không buộc công cụ tiêu thụ toàn bộ.
 
-Context cha/con cần kiểm lease ID, owner/process ancestry, domain và generation. Child không acquire lại tài nguyên cha đang giữ; không bỏ quản lý chỉ vì tồn tại một chuỗi XT_CPU_SHARE_ID.
+Adapter phải map grant sang option/API đúng tool/version: test workers, browser workers, native threads, builder parallelism và service limits có ý nghĩa khác nhau. Không nối flag phỏng đoán hoặc cho rằng XT_JOBS là hợp đồng phổ quát. GNU Make jobserver là tham chiếu về ngân sách lồng và trả token; không cần chuyển core Python sang Make. [S09]
 
-GNU make jobserver là tham chiếu cho shared slots và hoàn trả tài nguyên khi lệnh con kết thúc. Dùng ý tưởng hợp đồng, không buộc core Python chuyển sang Make. [S09]
+Trả CPU trước commit không được tạo quãng hở bằng chứng: đối chiếu candidate index/tree cuối cùng và các input với snapshot đã kiểm. Formatter/hook sửa nội dung làm receipt cũ mất hiệu lực. Resource lease không thay exclusion/validation dữ liệu và không tự cho phép bỏ gate đã yêu cầu.
 
 ## 9. Giảm lượng công việc trước khi tăng tài nguyên
 
-### 9.1. Đo đường hoàn thành commit
+### 9.1. Đo đường hoàn thành toàn chuỗi
 
-Timeline phải tách queue, snapshot/fingerprint, guard, startup/import, discovery, thực thi test, gộp coverage và Git. Cải thiện runtime nhưng làm queue dài hơn chưa chắc có lợi.
+Timeline tách dependency/setup, queue, snapshot/fingerprint, guard, startup/import, discovery, compute/test, gộp coverage, Git, package và wait/resume remote. Ghi resource domain của từng pha. Cải thiện runtime nhưng làm queue dài hơn chưa chắc có lợi.
 
 Dùng cProfile và importtime để tìm phần chi phối; dùng lượt không gắn profiler để so sánh hiệu năng cuối. Python phân biệt profiling với benchmarking vì profiler tạo overhead. [S10][S11]
 
@@ -454,60 +610,67 @@ Xác minh số CPU hiện hành; cấu hình tham chiếu là 14. Giữ các cà
 
 Sau restart: kiểm memory limit quan sát trong Linux, quota/affinity, cgroup và info của manager. Nếu vẫn thấy giới hạn thấp hơn, dùng mức quan sát thực tế và chẩn đoán nguồn giới hạn; không cấp theo con số 20 được ghi trong tài liệu.
 
-### 10.2. Profile thử nghiệm cho máy chủ dự án
+### 10.2. Profile thử nghiệm
 
-| Tham số | Điểm bắt đầu | Cách quyết định giá trị cuối |
+| Tham số | Điểm bắt đầu | Cách quyết định |
 |---|---|---|
-| CPU logic WSL | Xác minh 14 theo cấu hình tham chiếu | Discovery thực tế |
-| Trần CPU burst | Tối đa 12 CPU tương đương nếu CPU hiệu dụng vẫn 14 | min của quota, reserve và giới hạn 90%/C−2 |
-| Trần RAM WSL | 20 GB | Cấu hình máy và xác minh sau restart |
-| RAM reserve trong WSL | Thử 2 GiB, không coi là giá trị phổ quát | Headroom, memory pressure, service background |
-| Số worker ban đầu | Lấy 8 hiện hành làm baseline; thử 6/8/10/12 khi đủ RAM | Điểm tốt nhất theo latency/throughput/peak |
-| Số chủ burst | 1 | Bất biến theo yêu cầu |
-| Cache kết quả test | Chưa bật rộng | Snapshot/receipt và parity đạt |
-| Backend OS | Tự phát hiện capability | Chỉ bật mức có thể xác minh |
+| CPU hiệu dụng | Xác minh discovery, không mặc định luôn 14 | Affinity/cpuset/quota cha và capability |
+| Mode | C≤4: serialized_full; C>4: fair_shared | Theo yêu cầu mới và capacity thực |
+| CPU pool máy nhỏ | Đủ C, không reserve CPU cố định | Một heavy chain; RAM vẫn admission |
+| CPU pool máy lớn | Baseline máy tham chiếu 14 có pool 12 | Đo policy reserve/độ phản hồi; có thể thử tới C |
+| RAM WSL tham chiếu | Trần 20 GB cho VM | Xác minh máy thật sau thay đổi |
+| RAM reserve | Thử 2 GiB trên máy tham chiếu | Giả thuyết, không áp phổ quát; dựa headroom/pressure |
+| Trọng số phiên | 1 cho các phiên ngang quyền | Ưu tiên khác phải có ADR và bound |
+| Worker | Demand + grant đã áp dụng + RAM + T(w) | Không lấy C/N hoặc XT_JOBS đơn lẻ làm kết quả cuối |
+| Checkpoint/quantum | Theo adapter, có deadline/latency công bố | Đo thời gian trả phần mượn và overhead |
+| Cache/receipt | Chưa bật rộng | Chỉ phần chứng minh snapshot và parity |
+| OS backend | Tự phát hiện capability | Không có quyền thì công bố cooperative boundary |
 
-Reserve 2 GiB là giả thuyết thử nghiệm của profile máy. Ngân sách còn cho worker còn phải trừ chi phí nền và cam kết chưa dùng.
+20 GB và 2 GiB khác đơn vị; telemetry/config hiển thị rõ byte/MiB/GiB và nguồn giới hạn. Không lấy 20 GB làm B_RAM khả dụng nếu kernel/service/host limit khiến thấp hơn.
 
-### 10.3. Phân biệt thứ đã có và thứ đề xuất
+### 10.3. Đã có và đề xuất
 
-| Giao diện | Trạng thái tại snapshot | Kế hoạch |
+| Giao diện | Hiện trạng | Kế hoạch |
 |---|---|---|
-| XT_CPU_SHARE, XT_JOBS, XT_CPU_RESERVE, XT_CPU_SLOTS | Đã có | Giữ tương thích; yêu cầu không được vượt grant |
-| XT_CPU_HIGH, XT_CPU_LOW | Đã có, cổng tải 85/70 mặc định | Giữ baseline; policy mới cần ADR và đo |
-| XT_RESOURCE_RAM_PER_WORKER | Đã có, số nguyên dương bật RAM admission | Thêm profile/auto có hợp đồng rõ |
-| XT_RESOURCE_RAM_RESERVE | Đã có, MiB, mặc định 512 khi bật RAM | Profile máy đề xuất riêng sau benchmark |
-| XT_RESOURCE_WAIT_TIMEOUT | Đã có, giây | Tách queue deadline và gate runtime |
-| XT_CPU_HEAD | Đã có, PR-head | Không dùng thay danh tính commit tương tác |
-| info, jobs, probe, run | Đã có ở xt_cpu_share.py | Mở rộng status/capability/memory mode |
-| class, phase, burst, explain, queue, profile auto | Đề xuất | Chỉ công bố CLI sau khi có implementation và tests |
+| XT_CPU_SHARE, XT_JOBS, XT_CPU_RESERVE, XT_CPU_SLOTS | Đã có | Giữ tương thích; worker/grant áp dụng không vượt requested max; nhu cầu có thể lớn hơn grant hiện tại; slots là override concurrency, không phải công thức fairness mới |
+| XT_CPU_HIGH, XT_CPU_LOW | Đã có, cổng tải 85/70 | Baseline; utilization cao không tự là lý do từ chối policy work-conserving |
+| XT_RESOURCE_RAM_PER_WORKER | Số nguyên dương mới bật admission | Profile/auto có validation, fixed/service cost và confidence |
+| XT_RESOURCE_RAM_RESERVE | MiB, mặc định 512 khi bật | Profile máy và accounting rõ |
+| XT_RESOURCE_WAIT_TIMEOUT | Đã có | Queue deadline riêng runtime; ghi latency checkpoint |
+| XT_CPU_HEAD | PR-head hiện hữu | Không tự tạo extra slot/độc quyền trong mode mới |
+| info, jobs, probe, run | Đã có | Status nhu cầu/target/applied/borrowed/pressure/capability |
+| register/update/rebalance/explain/phase/checkpoint | Đề xuất giao thức | Tên CLI/API chỉ chốt khi có implementation/tests |
 
-Không đưa lệnh “auto” mới vào hướng dẫn dùng ngay nếu parser hiện tại chưa hỗ trợ. Một số chuỗi không hợp lệ đang rơi về unset; cần thêm validation để không tắt kiểm RAM ngoài ý muốn.
+Chưa có lệnh “auto” mới để người dùng chạy ngay. Sửa environment của supervisor sau launch không đổi worker của process cũ. Parser phải chặn cấu hình không hợp lệ thay vì im lặng làm RAM admission tắt.
 
-### 10.4. Thông tin người dùng cần thấy
+### 10.4. Status cần giải thích được quyết định
 
-Ví dụ nội dung status đích, không phải lệnh hiện đã có:
+Ví dụ thiết kế khi CPU pool=18 và hai phiên ngang quyền; số RAM minh họa:
 
 ~~~text
-Tác vụ: commit / test-fast
-Trạng thái: chờ RAM
-CPU: yêu cầu 12, còn có thể cấp 12
-RAM: cần 10.8 GiB, còn có thể cấp 7.4 GiB
-Phương án: cấp 8 worker khi tới lượt
-Chủ lượt CPU cao: tác vụ A
-Thời gian chờ và runtime: ghi riêng
-Mức bảo đảm: admission + adapter; chưa có hard memory limit
+Domain: 20 CPU hiệu dụng; CPU pool 18; mode fair_shared
+Phiên A: cần hữu ích 18; fair target 9; applied CPU 9; workers cũ đang drain
+Phiên B: cần hữu ích 12; fair target 9; applied CPU 9
+RAM A: cam kết 7 GiB, đang dùng 6 GiB; chưa được nhả vì worker còn sống
+RAM B: cam kết 5 GiB, đang dùng 4 GiB
+Chia lại: target và backend CPU đã xác nhận; worker/RAM chờ checkpoint
+Đo riêng: queue, runtime, ready→target, target→applied
+Mức bảo đảm: CPU backend + RAM admission + adapter; phần ngoài miền được khai rõ
 ~~~
 
-Không ghi plaintext secrets, toàn bộ environment hoặc command có credential vào telemetry. Lưu identity tối thiểu, số đo cục bộ và retention có giới hạn.
+Nếu RAM chưa đủ cho B thì status phải ghi B chờ RAM và applied=0, không trình bày target như đã chạy. Khi ≤4, status hiện owner chuỗi duy nhất, entitlement C và thứ tự chờ. Giữ thông tin điều khiển ngắn, không đưa cơ chế nội bộ vào đường dùng thường khi không giúp quyết định.
+
+Telemetry không ghi plaintext secrets, toàn bộ environment hoặc command chứa credential; lưu identity tối thiểu, retention cục bộ hữu hạn.
 
 ## 11. Bản đồ mã nguồn và ownership
 
 | Thành phần | File hiện hữu | Thay đổi dự kiến |
 |---|---|---|
-| Manager và CLI | scripts/xt_cpu_share.py | Context, policy, telemetry, trạng thái và wiring |
+| Manager và CLI | scripts/xt_cpu_share.py | Session/chain, vector allocation, target/applied/borrowed, profile và wiring |
 | Module resource mới khi cần | Tên sẽ chốt theo conventions | Tách registry/supervisor/policy khi tăng trách nhiệm; giữ một entry point |
-| Task runner | scripts/dev-task.sh | Task class, phase boundaries, parent/child budget, trace |
+| Task runner | scripts/dev-task.sh | Setup và mọi heavy boundary, phase/checkpoint, parent/child budget, adapter |
+| Generic/direct executor | scripts/xt.py; scripts/xt_field.py | run_gate_shell, mutation, perf, test-weights, export; giữ guard và argv/exit semantics |
+| Service/pack adapter | web-api-ts scripts và compose; app server | Worker thực, builder/container/service identity và resident accounting |
 | Lệnh core | xt.yaml | Dùng grant đúng; thay đổi test strategy có ADR riêng |
 | Hook commit | .claude/hooks/pre-bash-guard.sh; framework/templates/git-hooks/pre-commit | Nhận dạng commit, validation receipt khi đủ điều kiện |
 | Shard/test | scripts/xt_shard.py; tests/shard-weights.json | Weights, local order và batch thử nghiệm |
@@ -529,244 +692,229 @@ Tên module mới và nhãn gói dưới đây là thiết kế đề xuất, ch
 
 ## 12. Kế hoạch triển khai chi tiết
 
-Các nhãn RM2 là mã gói nghiên cứu, chưa phải task ID hay PR đã đăng ký. Mỗi gói được chia thành PR đủ nhỏ theo quy tắc repo. “Owner” là vai trò chức năng, không giả định đã có người được phân công.
+RM2 là nhãn gói nghiên cứu, chưa là task ID hoặc PR triển khai. Owner là vai trò, chưa gán người. Mỗi gói chia thành lát/PR đúng quy tắc repo; tạo task/ADR chính thức khi bắt đầu implementation. Ước lượng dưới đây là giả thuyết cho core và fixture đại diện, không bao gồm mọi stack trong danh mục.
 
-### RM2-00 — Baseline, contract và thông tin trạng thái
+### RM2-00 — Danh mục, baseline và contract định lượng
 
-**Ưu tiên:** bắt đầu trước mọi thay đổi policy.\
-**Owner:** người duy trì resource manager; người kiểm chứng hiệu năng.\
-**Phụ thuộc:** đối chiếu lại HEAD, PLAN, quyết định và toolchain lúc triển khai.
+**Owner:** người duy trì manager, người kiểm chứng hiệu năng.\
+**Phụ thuộc:** ghim lại HEAD/PLAN/ADR, máy và toolchain.
 
 **Công việc:**
-- Chốt workload đại diện và snapshot; lập danh sách entry point.
-- Ghi queue/runtime theo pha, CPU-time, peak, swap/PSI, grant và capability.
-- info phải cho biết RAM admission đang bật hay tắt và lý do.
-- Đo baseline 8+4 trên cấu hình hiện hành; đo lại sau trần WSL 20 GB được áp dụng.
-- Chụp danh sách test và gate contract trước tối ưu.
 
-**Đầu ra:** baseline report, schema telemetry tối thiểu, hợp đồng CPU/RAM, nguồn dữ liệu và giới hạn.\
-**Nghiệm thu:** cùng workload cho số test/kết quả tương đương; không thay hành vi cấp phát; telemetry không làm lộ dữ liệu.\
-**Đường lùi:** tắt tracing mới; giữ info tối thiểu.\
-**Ước lượng:** 2–3 ngày công, gồm phép đo trực tiếp trên máy.
+- Biến §5 thành manifest entry point: command thực, launcher, domain, class H/C/L, adapter và service.
+- Chốt profile schema §6.2, provenance, confidence, unknown fallback và cửa sổ fairness.
+- Trace queue/phase, CPU-time, peak, grant/usage, PSI và lượng việc; tách setup/remote wait.
+- Đo baseline hiện hành theo grant thật trên 1/2/3/4 CPU và máy lớn; đo lại riêng tác động RAM 20 GB khi có máy thực.
+- Chụp test manifest và quality contract; chốt mục tiêu makespan/turnaround/wait trước chọn kết quả.
 
-### RM2-01 — Vòng đời lease và tương thích registry
+**Đầu ra:** inventory có bằng chứng, telemetry/profile contract và baseline.\
+**Nghiệm thu:** không đổi allocation hiện tại; scope/unknown được giải thích; telemetry không lộ dữ liệu.\
+**Đường lùi:** tắt tracing tăng thêm, giữ info tối thiểu.\
+**Ước lượng:** 2–4 ngày công.
 
-**Ưu tiên:** nền cho bật burst rộng.\
-**Owner:** người duy trì supervisor/registry.\
+### RM2-01 — Session, chain, lifecycle và protocol
+
+**Owner:** registry/supervisor.\
 **Phụ thuộc:** RM2-00.
 
 **Công việc:**
-- Thêm schema, domain, boot/process identity, generation và trạng thái recovery.
-- Định nghĩa rõ normal exit còn con, cancel, SIGKILL, TTY, setsid.
-- Xác minh context cha thay vì tin cờ môi trường đơn lẻ.
-- Giữ lease tới lúc phạm vi workload được xác minh rỗng; công bố trường hợp best-effort.
-- Thiết kế migration drain phiên cũ, rollback và mixed-version refusal.
 
-**File chính:** manager; module registry/supervisor nếu cần; tests/test_cpu_share.py; ADR và installer protocol.\
-**Đầu ra:** hợp đồng lifecycle và compatibility, implementation, tests.\
-**Nghiệm thu:** không cấp lại tài nguyên khi tiến trình cũ còn sống trong các backend được công bố hỗ trợ; registry hỏng/incompatible không thành trống.\
-**Đường lùi:** tắt mode mới, drain rồi dùng protocol cũ; giữ dữ liệu recovery.\
+- Thêm session/chain/phase identity, schema/domain/boot/process, epoch/nonce và context xác minh.
+- Tách target/applied/borrowed/pending reclaim; giao thức update/ack chịu được crash giữa chừng.
+- Mô hình WAIT_EXTERNAL/resume, DRAINING/RECOVERY_REQUIRED, resident/shared service.
+- Giữ reservation tới khi bằng chứng đủ; kiểm normal exit còn con, SIGKILL, TTY, setsid và SPAWNING.
+- Migration phải kiểm soát client cũ khởi chạy sau chuyển epoch; rollback cả protocol.
+
+**Đầu ra:** contract và module thực thi theo responsibility; tests lifecycle/mixed version.\
+**Nghiệm thu:** child không mua thêm suất; không cấp lại RAM còn sống; stale update bị từ chối; sổ hỏng không thành trống.\
+**Đường lùi:** dừng admission, drain có kiểm chứng, dùng protocol đã tương thích.\
+**Ước lượng:** 4–6 ngày công.
+
+### RM2-02 — Discovery, profile và allocator CPU/RAM
+
+**Owner:** allocator/discovery.\
+**Phụ thuộc:** RM2-00 và contract RM2-01.
+
+**Công việc:**
+
+- Giữ CPU quota phân số xuyên policy; tách capacity, fair target, worker và ceiling.
+- RAM fixed/worker/service, envelope theo input/cache, phần cam kết chưa dùng và fallback.
+- Hàm policy thuần nhận toàn bộ active/READY demand, trả vector allocation và lý do; không chỉ cấp requester mới.
+- CPU max-min có xét nhu cầu; RAM feasibility và dominant share theo pool ổn định; weighted/aging theo ADR.
+- Minimum bundle, job không vừa capacity, bảo vệ job RAM lớn khỏi backfill vô hạn.
+- Validation unknown/unset/invalid; chế độ yêu cầu quản lý không âm thầm tắt RAM admission.
+
+**Đầu ra:** policy deterministic, profile store/version và reason codes.\
+**Nghiệm thu:** CPU/RAM cùng kiểm; sum/accounting đúng; mẫu ít không thành dự báo chắc chắn; CPU 0,5/3,5 giữ đúng.\
+**Đường lùi:** baseline cùng gate, RAM fallback bảo thủ.\
 **Ước lượng:** 3–5 ngày công.
 
-### RM2-02 — CPU/RAM admission đúng phạm vi
+### RM2-03 — Khóa ngắn, queue và sự kiện
 
-**Ưu tiên:** bắt buộc cho yêu cầu “điều kiện nào đạt trước”.\
-**Owner:** người duy trì allocator/discovery.\
-**Phụ thuộc:** RM2-00 và contract của RM2-01.
-
-**Công việc:**
-- Discovery cgroup mount/ancestor đúng, cpuset/affinity và quota phân số.
-- RAM theo fixed overhead + worker cost + service cost.
-- Dùng telemetry per-job để tính phần reservation chưa dùng; fallback bảo thủ.
-- Xử lý unset/invalid/unknown profile rõ ràng, không im lặng bỏ kiểm RAM ở mode yêu cầu quản lý.
-- Chặn admission khi memory pressure/headroom không cho phép; phân biệt tạm thiếu và workload không thể vừa.
-- Thử profile WSL 20 GB, reserve 2 GiB như giả thuyết ban đầu.
-
-**Đầu ra:** allocator đa tài nguyên, data profile, reason codes CPU/RAM/profile/capability.\
-**Nghiệm thu:** atomic CPU+RAM, không double-count khi đo đủ, không bỏ reservation khi thiếu đo, quota 0,5/1,5/2,5 được xử lý đúng.\
-**Đường lùi:** giữ fallback bảo thủ và mode hiện hành; không tự xóa gate.\
-**Ước lượng:** 2–4 ngày công.
-
-### RM2-03 — Rút ngắn critical section và đánh thức hàng chờ
-
-**Ưu tiên:** cải thiện nhỏ, có thể phát hành sớm.\
-**Owner:** người duy trì admission/queue.\
-**Phụ thuộc:** RM2-00; phối hợp file với RM2-01.
+**Owner:** admission/queue.\
+**Phụ thuộc:** RM2-00; phối hợp file RM2-01.
 
 **Công việc:**
-- Lấy mẫu CPU ngoài flock; tái kiểm ngân sách và telemetry generation trong khóa.
-- Thêm ticket/queued time, FIFO cùng lớp.
-- Đánh thức khi lease thay đổi, fallback polling ngắn có jitter.
-- Tách deadline admission khỏi runtime gate, bảo toàn timeout ngoài của hook.
-- Thêm aging/công bằng theo chính sách được ghi.
 
-**Đầu ra:** admission ngắn và queue có khả năng giải thích.\
-**Nghiệm thu:** không có sleep chờ lấy mẫu trong khóa; không lost wakeup gây chờ vô hạn; race hai requester không cấp trùng; hủy waiter dọn entry.\
-**Đường lùi:** queue policy cũ sau khi drain trạng thái tương thích.\
+- Sampling ngoài flock, kiểm freshness/generation trong transaction.
+- Ticket/time, notification và fallback polling; tránh lost wakeup.
+- Sự kiện READY/phase/release/capacity kích tính lại; queue deadline riêng runtime.
+- Aging và lượt được bảo vệ có clock giả để test, không dùng sleep làm assertion.
+
+**Đầu ra:** latency lock/queue đo được; có thể phát hành độc lập trước đổi policy.\
+**Nghiệm thu:** không block sampling trong khóa, hai requester không cấp trùng, cancel waiter dọn đúng.\
+**Đường lùi:** policy cũ sau kiểm compatibility, không bỏ gate.\
 **Ước lượng:** 1–2 ngày công.
 
-### RM2-04 — Một lượt commit nhận ngân sách lớn
+### RM2-04 — Hai mode và phân bổ lại phần mượn
 
-**Ưu tiên:** hiện thực hóa lựa chọn của chủ dự án.\
-**Owner:** người duy trì policy và commit runner.\
-**Phụ thuộc:** RM2-01, RM2-02, RM2-03.
+**Owner:** policy/supervisor; phối hợp backend.\
+**Phụ thuộc:** RM2-01/02/03; phần RM2-10 nếu công bố chia CPU ngay khi đang chạy.
 
 **Công việc:**
-- Thêm task class commit riêng; giữ nghĩa PR-head hiện có.
-- Một burst owner trong domain, có thể được cấp tới trần 12 trên cấu hình tham chiếu khi đủ RAM.
-- Cho phép policy burst vượt share 2/3 hiện hành, không vượt budget chung.
-- Định nghĩa pha, batch yield của background, admission cho phần còn trống.
-- Thay chính sách 8+4 bằng mode opt-in có ADR; giữ baseline.
-- Thử FIFO/aging với commit liên tục và PR-head chờ.
 
-**Đầu ra:** mode burst, trạng thái owner/queue, candidate benchmark.\
-**Nghiệm thu:** hai commit đồng thời chỉ một owner; CPU/RAM thực cấp đúng; không cấp trên reservation cũ; pha tuần tự không giữ toàn bộ grant khi có thể nhả an toàn.\
-**Đường lùi:** mode chia sẻ hiện hành, cùng quality gate.\
+- C≤4: một heavy chain, entitlement đủ C; bỏ share 2/3/reserve CPU/extra slot của head trong mode mới.
+- C>4: phần công bằng theo session, solo borrowing, vector target và reclaim/ack an toàn.
+- Khi đối thủ thiếu RAM chưa runnable, cho bên đang chạy dùng CPU dư để sớm nhả RAM; không giữ CPU nhàn chỉ vì target danh nghĩa.
+- Chuyển C=4↔5 qua TRANSITION_DRAIN/checkpoint; weight ưu tiên có bound, không head độc chiếm vô hạn.
+- Worker-only backend công bố thời gian tới checkpoint; CPU backend có weights/cap phải test applied thật.
+- Giữ baseline opt-in/rollback, ADR nối tiếp D-630/D-633/D-636.
+
+**Đầu ra:** serialized_full/fair_shared candidate, status explain và event trace.\
+**Nghiệm thu:** 20-pool hai demand tương tự thành 10/10; 18-pool thành 9/9; solo→hai phiên chia lại đúng capability; nhiều child không tăng entitlement; ≤4 không có hai heavy owner.\
+**Đường lùi:** drain mode mới rồi baseline cùng quality contract.\
+**Ước lượng:** 3–5 ngày công.
+
+### RM2-05 — Đóng đường chạy hở và adapter core
+
+**Owner:** runner/adapters.\
+**Phụ thuộc:** RM2-02/04 và protocol RM2-01.
+
+**Công việc:**
+
+- Tích hợp dev-task setup/bootstrap, generic run_gate_shell, mutation, perf/test-weights/field-export và nhánh release có compute.
+- Parent/sublease cho gate-par và mọi nhánh; giữ argv/shell/guard/exit semantics và evidence reuse hiện có.
+- Adapter worker core tại batch boundary; thử khả năng GNU xargs hiện hữu khi phù hợp, không giả định môi trường nào cũng có cùng phiên bản.
+- Vitest/browser/native threads, Docker builder/service trong fixture đại diện; CLI quota không được thay container accounting.
+- WAIT_EXTERNAL và resident services; unknown custom command công bố capability, không tự suy flag.
+
+GNU xargs có điều chỉnh parallelism khi chạy với chế độ phù hợp; giảm chờ command cũ xong. Tín hiệu liên tiếp có thể gộp, nên adapter phải quan sát/ack trạng thái, không coi gửi tín hiệu là đã nhả tài nguyên. Đây là một hướng thử, không bắt buộc dựa vào signal cho mọi stack. [W17]
+
+**Đầu ra:** coverage manifest chứng minh launcher→profile→lease→descendants→release; adapter core và fixture đã chọn.\
+**Nghiệm thu:** không nested deadlock/cấp trùng, service ngoài cây được tính, alias build=stats không bị coi compile.\
+**Đường lùi:** pha/batch tuần tự trong grant; giữ lệnh và gate.\
+**Ước lượng:** 3–6 ngày công cho phạm vi đã chọn; adapter stack khác lập gói riêng.
+
+### RM2-06 — Phân phối và vận hành
+
+**Owner:** installer/package/templates.\
+**Phụ thuộc:** các module core thuộc release.
+
+**Công việc:** đồng bộ installer/pack/typecheck; fresh/upgrade/source/.pyz/custom hooks; shared-domain và mixed-version; policy cho shared self-hosted; rollback và hướng dẫn profile máy không hardcode 14/20.
+
+**Đầu ra:** artefact/capability đúng và migration guide.\
+**Nghiệm thu:** core cùng tối thiểu hai fixture đích chia chung đúng miền; host CI khác nhau không chung hàng WSL; giữ config/hook riêng và D-610.\
+**Đường lùi:** package cũ sau drain protocol mới.\
 **Ước lượng:** 2–3 ngày công.
 
-### RM2-05 — Ngân sách con, adapter và pha core
+### RM2-07 — Benchmark độc lập và chọn mặc định
 
-**Ưu tiên:** cần trước khi công bố tổng tài nguyên được kiểm soát.\
-**Owner:** người duy trì runner/adapters.\
-**Phụ thuộc:** RM2-02 và RM2-04.
+**Owner:** kiểm chứng hiệu năng; maintainer duyệt kết quả.\
+**Phụ thuộc:** candidate RM2-00…06, backend theo phạm vi công bố.
 
-**Công việc:**
-- Hợp đồng parent/child budget cho mọi nhánh chạy đồng thời.
-- Kiểm gate-par hiện hữu; adapter custom không tự lấy toàn máy.
-- Map task core qua grant, giữ command/argv/shell semantics.
-- Dự án đích khai worker contract theo tool/version; không nối flag phỏng đoán.
-- Đo phase overhead để chọn mức chi tiết vừa đủ.
+**Công việc:** ma trận §14 gồm baseline, tuần tự, chia đều, chia động, profile; 1/2/3/4 CPU và máy lớn; 1/2/4 phiên cùng lúc/đến muộn, workload khác loại, memory-limited và unknown. Đo grant applied thật, cả queue và makespan, kiểm manifest/coverage.
 
-**Đầu ra:** core adapter đúng và fixture cho một số stack đại diện.\
-**Nghiệm thu:** tổng child grant không vượt parent; nested không deadlock; command lỗi vẫn lỗi; service ngoài subtree được khai rõ.\
-**Đường lùi:** chạy pha tuần tự trong grant, giữ lệnh của dự án.\
-**Ước lượng:** 2–3 ngày công.
-
-### RM2-06 — Phân phối, tương thích và tài liệu vận hành
-
-**Ưu tiên:** bắt buộc trước phát hành cho dự án đích.\
-**Owner:** người duy trì installer/package.\
-**Phụ thuộc:** các gói core thuộc release.
-
-**Công việc:**
-- Đồng bộ installer, pack, typecheck và templates.
-- Test source/artefact theo cơ chế đóng gói hiện hành.
-- Fresh install, upgrade, reinstall, rollback, custom hook/config và managed drift.
-- Hai bản khác nhau chạy cùng miền phải phối hợp hoặc từ chối có chẩn đoán.
-- Hướng dẫn bật 20 GB thuộc máy, không đóng cứng vào template.
-
-**Đầu ra:** package có capability đúng, migration/rollback guide.\
-**Nghiệm thu:** core và tối thiểu hai fixture đích dùng cùng budget khi đúng domain; hook/lệnh riêng được giữ.\
-**Đường lùi:** package trước sau khi workload mới drain.\
-**Ước lượng:** 1–2 ngày công.
-
-### RM2-07 — Benchmark đối chứng và quyết định bật mặc định
-
-**Ưu tiên:** cổng chọn phương án.\
-**Owner:** người kiểm chứng hiệu năng; người duy trì policy duyệt kết quả.\
-**Phụ thuộc:** RM2-00 đến RM2-06 theo phạm vi.
-
-**Công việc:** so 8+4 hiện hữu, tuần tự tối đa 12 và burst theo pha; chạy 1/2/4 phiên, CPU/RAM/I/O pressure và commit đến giữa batch nền.\
-**Đầu ra:** báo cáo số đo, đường cong worker, decision record, hạn chế và rollback đã thử.\
-**Nghiệm thu:** đạt bất biến; cải thiện end-to-end phù hợp mục tiêu đã chốt; throughput/interaction không giảm ngoài mức được chấp nhận.\
+**Đầu ra:** dữ liệu gốc, uncertainty, đường cong T(w)/M(w), decision record và rollback thực.\
+**Nghiệm thu:** bất biến đạt, không bỏ đói, lợi ích đủ theo tiêu chí đã chốt; không kết luận chỉ từ CPU bận hơn.\
 **Đường lùi:** giữ opt-in nếu lợi ích chưa rõ.\
-**Ước lượng:** 2–3 ngày công, có thể tăng nếu độ nhiễu cao.
+**Ước lượng:** 3–5 ngày công, tăng nếu cần nhiều lần đo/môi trường.
 
 ### RM2-08 — Snapshot receipt và hợp nhất kiểm tra trùng
 
-**Ưu tiên:** giai đoạn sau; có thể đem lại lợi ích lớn nếu trace chứng minh trùng lặp.\
-**Owner:** người duy trì commit gate/validation.\
-**Phụ thuộc:** baseline, lifecycle, budget; contract snapshot riêng.
+**Owner:** commit gate/validation. **Phụ thuộc:** baseline/lifecycle, contract snapshot riêng.
 
-**Công việc:** immutable input, identity đầy đủ, owner/follower, cache static allowlist, cancellation, receipt ghi nguyên tử và invalidation.\
-**Nghiệm thu:** mismatch index/worktree/tool/config không reuse; mutation giữa run không phát chứng cứ sai; owner chết không có xanh giả.\
-**Đường lùi:** cache miss/chạy mới; không bỏ gate.\
-**Ước lượng:** 3–6 ngày công; chưa tính mở rộng test hermetic trên nhiều stack.
+Immutable input, identity đầy đủ, owner/follower, allowlist cache, cancellation và invalidation. Nghiệm thu không reuse khi index/worktree/tool/config lệch; mutation giữa run không phát chứng cứ sai. Đường lùi luôn là cache miss/chạy mới. **Ước lượng:** 3–6 ngày công cho phạm vi hẹp; không tự mở rộng cache test mọi stack.
 
 ### RM2-09 — Weights, batching và startup
 
-**Ưu tiên:** sau khi profiling chỉ ra phần chi phối.\
-**Owner:** người duy trì test/shard.\
-**Phụ thuộc:** baseline và parity manifests.
+**Owner:** test/shard. **Phụ thuộc:** profiling và parity manifests.
 
-**Công việc:** weights mới, long-first local, memory-heavy groups, opt-in batch test ngắn, profiling import/compile.\
-**Nghiệm thu:** giữ test membership, outcomes, fixtures và coverage; ca state leak không bị che; lợi ích vượt overhead điều phối.\
-**Đường lùi:** một lớp một process và weights cũ.\
-**Ước lượng:** 2–4 ngày công cho thử nghiệm phạm vi hẹp.
+Tái dùng xt_shard; thêm RAM-heavy grouping, long-first khi hợp lý, thử batch whitelist và startup/import tối ưu. Nghiệm thu đủ test/outcomes/fixture/coverage, không state leak. Đường lùi một class/process và weights cũ. **Ước lượng:** 2–4 ngày công thử nghiệm hẹp.
 
-### RM2-10 — Cưỡng chế OS và nền tảng bổ sung
+### RM2-10 — Backend CPU/RAM ở cấp OS
 
-**Ưu tiên:** theo capability và nhu cầu thực.\
-**Owner:** người duy trì platform adapter.\
-**Phụ thuộc:** registry/lifecycle và budget contract.
+**Owner:** platform adapter. **Phụ thuộc:** registry/lifecycle và budget contract.
 
-**Công việc:** delegated cgroups Linux/WSL, quota cho subtree; backend Windows Job Objects khi có môi trường; macOS giữ mức được chứng minh. Benchmark affinity hiện hữu với quota/shared pool phù hợp, không đoán P/E core theo CPU ID.\
-**Nghiệm thu:** báo đúng capability; quota áp đúng nhóm; lỗi limit hiện rõ; không nhận là hỗ trợ Windows/TTY chỉ từ fixture Linux.\
-**Đường lùi:** worker caps + admission đã kiểm chứng.\
-**Ước lượng:** 3–7 ngày công cho một backend bổ sung; lịch phụ thuộc máy/runner.
+Linux/WSL có delegation: parent CPU cap, sibling session weights và memory accounting; kiểm tổng domain, target/ceiling khác reservation, actual service containment. Windows Job Objects/macOS theo capability/môi trường thật. Đo shared pool so affinity pinning, không đoán CPU hybrid theo ID.
 
-## 13. Thứ tự và nguồn lực
+Phần backend Linux cần đưa lên cùng RM2-04 nếu release hứa CPU chia lại trong lúc command đang chạy. Bản chỉ checkpoint có thể giao trước với giới hạn công bố. MemoryHigh/Max là bảo vệ, không là công cụ thu hồi RAM tự động. Nghiệm thu quota đúng scope và lỗi limit đúng kết quả. **Ước lượng:** 3–7 ngày công cho một backend, phụ thuộc máy/runner; không gộp mọi OS vào cùng con số.
+
+## 13. Thứ tự, phạm vi và nguồn lực
 
 ~~~mermaid
 flowchart TD
-    A["RM2 00 Baseline"] --> B["RM2 01 Lifecycle và registry"]
-    A --> C["RM2 02 CPU RAM"]
-    B --> C
-    A --> D["RM2 03 Khóa và queue"]
-    B --> E["RM2 04 Commit burst"]
+    A["00 Inventory và baseline"] --> B["01 Protocol và lifecycle"]
+    A --> C["02 Profile và allocator"]
+    B -- "Contract" --> C
+    A --> D["03 Lock và queue"]
+    B --> E["04 Hai mode và chia lại"]
     C --> E
     D --> E
-    E --> F["RM2 05 Ngân sách con"]
-    F --> G["RM2 06 Phân phối"]
-    G --> H["RM2 07 Benchmark và rollout"]
-    A --> I["RM2 08 Receipt sau contract snapshot"]
-    B --> I
-    C --> I
-    A --> J["RM2 09 Weights và batching"]
-    B --> K["RM2 10 Backend OS"]
-    C --> K
+    B --> K["10 Backend theo capability"]
+    K -. "Khi chia CPU lúc đang chạy" .-> E
+    E --> F["05 Launcher và adapter"]
+    F --> G["06 Phân phối"]
+    G --> H["07 Benchmark và rollout"]
+    A --> I["08 Receipt khi đủ contract"]
+    B -- "Lifecycle" --> I
+    A --> J["09 Weights và batching"]
 ~~~
 
-Các nhánh độc lập có thể nghiên cứu/test fixture song song. Nếu cùng sửa manager/runner, một owner tích hợp để tránh xung đột. Không tạo nhiều PR mở xếp chồng trái quy tắc repo.
+RM2-03 và telemetry có thể giao sớm với policy cũ. Policy thuần và fixture nghiên cứu độc lập có thể làm song song; một owner tích hợp từng file chung. Không tạo PR xếp chồng trái quy tắc repo.
 
-Ước lượng RM2-00 đến RM2-07 khoảng **15–25 ngày công**, tương đương khoảng **3–5 tuần** với một người triển khai chính và review sẵn có. Đây là ước lượng lập kế hoạch, chưa phải cam kết; phụ thuộc việc đo trên WSL, mức sửa lifecycle và khả năng tách PR. RM2-08 đến RM2-10 là các gói mở rộng được chọn theo bằng chứng, không chặn bản đầu nếu chưa cần.
+Phạm vi core + các fixture đã chọn của RM2-00…07 tạm ước lượng **21–36 ngày công**, khoảng **4–7 tuần** với một người triển khai chính và review sẵn có. Đây là ước lượng kỹ thuật chưa có cam kết, cần chốt lại sau inventory/baseline; thay ước lượng 15–25 ngày công của đề xuất commit-burst hẹp trước đây. Backend RM2-10 nếu cần và mọi adapter stack bổ sung được tính riêng. RM2-08/09 chọn theo hotspot; không chặn fairness cơ bản.
 
-Có thể giao sớm RM2-03 và phần info/telemetry sau khi kiểm chứng độc lập; không phải đợi hoàn thành toàn bộ gói nâng cao mới nhận lợi ích.
+Phát hành theo capability thực: core cooperative trước nếu đủ, CPU backend khi kiểm thật đạt, rồi stack/service adapters. Không gọi “phủ toàn chuỗi mọi lệnh” khi manifest vẫn có execution boundary không được kiểm soát.
 
 ## 14. Thiết kế benchmark
 
-### 14.1. Tách tác động tăng RAM khỏi tác động scheduler
+### 14.1. Tách biến thay đổi
 
-| Nhóm | RAM WSL | Policy | Mục đích |
-|---|---:|---|---|
-| A0 | Cấu hình thực tế trước thay đổi | Hiện hành 8+4 theo grant thật | Baseline trước thay đổi máy |
-| A1 | 20 GB | Cùng policy hiện hành | Tách lợi ích riêng của tăng trần RAM |
-| B | 20 GB | Một gate nặng, tối đa 12 khi đủ RAM | Đối chứng tuần tự đơn giản |
-| C | 20 GB | Một commit burst, CPU/RAM theo pha | Phương án đích |
-| C+ | 20 GB | C + một tối ưu pipeline được bật riêng | Đo phần lợi ích tăng thêm |
+| Nhóm | Policy | Mục đích |
+|---|---|---|
+| A0 | Hiện hành trên cấu hình RAM thực trước thay đổi | Baseline nguồn, ghi grant thật |
+| A1 | Cùng policy sau trần WSL 20 GB đã được xác minh | Tách riêng tác động tăng RAM |
+| B | Một heavy chain dùng toàn pool | Đối chứng tuần tự trên máy lớn; mode yêu cầu trên máy nhỏ |
+| C | Chia đều cố định theo phiên READY, cùng RAM estimator | Đối chứng đơn giản cho fairness |
+| D | Chia động có nhu cầu và mượn, chưa dùng dự báo lợi ích nâng cao | Đo lợi ích allocator/phase/checkpoint |
+| E | D + T(w)/M(w) và chọn phần dư theo lợi ích | Đo phần lợi ích của profile |
+| E+ | E + một tối ưu pipeline riêng | Tách receipt/batching khỏi scheduler |
 
-Nếu cấu hình hiện tại đã khác 12 GB, A0 ghi đúng cấu hình quan sát. Không gọi A0 là 12 GB chỉ vì tài liệu cũ nói vậy.
+A0 không tự là 12 GB chỉ vì tài liệu cũ ghi vậy. Với máy khác không ép 20 GB; benchmark dùng capacity thật. Mọi nhóm so sánh giữ code ứng dụng, workload/arrival trace, tập test, toolchain, coverage và điều kiện nền. B…E giữ cùng RAM estimator/reserve; thay RAM mode là một biến riêng. Baseline RAM opt-in chưa bật phải ghi rõ.
 
-Các nhóm phải giữ cùng code ứng dụng, tập test, toolchain, coverage contract và điều kiện nền. B và C dùng cùng RAM estimator, reserve và admission; thay estimator hoặc mode RAM là một biến thử riêng. Chỉ thay biến đang nghiên cứu. RAM admission hiện hành chưa bật thì ghi đúng trạng thái; việc bật ước lượng mới là biến riêng cần phân tích.
+Máy ≤4 so mode hiện hành với serialized_full ở từng 1/2/3/4 CPU, cùng RAM/manifest. Candidate không được giữ cap 4→2/3 rồi nhận là đã thử toàn CPU. Quota phân số kiểm bằng fixture và runner thực theo capability; không lấy mock làm kết luận hiệu năng máy thật.
 
-### 14.2. Workload
+### 14.2. Workload quyết định
 
 | Nhóm | Ca chính |
 |---|---|
-| Một phiên | Gate nhỏ, gate-fast thay đổi source, full test |
-| Hai phiên | Hai gate đồng thời; commit tới khi full test đã chạy |
-| Bốn phiên | Nhiều repo/worktree; commit xen background liên tục |
-| Tải khác nhau | Một task CPU nặng; một task RAM nặng; task I/O |
-| Test identity | Cùng HEAD khác staged/worktree; dependency/config đổi |
-| Thiếu tài nguyên | Headroom giảm, quota cha hạ, swap/PSI tăng |
-| Chờ và hủy | Hủy khi chờ, hủy khi chạy, owner chết, orphan |
-| Phân phối | Core và hai fixture đích cùng domain; phiên bản khác nhau |
+| Một phiên | Setup cache lạnh/ấm, gate-fast/full, mutation, build/package |
+| Nhiều phiên giống nhau | 2/4 phiên ngang quyền, cùng đến và đến lệch nhau |
+| Solo borrowing | A dùng phần dư rồi B READY; đo target/applied và thời gian trả |
+| Khác nhu cầu | CPU-bound, RAM-bound, I/O-bound; bão hòa sớm; ít việc hữu ích |
+| RAM khó vừa | Minimum bundles không đồng thời vừa; waiter lớn với nhiều job nhỏ tới sau |
+| Chuỗi dài | Local compute → service/remote wait → resume, nhiều pha có peak khác nhau |
+| Unknown/profile lỗi | Tool/input/cache đổi, thiếu mẫu, underprediction và throttling |
+| Fairness | Một phiên nhiều child, priority liên tục, job nguyên khối/không checkpoint |
+| Capacity đổi | Headroom giảm, quota cha hạ, chuyển 4↔5, swap/PSI tăng |
+| Identity/lifecycle | Staged/worktree lệch, hủy/chết/orphan/service ngoài subtree |
+| Phân phối | Core + hai fixture cùng domain, shared self-hosted, version khác nhau |
 
-Không cần chạy tích Descartes toàn bộ ma trận. Dùng screening để chọn điểm nghẽn, sau đó chạy sâu trên các case quyết định.
+Không chạy tích Descartes mọi case. Screening chọn điểm nghẽn rồi xác nhận sâu các tình huống quyết định; các phép benchmark độc lập không chạy đồng thời gây nhiễu nhau.
 
 ### 14.3. Chọn worker
 
-Thử 1/2/4/6/8/10/12 khi tài nguyên và phiên bản policy cho phép. Ở baseline hiện hữu, XT_JOBS=12 không ép grant thành 12; phải ghi worker thực được cấp. Phép thử 10/12 cần mode candidate đã triển khai hoặc harness benchmark được kiểm soát, không sửa biến rồi giả định hiệu lực.
+Thử 1/2/3/4 trên máy nhỏ; 1/2/4/6/8/10/12 và mức cao hơn tới pool trên máy lớn khi khả thi, có lượng việc và RAM đủ. Ở baseline hiện hữu, XT_JOBS=12 không ép grant thành 12; phải ghi worker thực được cấp. Phép thử vượt grant baseline cần mode candidate đã triển khai hoặc harness benchmark được kiểm soát, không sửa biến rồi giả định hiệu lực.
 
 Bắt đầu 3–5 lượt screening cho full test. Chọn hai ứng viên tốt nhất và lặp thêm khi nhiễu đáng kể. Với gate ngắn cần phân tích tail latency, lập kế hoạch ít nhất khoảng 30 mẫu mỗi case rồi tăng nếu biến động lớn; cỡ mẫu này là điểm bắt đầu, không tự làm p95 đáng tin trong mọi phân phối.
 
@@ -776,14 +924,14 @@ Interleave A/B hoặc ABBA; ghi nguồn điện, nhiệt/tải nền, cache ứn
 
 ### 14.4. Số đo bắt buộc
 
-- End-to-end commit: từ yêu cầu tới kết thúc.
+- Makespan toàn nhóm với cùng arrival trace; mean/p95/max turnaround từng chuỗi từ lúc yêu cầu, gồm queue.
 - Queue time và execution time từng pha.
-- Thời gian giữ burst ownership, CPU/RAM reserved so với used.
+- Fair target/applied/borrowed mỗi phiên, CPU/RAM reserved so với used; ready→target→applied và pending reclaim.
 - CPU-time toàn nhóm; worker thực sinh; CPU throttling.
 - Peak memory theo nhóm và phạm vi accounting; không dùng max RSS của một process thay toàn nhóm.
 - RAM headroom, swap in/out, memory/I/O PSI.
 - Test manifest, outcomes, coverage, discovery failures.
-- Throughput toàn nhóm và độ phản hồi tác vụ nhẹ.
+- Throughput toàn nhóm, fairness deficit/worst wait và độ phản hồi tác vụ nhẹ; sai số T(w)/M(w)/ETA.
 - Scheduler overhead, lock hold time, wakeup-to-admit.
 - Cache/coalescing hit rate, thời gian fingerprint và lượng công việc tránh được.
 
@@ -795,15 +943,17 @@ Bất biến tính đúng là điều kiện bắt buộc. Ngưỡng hiệu năn
 
 | Chỉ tiêu | Ngưỡng đề xuất |
 |---|---|
-| Cấp phát chồng CPU/RAM trong ca quản lý | 0 |
-| Hai chủ burst cùng domain | 0 |
+| Cam kết RAM vượt ngân sách hoặc grant CPU vượt hợp đồng backend | 0; CPU ceilings chồng dưới parent cap không phải reservation độc quyền chồng |
+| Hai heavy owner ở mode C≤4 | 0; entitlement đủ C theo discovery |
+| C>4 hai/nhiều phiên READY | Chia đúng nhu cầu/weight; không giữ phần mượn vô hạn; child không tạo thêm suất |
+| Rebalance | Target/applied có bằng chứng; thời gian theo capability/checkpoint đã chốt trước phép xác nhận |
 | Xanh giả, mất test bắt buộc, stale receipt | 0 |
 | Thu hồi lease khi workload còn sống trong backend cam kết | 0 |
-| End-to-end median commit dưới 2/4 phiên | Mục tiêu giảm ít nhất 15% so A1, hoặc chứng minh lợi ích queue đáng kể |
+| Makespan và turnaround dưới 2/4 phiên | Mục tiêu khởi đầu cải thiện makespan ≥15% so A1 trên case tranh chấp đã chọn; báo cả mean/p95 để thấy đánh đổi |
 | Throughput toàn nhóm | Mục tiêu không giảm quá 5% so A1 với cùng workload |
 | Tail latency | Không tăng có ý nghĩa; chỉ kết luận khi đủ mẫu |
 | Memory pressure | Không tạo OOM/swap regression trong workload nghiệm thu đã xác định |
-| Gate đơn lẻ không được lợi từ burst | Overhead mới phải nhỏ và có số đo; lợi ích trong nhiễu thì không bật mặc định |
+| Gate đơn lẻ không được lợi từ chia lại | Overhead mới phải nhỏ và có số đo; lợi ích trong nhiễu thì không bật mặc định |
 | Phân phối/rollback | Fresh, upgrade, mixed-version và rollback đều qua |
 
 15% và 5% là ngưỡng lập kế hoạch cần chốt sau baseline và trước chọn kết quả; không phải số đo đã đạt. Có thể giữ nhiều profile nếu một policy không tối ưu cho mọi task. Không giảm chất lượng gate để đạt KPI.
@@ -812,19 +962,29 @@ Bất biến tính đúng là điều kiện bắt buộc. Ngưỡng hiệu năn
 
 | Nhóm | Ca cần kiểm | Kết quả mong đợi |
 |---|---|---|
-| Discovery | cpuset/affinity khác host, quota 0,5/1,5/2,5, ancestor chặt hơn, mount lạ | Capacity đúng phạm vi hoặc degraded rõ |
-| Atomic admission | Hai/nhiều requester cùng đọc telemetry | Tổng grant trong ngân sách, một burst owner |
+| Discovery | cpuset/affinity khác host, quota 0,5/1,5/2,5/3,5, ancestor chặt hơn, mount lạ | Capacity đúng phạm vi hoặc degraded rõ |
+| Atomic admission | Hai/nhiều requester cùng đọc telemetry, crash giữa target/apply/ack | Không cấp RAM hai lần; CPU theo mô hình reservation/shared pool đã khai; không đánh đồng applied với target |
+| Máy nhỏ | 1/2/3/4 CPU, hai repo/phiên, PR-head xuất hiện | Một heavy chain; CPU entitlement đủ C; RAM vẫn ràng buộc |
+| Máy lớn | Equal demand, demand chỉ 2 CPU, solo→hai/ba/bốn phiên | Nhu cầu quyết định share; phần dư được dùng và trả theo capability |
+| Session fairness | Một phiên mở nhiều chain/child; phiên idle | Không tăng số suất; idle không giữ CPU heavy |
+| CPU backend | Sibling ceilings chồng dưới parent cap, weights và quota | Không cộng ceiling như reservation; tổng thực trong pool; công bố scope |
+| Memory fairness | CPU-heavy/RAM-heavy, minimum bundle lớn, backfill liên tục | Không hard-share làm job không thể chạy; aging bảo vệ lượt lớn |
+| Quantitative profile | Cache/tool/input đổi, ít mẫu, bị throttling | Hạ confidence/invalidate; usage không tự bằng useful demand |
 | CPU/RAM cùng giới hạn | CPU đủ RAM thiếu; RAM đủ CPU thiếu; cả hai đủ | Chọn điều kiện ràng buộc trước |
 | Không đủ một worker | Fixed overhead đã vượt ngân sách | Chờ hoặc lỗi rõ, không ép chạy |
 | Memory accounting | Usage đang dùng, reservation chưa dùng, số đo cũ, legacy entry | Không bỏ cam kết; không double-count khi đủ số đo |
 | Underestimate | Worker vượt dự báo, headroom giảm nhanh | Dừng cấp mới/ghi lỗi tài nguyên; không báo pass giả |
-| Capacity đổi | Quota/memory limit cha giảm lúc job chạy | Không cấp thêm; không thu hồi trên giấy |
+| Capacity đổi | Quota/memory limit cha giảm, chuyển 4↔5 lúc nhiều job sống | TRANSITION_DRAIN; không cấp thêm/thu hồi trên giấy |
 | Lock và queue | Sampling ngoài lock, notify mất, waiter cancel, backoff | Không lost wakeup/starvation do bug |
 | Priority/fairness | Commit liên tục, PR-head chờ, background dài | Đúng policy đã ghi, có aging ở điểm an toàn |
 | Lifecycle | SIGINT/TERM/HUP, SIGKILL, normal leader exit, TTY, setsid | Cleanup/recovery đúng capability, không cấp lại sớm |
 | Registry | Ghi dở, file hỏng, symlink/quyền sai, boot/PID reuse | Dừng/chẩn đoán, không coi trống |
 | Compatibility | Bản cũ và mới, client cũ khởi chạy sau migration, migration dở, rollback | Đường cũ bị chặn/nâng cấp có hiệu lực hoặc còn cầu tương thích; không hai sổ cấp độc lập |
 | Nested | Nhiều child đòi hết parent, context stale, env giả | Budget tổng đúng hoặc context bị từ chối |
+| Whole workflow | Setup/native build, generic runner, mutation/perf/weights/direct paths | Mọi heavy launch trong manifest đăng ký trước; alias nhẹ không bị ép profile nặng |
+| WAIT_EXTERNAL | Remote wait rồi resume khi input đổi; service còn RAM | CPU được nhả thật, RAM vẫn tính, resume xin lại và revalidate |
+| External service | Docker CLI thoát trước build/container; shared DB/browser/daemon | Theo workload ID, không trả sớm/đếm trùng/dừng service bên khác |
+| Light aggregate | Nhiều task nhỏ cùng fan-out thành tải lớn | Rate/concurrency budget; không bypass bằng nhãn nhẹ |
 | Snapshot/receipt | Staged/worktree lệch, đổi rồi đổi lại, tool/env/config khác | Không reuse khi không chứng minh tương đương |
 | Coalescing | Nhiều follower, hủy follower, owner crash | Một execution hợp lệ, kết quả/lỗi truyền đúng |
 | Test completeness | Thiếu shard, zero tests bất thường, import error, stale coverage | Gate đỏ hoặc chạy lại theo policy |
@@ -850,7 +1010,7 @@ Sau đó full gate/CI/review theo quy định repo và phạm vi sửa hook/CI. 
 
 ### 16.1. Linux và WSL2
 
-Ưu tiên detection và delegated cgroup khi môi trường cho phép. CPUQuota của systemd tính phần trăm một CPU; 12 CPU tương đương là 1200%, không phải 90%. CPU quota và CPU affinity có mục đích khác nhau. [S05]
+Ưu tiên detection và delegated cgroup khi môi trường cho phép. CPUQuota của systemd tính phần trăm một CPU: 4 CPU tương đương 400%, 12 tương đương 1200%. CPU weights chia thời gian giữa sibling trong hierarchy; quota đặt trần, affinity giới hạn nơi chạy. Thiết kế fair_shared ưu tiên shared CPU pool có accounting phù hợp thay chia cứng CPU ID khiến phần nhàn không mượn được. [S05]
 
 MemoryHigh tạo áp lực reclaim/throttle; MemoryMax là hàng rào có thể dẫn tới OOM. Hai mức này không thay cho RAM admission và không phải cơ chế tự giảm worker. Lỗi do limit phải hiển thị đúng và giữ kết quả gate thất bại. [S01][S05]
 
@@ -869,7 +1029,9 @@ macOS và các môi trường thiếu backend tương đương giữ mức best-
 - RAM prediction có thể thấp hơn thực tế.
 - CPU logic không tương đương các nhân vật lý đồng nhất, nhất là CPU hybrid.
 - CPU lease không khóa index/worktree để chống các phiên cùng sửa dữ liệu.
-- Task không checkpoint có thể kéo dài thời gian chờ commit.
+- Task không checkpoint hoặc không có thời lượng tối đa có thể kéo dài thời gian chờ; không hứa bound tuyệt đối chỉ nhờ FIFO/aging.
+- Demand/profile có thể sai; 100% CPU hoặc RAM không chứng minh công việc hoàn thành nhanh hơn.
+- Suspend/throttle giữ lại RAM; không dùng nó làm bằng chứng memory release. [W19]
 - Tăng trần WSL không bảo đảm Windows luôn đủ RAM; muốn adaptive theo host cần telemetry Windows riêng.
 
 ## 17. Rollout, rollback và quyết định phát hành
@@ -878,8 +1040,8 @@ macOS và các môi trường thiếu backend tương đương giữ mức best-
 |---|---|---|
 | R0 | Quan sát trên policy hiện hành | Có baseline và capability rõ |
 | R1 | Thử opt-in Linux/WSL trong fixture | Atomic admission, lifecycle, RAM và queue tests đạt |
-| R2 | Core trên máy tham chiếu 20 GB | Benchmark A1/B/C, latency và throughput được chấp nhận |
-| R3 | Core + nhiều fixture đích | Phân phối, shared domain, custom command và rollback đạt |
+| R2 | Core trên máy nhỏ và máy lớn tham chiếu | Benchmark A1/B/C/D/E theo phạm vi, fairness/makespan/latency được chấp nhận |
+| R3 | Core + nhiều fixture đích | Launcher coverage, service/shared domain, custom command và rollback đạt |
 | R4 | Bật mặc định phần đã chứng minh trong khung | Full CI/review, ADR/PLAN/CHANGELOG, release gate đạt |
 | R5 | Adapter/OS/cache nâng cao | Có nhu cầu, số đo và nghiệm thu riêng |
 
@@ -893,7 +1055,11 @@ Rollback từng tối ưu giữ nguyên tập test và gate. Cờ XT_CPU_SHARE=o
 - [ ] Cấu hình 20 GB đã được xác minh trên máy thực nếu dùng trong báo cáo.
 - [ ] RAM admission bật đúng, unknown/invalid không im lặng thành vô hạn.
 - [ ] CPU/RAM cùng kiểm trong một giao dịch, nested budgets đúng.
-- [ ] Một burst owner, priority/FIFO/aging đúng policy.
+- [ ] C≤4 đủ C, một heavy chain; C>4 share/borrowing/rebalance đúng policy.
+- [ ] Mỗi phiên đăng ký, child không tăng suất; RAM chưa drain không bị cấp lại.
+- [ ] Profile có nguồn/scope/confidence; measured usage không bị nhầm thành useful demand.
+- [ ] Manifest toàn chuỗi, service ngoài subtree, hosted/self-hosted domain có kết luận.
+- [ ] Target/applied/ceiling/reservation tách đúng; fairness và độ trễ theo capability đã đo.
 - [ ] Không giữ khóa trong phép lấy mẫu chờ.
 - [ ] Normal exit, cancel, SIGKILL, TTY/setsid có kết luận theo capability.
 - [ ] Migration bản cũ/mới và rollback không cấp chồng.
@@ -905,41 +1071,41 @@ Rollback từng tối ưu giữ nguyên tập test và gate. Cờ XT_CPU_SHARE=o
 - [ ] Mọi quyết định thay policy có ADR nối tiếp và task được đăng ký đúng nhà.
 - [ ] Full CI/review/release gate theo repo đạt; D-610 được giữ.
 
-## 18. Việc có thể bắt đầu ngay
+## 18. Việc có thể bắt đầu khi triển khai
 
-1. Đối chiếu lại snapshot main và đăng ký các task kế tiếp T-5082, không tạo task trùng.
-2. Ghi ADR cho CPU burst, RAM tự động và lifecycle/compatibility, nêu rõ phần thay D-633/D-636.
-3. Bổ sung info/tracing và đo baseline hiện hành.
-4. Trên máy Windows có quyền truy cập, chỉnh memory=20GB, restart sau khi job kết thúc và xác minh trong WSL.
-5. Làm lát nhỏ bỏ sampling dưới flock, giữ nguyên quyết định cấp phát để dễ đo tác động riêng.
-6. Song song chuẩn bị fixtures RAM/lifecycle và harness benchmark; một owner tích hợp code manager.
-7. Chỉ bật burst sau khi RAM, lifecycle và registry compatibility đạt.
-8. Đo A1/B/C rồi quyết định profile mặc định; sau đó chọn receipt/batching theo hotspot.
+1. Ghim lại main/PLAN, chuyển inventory và các gói RM2 thành task kế tiếp T-5082; không mở lại việc đã hoàn thành.
+2. Ghi ADR cho hai mode CPU, session fairness, RAM profile và protocol/resize; nêu phần thay D-630/D-633/D-636.
+3. Lấy baseline và sửa lock/wakeup độc lập, giữ current policy để đo tác động.
+4. Trên máy Windows được truy cập, chỉnh memory=20GB sau khi job dừng, restart và xác minh thực; đây là việc triển khai máy riêng.
+5. Xây policy thuần và profile trước; đồng thời hoàn thiện registry/lifecycle/ack để target áp được thật.
+6. Tích hợp core và các direct launch còn hở; kiểm ≤4 đủ tài nguyên tuần tự và >4 nhiều phiên công bằng.
+7. Đo scenario solo→hai phiên, CPU/RAM khác loại, WAIT_EXTERNAL/resume, service và command không checkpoint.
+8. Benchmark xác nhận riêng, quyết định capability/profile mặc định; chọn receipt/batching khi trace chứng minh lợi ích.
 
-Ưu tiên thực tế là **RAM đúng và vòng đời đúng trước khi tăng mức cấp phát**, đồng thời giao sớm cải tiến khóa và queue ít rủi ro. Khi đã có nền này, thử burst 12 và giảm công việc trùng để tìm lợi ích tốt nhất.
+Ưu tiên là **accounting và vòng đời đúng, chia công bằng theo nhu cầu, rồi tận dụng phần dư**. Tăng worker chỉ có giá trị khi giảm thời gian hoàn thành hữu ích và không làm phiên khác bị giữ ngoài lâu hơn mức policy chấp nhận.
 
 ## 19. Bằng chứng và trạng thái bàn giao
 
 ### Đã thực hiện trong nghiên cứu
 
-- Đọc kế hoạch tham chiếu ngày 27/11/2026 và các yêu cầu mới trong trao đổi.
-- Xác minh main và trạng thái PR #954 qua GitHub.
-- Đọc manager, runner, xt.yaml, ADR-0112/0113/0115, PLAN và các nguồn phân phối/test liên quan tại commit ghim.
-- Đối chiếu tài liệu chính thức Linux, Microsoft, Python, Git, Coverage.py, GNU Make, Bazel và nghiên cứu DRF.
-- Chạy probe hàm thuần exit 0 xác minh grant 8+4 trên giả lập 14 CPU và trạng thái RAM unset.
-- Lập phương án, gói công việc, test matrix, benchmark, rollout và rollback.
+- Đọc yêu cầu ban đầu và hai lần bổ sung: toàn chuỗi/≤4 tuần tự, rồi định lượng nhu cầu và chia công bằng nhiều phiên.
+- Đối chiếu source manager ở 70ac74db, delta #956 và danh mục đường chạy ở dca8d0bc/#957; PR #954 đã merge.
+- Đọc manager/runner/generic executor, mutation/perf/weights, setup, pack/upgrade, template service và CI để phân biệt có wrapper với khoảng hở.
+- Đối chiếu tài liệu primary về kernel/WSL, các tool/build/service, DRF, jobserver, checkpoint/backfill và CPU/RAM semantics.
+- Giữ probe hàm thuần exit 0 của baseline 14 CPU →8+4, RAM unset; không đổi ý nghĩa thành benchmark candidate.
+- Mở rộng kế hoạch hai mode, profile định lượng, session/chain lifecycle, adapter, test matrix và benchmark; các ví dụ số đều ghi rõ là giả định/chính sách.
 
 ### Chưa phải kết quả triển khai
 
-- Chưa benchmark workload trên laptop của chủ dự án.
-- Chưa thay memory=20GB trên máy Windows thực.
-- Chưa triển khai các thay đổi mã nguồn được đề xuất hoặc cập nhật PLAN chính thức, ADR và task state; các gói RM2 chưa có PR triển khai.
-- Gate/CI cho mã triển khai đề xuất chưa chạy vì chưa có thay đổi thực thi; kiểm tra tài liệu được ghi riêng trong PR nghiên cứu.
-- Các tỷ lệ hiệu năng, ngày công và giá trị profile là mục tiêu/ước lượng; phải được hiệu chỉnh bằng số đo.
+- Chưa có số đo workload trên laptop, chưa đổi `.wslconfig` hoặc xác minh 20 GB đang có hiệu lực.
+- Chưa triển khai allocator/resize/profile hay cập nhật PLAN/ADR/task state; RM2 chưa là PR code.
+- Cổng kiểm tra cho tài liệu được ghi trong PR; không thay bằng chứng benchmark/hard-limit/quality gate của implementation chưa tồn tại.
+- Ước lượng ngày công, tốc độ, reserve và ngưỡng nghiệm thu cần baseline và phép xác nhận độc lập.
+- Chưa bảo đảm arbitrary shell ngoài launcher, mọi service/stack hoặc mọi OS; phạm vi phát hành phải theo capability đã thử.
 
 ## 20. Nguồn đối chiếu
 
-Nguồn repository ghim cùng commit để tránh trộn hiện trạng. Link PR là trạng thái đọc ngày 30/11/2026. Tài liệu nền tảng được dùng để kiểm semantics; đề xuất scheduler và ngưỡng nghiệm thu là quyết định kỹ thuật của kế hoạch, không phải kết quả benchmark của các tài liệu đó.
+Nguồn R ghim snapshot gốc; Q ghim snapshot mở rộng dca8d0bc. Phân biệt rõ hai mốc và delta, không trộn thành một thời điểm giả. Link PR là trạng thái đọc ngày 30/11/2026. Tài liệu nền tảng được dùng để kiểm semantics; đề xuất scheduler và ngưỡng nghiệm thu là quyết định kỹ thuật của kế hoạch, không phải kết quả benchmark của các tài liệu đó.
 
 | Mã | Nguồn | Nội dung chính |
 |---|---|---|
@@ -976,6 +1142,37 @@ Nguồn repository ghim cùng commit để tránh trộn hiện trạng. Link PR
 | S15 | [Python unittest][S15] | Class/module fixture và isolation |
 | S16 | [Coverage combine][S16] | Gộp dữ liệu theo source filename |
 | S17 | [WSL filesystems][S17] | Vị trí dữ liệu và hiệu năng |
+| Q00 | [Commit inventory mới][Q00] | #957 và mốc mở rộng toàn chuỗi |
+| Q01 | [Task config mới][Q01] | Command thực của core |
+| Q02 | [Runner mới][Q02] | Wrapper, setup, gate-par, native tools |
+| Q03 | [Generic/direct executor][Q03] | Gate shell, mutation, perf, weights, release |
+| Q04 | [Field exporter][Q04] | Subprocess export |
+| Q05 | [Distribution upgrade][Q05] | Installer và blueprint parse-only |
+| Q06 | [Core pack][Q06] | ZIP_STORED và smoke |
+| Q07 | [Web pack build][Q07] | Tar/gzip/hash thực |
+| Q08 | [Preview runner][Q08] | Docker builder/save/load/compose |
+| Q09 | [CI mới][Q09] | Hosted runners/shards/E2E |
+| Q10 | [Web pack test][Q10] | Vitest và Postgres |
+| Q11 | [Compose template][Q11] | Service ownership và giới hạn hiện tại |
+| W01 | [npm lifecycle][W01] | Install/pack/publish có thể gọi build |
+| W02 | [pip build system][W02] | Build environment/dependencies/wheel |
+| W03 | [Cargo build scripts][W03] | Child build/codegen |
+| W04 | [TypeScript references][W04] | Build/typecheck dependency graph |
+| W05 | [Playwright parallelism][W05] | Worker/browser footprint |
+| W06 | [Gradle daemon][W06] | Service và bộ nhớ thường trú |
+| W07 | [Docker builder drivers][W07] | Nơi thực thi build thực |
+| W08 | [BuildKit configuration][W08] | Parallel build steps |
+| W09 | [CodeQL database create][W09] | Build/analysis và resource hints |
+| W10 | [Git pack-objects][W10] | Pack threads và RAM |
+| W11 | [GitHub hosted runners][W11] | Miền runner khác local |
+| W12 | [PostgreSQL pg_dump][W12] | Backup workload |
+| W13 | [PostgreSQL pg_restore][W13] | Restore/index song song |
+| W14 | [k6 large tests][W14] | Generator resource và validity |
+| W15 | [SentenceTransformer API][W15] | Batch và compute local |
+| W16 | [Ollama FAQ][W16] | Runtime/model residency |
+| W17 | [GNU xargs parallelism][W17] | Đổi concurrency và chờ child hoàn tất |
+| W18 | [Slurm scheduling][W18] | Backfill theo thời lượng và lượt được bảo vệ |
+| W19 | [Slurm preemption][W19] | Suspend không trả RAM |
 
 [R00]: https://github.com/www-donghanhcungban-org/X-Templates/commit/70ac74db6a2dbc875d67d4d5792af10854cf94db
 [R01]: https://github.com/www-donghanhcungban-org/X-Templates/blob/70ac74db6a2dbc875d67d4d5792af10854cf94db/scripts/xt_cpu_share.py
@@ -1010,3 +1207,35 @@ Nguồn repository ghim cùng commit để tránh trộn hiện trạng. Link PR
 [S15]: https://docs.python.org/3.13/library/unittest.html
 [S16]: https://coverage.readthedocs.io/en/latest/commands/cmd_combine.html
 [S17]: https://learn.microsoft.com/en-us/windows/wsl/filesystems
+
+[Q00]: https://github.com/www-donghanhcungban-org/X-Templates/commit/dca8d0bc427c17f2d97b6a6fc3fdb7c108c92383
+[Q01]: https://github.com/www-donghanhcungban-org/X-Templates/blob/dca8d0bc427c17f2d97b6a6fc3fdb7c108c92383/xt.yaml
+[Q02]: https://github.com/www-donghanhcungban-org/X-Templates/blob/dca8d0bc427c17f2d97b6a6fc3fdb7c108c92383/scripts/dev-task.sh
+[Q03]: https://github.com/www-donghanhcungban-org/X-Templates/blob/dca8d0bc427c17f2d97b6a6fc3fdb7c108c92383/scripts/xt.py
+[Q04]: https://github.com/www-donghanhcungban-org/X-Templates/blob/dca8d0bc427c17f2d97b6a6fc3fdb7c108c92383/scripts/xt_field.py
+[Q05]: https://github.com/www-donghanhcungban-org/X-Templates/blob/dca8d0bc427c17f2d97b6a6fc3fdb7c108c92383/scripts/xt_distribution.py
+[Q06]: https://github.com/www-donghanhcungban-org/X-Templates/blob/dca8d0bc427c17f2d97b6a6fc3fdb7c108c92383/scripts/xt_pack.py
+[Q07]: https://github.com/www-donghanhcungban-org/X-Templates/blob/dca8d0bc427c17f2d97b6a6fc3fdb7c108c92383/framework/templates/packs/web-api-ts/starter/scripts/build.ts
+[Q08]: https://github.com/www-donghanhcungban-org/X-Templates/blob/dca8d0bc427c17f2d97b6a6fc3fdb7c108c92383/framework/templates/packs/web-api-ts/managed/scripts/dev-preview.mjs
+[Q09]: https://github.com/www-donghanhcungban-org/X-Templates/blob/dca8d0bc427c17f2d97b6a6fc3fdb7c108c92383/.github/workflows/ci.yml
+[Q10]: https://github.com/www-donghanhcungban-org/X-Templates/blob/dca8d0bc427c17f2d97b6a6fc3fdb7c108c92383/framework/templates/packs/web-api-ts/starter/scripts/test-with-postgres.sh
+[Q11]: https://github.com/www-donghanhcungban-org/X-Templates/blob/dca8d0bc427c17f2d97b6a6fc3fdb7c108c92383/framework/templates/packs/web-api-ts/managed/ops/dev/compose.yaml
+[W01]: https://docs.npmjs.com/using-npm/scripts.html/
+[W02]: https://pip.pypa.io/en/stable/reference/build-system/
+[W03]: https://doc.rust-lang.org/cargo/reference/build-scripts.html
+[W04]: https://www.typescriptlang.org/docs/handbook/project-references.html
+[W05]: https://playwright.dev/docs/test-parallel
+[W06]: https://docs.gradle.org/current/userguide/gradle_daemon.html
+[W07]: https://docs.docker.com/build/builders/drivers/
+[W08]: https://docs.docker.com/build/buildkit/configure/
+[W09]: https://docs.github.com/en/code-security/reference/code-scanning/codeql/codeql-cli-manual/database-create
+[W10]: https://git-scm.com/docs/git-pack-objects
+[W11]: https://docs.github.com/en/actions/reference/runners/github-hosted-runners
+[W12]: https://www.postgresql.org/docs/current/app-pgdump.html
+[W13]: https://www.postgresql.org/docs/current/app-pgrestore.html
+[W14]: https://grafana.com/docs/k6/latest/testing-guides/running-large-tests/
+[W15]: https://sbert.net/docs/package_reference/sentence_transformer/model.html
+[W16]: https://docs.ollama.com/faq
+[W17]: https://www.gnu.org/software/findutils/manual/html_node/find_html/Controlling-Parallelism.html
+[W18]: https://slurm.schedmd.com/sched_config.html
+[W19]: https://slurm.schedmd.com/preempt.html
