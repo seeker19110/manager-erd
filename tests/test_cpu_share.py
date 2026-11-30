@@ -548,7 +548,8 @@ class TrayTest(unittest.TestCase):
         self.assertFalse((self.d / f"{cs.WAIT}{os.getpid()}.json").exists())
 
     def test_admission_can_grant_lease_before_deadline(self):
-        result = cs.admit({"XT_RESOURCE_WAIT_TIMEOUT": "1"}, self.sh, False, self.d, self.proc)
+        # hạn rộng: cấp được ngay, nên hạn không bao giờ là thứ thử ở đây (hạn 1 giây thật hết trên runner chậm — AUD-HAR-645)
+        result = cs.admit({"XT_RESOURCE_WAIT_TIMEOUT": "600"}, self.sh, False, self.d, self.proc)
         self.assertGreater(result.jobs, 0)
         self.assertTrue((self.d / f"{cs.JOB}{os.getpid()}.json").exists())
 

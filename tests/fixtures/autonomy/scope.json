@@ -1139,11 +1139,12 @@
    ]
   },
   {
-   "reason": "Audit delta 3.39.0: AUD-HAR-639 là phép tính `cpu_unused`/`ram_unused_mib` của hàm chính sách thuần (tests.test_resource_policy), AUD-HAR-640 là gán lát của sổ lát PR (tests.test_slice_ledger_e2e), AUD-HAR-641 là chữ tài liệu `loop wait`; không phải quyết định hook/merge của corpus review.json/guard.json.",
+   "reason": "Audit delta 3.39.0: AUD-HAR-639 là phép tính `cpu_unused`/`ram_unused_mib` của hàm chính sách thuần (tests.test_resource_policy), AUD-HAR-640 là gán lát của sổ lát PR (tests.test_slice_ledger_e2e), AUD-HAR-641 là chữ tài liệu `loop wait`, AUD-HAR-645 là hạn thời gian của một test khay CPU (tests.test_cpu_share); không phải quyết định hook/merge của corpus review.json/guard.json.",
    "ids": [
     "AUD-HAR-639",
     "AUD-HAR-640",
-    "AUD-HAR-641"
+    "AUD-HAR-641",
+    "AUD-HAR-645"
    ]
   }
  ]
