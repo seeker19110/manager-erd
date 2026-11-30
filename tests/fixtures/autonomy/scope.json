@@ -1131,6 +1131,12 @@
     "AUD-HAR-630",
     "AUD-HAR-631"
    ]
+  },
+  {
+   "reason": "Rà #967: dòng README thiếu biến môi trường (XT_CPU_SHARE_LEASE, XT_RESOURCE_*) do `blueprint-status --strict --run` (BASE-CFG-003) kiểm trong CI; đây là kiểm tài liệu, không phải quyết định hook/merge của corpus review.json/guard.json.",
+   "ids": [
+    "AUD-HAR-636"
+   ]
   }
  ]
 }
