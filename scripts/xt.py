@@ -18441,7 +18441,7 @@ def _pr_reviewed(args: argparse.Namespace, base: Path) -> int:
         return {**rec, "reviews": [*reviews, entry]}
 
     update_reviews(base, key, add)
-    sid = args.slice or current_slice(base)
+    sid = args.slice or _slices().pr_slice(sys.modules[__name__], base, key)
     if not seen and sid:
         data = {"why": args.why, "confirmed": args.confirmed, "rejected": args.rejected, "clean": args.clean}
         slice_append(base, sid, "review", "pr reviewed", key, data)

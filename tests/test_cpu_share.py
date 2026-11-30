@@ -465,6 +465,19 @@ class TrayTest(unittest.TestCase):
             self.assertEqual(self.attempt(), cs.Job((), 6, nested=True))
         self.assertFalse((self.d / f"{cs.JOB}{os.getpid()}.json").exists())
 
+    def test_nested_ignores_recovery_lease_of_reused_pid(self):
+        # AUD-HAR-638: PID cha bị tái dùng; lease RECOVERY của chủ cũ không được trao envelope cho con của chủ mới.
+        old, new = "a" * 16, "b" * 16
+        ppid = os.getppid()
+        with cs.locked(self.d):
+            cs.opened(self.d, self.proc)  # tạo header sổ trước khi đặt lease
+        self.other(ppid, jobs=5, nonce=new, state=cs.reg.RUNNING)
+        (self.d / f"{cs.JOB}{ppid}-{old}.json").write_text(
+            json.dumps({"pid": ppid, "jobs": 3, "nonce": old, "state": cs.reg.RECOVERY}), encoding="utf-8"
+        )
+        with mock.patch.object(cs, "ancestors", return_value={ppid}):
+            self.assertEqual(self.attempt(), cs.Job((), 5, nested=True, owner=ppid, tag=new))
+
     def test_raw_requests_and_priority_cannot_exceed_leases(self):
         self.other(os.getppid(), cpus=list(range(2, 10)), jobs=8, usable=12)
         self.other(1, cpus=list(range(10, 14)), jobs=4, usable=12)
@@ -535,7 +548,8 @@ class TrayTest(unittest.TestCase):
         self.assertFalse((self.d / f"{cs.WAIT}{os.getpid()}.json").exists())
 
     def test_admission_can_grant_lease_before_deadline(self):
-        result = cs.admit({"XT_RESOURCE_WAIT_TIMEOUT": "1"}, self.sh, False, self.d, self.proc)
+        # hạn rộng: cấp được ngay, nên hạn không bao giờ là thứ thử ở đây (hạn 1 giây thật hết trên runner chậm — AUD-HAR-645)
+        result = cs.admit({"XT_RESOURCE_WAIT_TIMEOUT": "600"}, self.sh, False, self.d, self.proc)
         self.assertGreater(result.jobs, 0)
         self.assertTrue((self.d / f"{cs.JOB}{os.getpid()}.json").exists())
 
@@ -701,8 +715,12 @@ class SampleOutsideLockTest(unittest.TestCase):
         self.assertFalse((self.d / f"{cs.JOB}{os.getpid()}.json").exists())
         self.assertNotEqual(cs.released(self.d), before)
         self.assertEqual(list(self.d.glob(".*.tmp")), [])
-        cs.release(self.tmp / "missing")  # không ghi được dấu: bỏ qua, không lỗi
+        cs.release(self.tmp / "missing")  # thư mục không tồn tại: thoát sớm
         self.assertEqual(cs.released(self.tmp / "missing"), "")
+        (self.d / cs.RELEASED).unlink()
+        (self.d / cs.RELEASED).mkdir()  # thư mục có thật nhưng không ghi đè được dấu trả: bỏ qua, không lỗi
+        cs.release(self.d)
+        self.assertTrue((self.d / cs.RELEASED).is_dir())
 
     def test_cancelled_waiter_is_cleaned_and_does_not_block_next(self):
         self.other(os.getppid(), cpus=list(range(2, 14)), jobs=12)
@@ -875,6 +893,18 @@ class JobsAndCliTest(unittest.TestCase):
         self.assertEqual(cs.jobs(self.env, "fb"), "4")
         with mock.patch.object(cs, "ancestors", return_value={os.getpid()}):
             self.assertEqual(cs.jobs(self.env, "fb"), "8")  # phục hồi ngân sách từ lease cha
+
+    def test_jobs_counts_session_share_like_grant(self):
+        tray = self.tmp / "xt-cpu"
+        tray.mkdir()
+        (tray / f"{cs.JOB}1.json").write_text(
+            json.dumps({"pid": 1, "jobs": 4, "session": "S1", "cpus": [2, 3, 4, 5]}), encoding="utf-8"
+        )
+        other = cs.jobs(self.env, "fb")
+        mine = cs.jobs({**self.env, "XT_RESOURCE_SESSION": "S1"}, "fb")
+        self.assertEqual(
+            (other, mine), ("6", "4")
+        )  # phiên đã giữ 4 trên phần 8 của mình: còn 4 (như run), không phải 6
 
     def test_info_reports_available_measurements(self):
         with (

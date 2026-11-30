@@ -245,7 +245,10 @@ class ResourcePolicyTest(unittest.TestCase):
                 alloc = rp.allocate(b, ds)
                 self.assertLessEqual(sum(cpus(alloc)), alloc.cpu_total)
                 self.assertGreaterEqual(alloc.ram_unused_mib, 0)
-                self.assertEqual(alloc.cpu_unused, alloc.cpu_total - sum(cpus(alloc)))
+                self.assertGreaterEqual(alloc.cpu_unused, 0)
+                self.assertLessEqual(
+                    sum(cpus(alloc)) + alloc.cpu_unused, alloc.cpu_total
+                )  # phần giữ không tính là trống
                 self.assertEqual([g.session_id for g in alloc.grants], [d.session_id for d in ds])
                 heavy = [g for g in alloc.grants if g.cpu > 0]
                 if alloc.mode == rp.SERIALIZED:
@@ -389,6 +392,46 @@ class ResourcePolicyTest(unittest.TestCase):
         for item in bad:
             with self.subTest(item=item), self.assertRaises(rp.PolicyError):
                 rp.parse_demand(item)
+
+    # --- audit delta 2026-12-01 ---------------------------------------------------------------------------------------
+    def test_unused_excludes_held_by_running_chains(self) -> None:
+        ds = [
+            demand("x", cpu_min=F(15), workers_held=1, mem_per_worker_mib=1),
+            demand("a", cpu_min=F(10), workers_held=2, mem_fixed_mib=300, mem_per_worker_mib=100),
+        ]
+        alloc = rp.allocate(budget(20, pool=1000, total=1000), ds)
+        held_ram = 300 + 2 * 100  # chuỗi `a` không được nhận nhưng vẫn giữ 2 worker thật (2 CPU, 500 MiB)
+        granted = sum(g.mem_mib for g in alloc.grants)
+        self.assertEqual(sum(cpus(alloc)), 18)  # 20 − 2 CPU đang giữ
+        self.assertEqual((alloc.cpu_unused, alloc.ram_unused_mib), (0, 1000 - granted - held_ram))
+        free = rp.allocate(budget(20, pool=1000, total=1000), [demand("a", 4)])
+        self.assertEqual(free.cpu_unused, 16)  # không chuỗi giữ: chỗ trống như cũ
+
+    def test_cpu_min_above_cpu_max_rejected(self) -> None:
+        with self.assertRaisesRegex(rp.PolicyError, "cpu_min ≤ cpu_max"):
+            demand("a", 20, cpu_min=F(5), cpu_max=F(3))
+        self.assertEqual(demand("a", 20, cpu_min=F(3), cpu_max=F(3)).cpu_max, 3)
+        self.assertEqual(demand("a", 20, cpu_min=rp.UNKNOWN, cpu_max=F(3)).cpu_max, 3)
+        self.assertEqual(demand("a", 20, cpu_min=F(5), cpu_max=rp.UNKNOWN).cpu_min, 5)
+
+    def test_huge_numbers_rejected_as_policy_error(self) -> None:
+        raw: dict[str, object] = {
+            "session_id": "a",
+            "cpu_min": 1,
+            "cpu_useful": 2,
+            "cpu_max": "unknown",
+            "mem_fixed_mib": 0,
+            "mem_per_worker_mib": 1,
+            "mem_service_mib": 0,
+        }
+        huge: list[object] = ["1e10000000", "9" * 5000, 10**5000, "1/" + "9" * 5000, "1e-10000000", " 1_0 ", "inf"]
+        for n, value in enumerate(huge):  # nhãn theo chỉ số: `repr`/`str` của số khổng lồ tự ném ValueError
+            for key in ("cpu_min", "weight", "age_days"):
+                with self.subTest(case=n, key=key), self.assertRaises(rp.PolicyError):
+                    rp.parse_demand({**raw, key: value})
+        self.assertEqual(rp.parse_demand({**raw, "cpu_min": " 1e2 ", "cpu_useful": "1e3"}).cpu_min, 100)
+        with self.assertRaises(rp.PolicyError):
+            rp.Demand("a", F(1), F(2), 0, 1, 0, workers_held=-(10**5000))  # thông báo không in giá trị
 
 
 if __name__ == "__main__":

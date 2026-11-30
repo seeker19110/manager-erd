@@ -422,6 +422,12 @@ def ancestors(pid: int, proc: Path = PROC) -> set[int]:
     return out
 
 
+def parent_lease(live: Sequence[dict[str, Any]], parents: set[int]) -> dict[str, Any] | None:
+    """Lease của tổ tiên. Bỏ lease RECOVERY_REQUIRED: chủ của nó đã chết, PID có thể đã bị tiến trình khác tái dùng, nên
+    không được trao envelope/nonce cũ cho con của chủ mới (AUD-HAR-638)."""
+    return next((e for e in live if e["pid"] in parents and e.get("state") != reg.RECOVERY), None)
+
+
 def read_entry(f: Path) -> dict[str, Any] | None:
     try:
         e = json.loads(f.read_text(encoding="utf-8"))
@@ -436,7 +442,8 @@ def read_entry(f: Path) -> dict[str, Any] | None:
 
 def quarantine(f: Path, e: dict[str, Any], held: int) -> dict[str, Any]:
     """Giữ lease ở RECOVERY_REQUIRED dưới tên riêng theo nonce (`job-<pid>-<nonce>.json`): supervisor mới nhận lại cùng
-    PID ghi `job-<pid>.json` mà không đè reservation còn hậu duệ. Client cũ vẫn thấy tệp qua glob `job-*.json`."""
+    PID ghi `job-<pid>.json` mà không đè reservation còn hậu duệ. Client giao thức 1 chỉ bị chặn sau `registry fence`;
+    trước đó nó có thể thấy chủ lease đã chết và xoá lease RECOVERY này."""
     name = f"{JOB}{e['pid']}-{e['nonce']}.json"
     if e.get("state") == reg.RECOVERY and f.name == name:
         return e
@@ -584,11 +591,11 @@ def commit(
     with locked(d, deadline):
         ident, hdr, jobs = opened(d, proc)
         parents = ancestors(me, proc)
-        for active in jobs:
-            if active["pid"] in parents:
-                ensure_admission_time(deadline)
-                k = min(active["jobs"], requested or active["jobs"])
-                return Job((), k, nested=True, owner=active["pid"], tag=str(active.get("nonce", "")))
+        active = parent_lease(jobs, parents)
+        if active is not None:
+            ensure_admission_time(deadline)
+            k = min(active["jobs"], requested or active["jobs"])
+            return Job((), k, nested=True, owner=active["pid"], tag=str(active.get("nonce", "")))
         waits = [e for e in load(d, WAIT, proc) if e["pid"] != me]
         head_waiting = any(e.get("head") is True for e in waits)
         p: float | None = None
@@ -921,10 +928,10 @@ def jobs(env: Mapping[str, str], fallback: str) -> str:
         with locked(tray):
             live = opened(tray, PROC)[2]
         parents = ancestors(os.getpid())
-        for entry in live:
-            if entry["pid"] in parents:
-                return str(min(sh.n, entry["jobs"], user or sh.n))
-        return str(max(1, len(worker_budget(sh, live, user))))
+        entry = parent_lease(live, parents)
+        if entry is not None:
+            return str(min(sh.n, entry["jobs"], user or sh.n))
+        return str(max(1, len(worker_budget(sh, live, user, reg.labels(env)["session"]))))
     except (OSError, ValueError):
         return "1"
 
@@ -960,8 +967,9 @@ def ack(d: Path, pid: int, tag: str, epoch: int, applied: int, proc: Path = PROC
 
 
 def registry(env: Mapping[str, str], action: str) -> int:
-    """`status` in header và lease (chẩn đoán sổ hỏng, không sửa); `fence` chặn client giao thức cũ; `unfence` là đường
-    lùi trước khi hạ phiên bản."""
+    """`status` in header và lease, không đổi phiên bản/fence; mở sổ vẫn là thao tác dọn như mọi lần đọc (tạo header khi
+    khay trống, chmod, xoá lease của chủ đã chết, giữ RECOVERY_REQUIRED, lỗi sổ → mã 2). `fence` chặn client giao thức
+    cũ; `unfence` là đường lùi trước khi hạ phiên bản."""
     tray = tray_dir(env)
     try:
         with locked(tray):

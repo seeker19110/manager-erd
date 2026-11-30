@@ -33,6 +33,8 @@ HIGH_MAX_AGE_DAYS: Final = Fraction(14)
 HIGH_MAX_ERROR: Final = Fraction(1, 5)
 RAM_ENV: Final = "XT_RESOURCE_RAM_PER_WORKER"
 POSITIVE_INT_RE: Final = re.compile(r"[1-9][0-9]*")
+MAX_NUMBER_BITS: Final = 128  # số nguyên trong hồ sơ: dài hơn là hỏng
+NUMBER_RE: Final = re.compile(r"[+-]?(?:\d{1,40}(?:\.\d{0,40})?|\.\d{1,40})(?:[eE][+-]?\d{1,3})?(?:/\d{1,40})?")
 MAX_ENV_DIGITS: Final = 18  # dài hơn là hỏng; chặn trước giới hạn 4300 chữ số khi Python đổi chuỗi sang int
 
 SERIALIZED, FAIR, DRAIN = "serialized_full", "fair_shared", "transition_drain"
@@ -62,8 +64,11 @@ def _require(ok: bool, message: str) -> None:
 
 
 def _known_at_least(value: Fraction | int | str, low: int, name: str, *, strict: bool = False) -> None:
-    if not isinstance(value, str):
-        _require(value > low if strict else value >= low, f"`{name}` = {value} ngoài miền hợp lệ")
+    """Thông báo chỉ dựng khi sai và không in giá trị (số khổng lồ đổi sang chuỗi có thể ném `ValueError`)."""
+    if isinstance(value, str):
+        return
+    if not (value > low if strict else value >= low):
+        raise PolicyError(f"`{name}` ngoài miền hợp lệ (cần {'>' if strict else '≥'} {low})")
 
 
 @dataclass(frozen=True)
@@ -113,8 +118,9 @@ class Demand:
         for name in ("mem_fixed_mib", "mem_service_mib", "workers_held", "waited_seconds", "samples", "age_days"):
             _known_at_least(getattr(self, name), 0, name)
         _known_at_least(self.error_ratio, 0, "error_ratio")
-        low, high = self.cpu_min, self.cpu_useful
+        low, high, top = self.cpu_min, self.cpu_useful, self.cpu_max
         _require(isinstance(low, str) or isinstance(high, str) or low <= high, "cần cpu_min ≤ cpu_useful")
+        _require(isinstance(low, str) or isinstance(top, str) or low <= top, "cần cpu_min ≤ cpu_max")
 
 
 @dataclass(frozen=True)
@@ -131,6 +137,8 @@ class Grant:
 
 @dataclass(frozen=True)
 class Allocation:
+    """`cpu_unused`/`ram_unused_mib` = chưa cấp và chưa giữ (không gồm phần chuỗi đang chạy vẫn giữ)."""
+
     mode: str
     cpu_total: Fraction
     cpu_unused: Fraction
@@ -156,7 +164,8 @@ def ram_bound_from_env(env: Mapping[str, str], *, managed: bool) -> int | None:
         return None
     if POSITIVE_INT_RE.fullmatch(raw) and len(raw) <= MAX_ENV_DIGITS:
         return int(raw)
-    _require(not managed, f"{RAM_ENV} không hợp lệ ({raw[:32]!r}): cần số nguyên MiB dương; không tắt kiểm RAM")
+    if managed:
+        raise PolicyError(f"{RAM_ENV} không hợp lệ ({raw[:32]!r}): cần số nguyên MiB dương; không tắt kiểm RAM")
     return None
 
 
@@ -165,10 +174,17 @@ def _number(raw: Mapping[str, object], key: str, default: object = None) -> Frac
     value = raw.get(key, default)
     if value == UNKNOWN:
         return UNKNOWN
-    _require(isinstance(value, (int, float, str)) and not isinstance(value, bool), f"`{key}` phải là số hoặc unknown")
+    if isinstance(value, int) and not isinstance(value, bool):
+        _require(value.bit_length() <= MAX_NUMBER_BITS, f"`{key}` quá lớn")  # chặn trước `str()` (giới hạn 4300 chữ số)
+        return Fraction(value)
+    if not isinstance(value, (float, str)):
+        raise PolicyError(f"`{key}` phải là số hoặc unknown")
+    text = str(value).strip()
+    if not NUMBER_RE.fullmatch(text):  # độ dài và số mũ bị giới hạn trước `Fraction` (`1e10000000` treo hàng giây)
+        raise PolicyError(f"`{key}` không phải số hữu hạn trong giới hạn")
     try:
-        return Fraction(str(value))
-    except (ValueError, ZeroDivisionError):
+        return Fraction(text)
+    except (ValueError, ZeroDivisionError):  # `1e3/2` khớp mẫu nhưng Fraction không nhận
         raise PolicyError(f"`{key}` không phải số hữu hạn") from None
 
 
@@ -443,4 +459,6 @@ def allocate(budget: Budget, demands: Sequence[Demand], *, idle_weight: int = 0)
             out.append(_empty(entry.demand, entry.level, entry.reasons))
     used_cpu = sum((g.cpu for g in out), Fraction(0))
     used_ram = sum(g.mem_mib for g in out)
-    return Allocation(mode, total, total - used_cpu, budget.ram_pool_mib - used_ram, tuple(out))
+    # Chỗ trống = chưa cấp **và** chưa giữ: phần chuỗi đang chạy vẫn giữ (`room.held_*`) không được cấp lại (AUD-HAR-630).
+    unused_cpu = total - used_cpu - room.held_cpu
+    return Allocation(mode, total, unused_cpu, budget.ram_pool_mib - used_ram - room.held_ram, tuple(out))
