@@ -1464,6 +1464,20 @@
 - Lý do (tiêu chí chất lượng cuối): Máy chỉ nhận một GO-NO-GO mỗi phiên bản; thay đổi đã merge buộc dự án đích (trần reviewer, guard PR nháp) cần cắt bản sớm theo AGENTS.md §7 (tiêu chí 1-2)
 - Đường lùi: Hoàn tác PR cắt bản; chưa gắn tag nên không có gì phát hành
 
+### D-663 · 2026-11-30T02:10:41+00:00 · Xử lý AUD-HAR-617/618 (🟠) từ audit danh tính bằng chứng CI (T-5217)
+
+- Phương án: (1) A: chấp nhận có hạn 2027-01-21, sửa ở task đăng ký sau · (2) B: sửa ngay khoá rest_rollup và danh mục check kiểm mã ở xt.py
+- Chọn: A: chấp nhận có hạn 2027-01-21, sửa ở task đăng ký sau
+- Lý do (tiêu chí chất lượng cuối): Ruleset main có 5 check bắt buộc nên 618 không trúng ở repo khung; không job nào trùng tên giữa workflow nên 617 chưa va chạm thật; xt.py ở trần dòng và hướng sửa 618 đổi thiết kế (danh mục check ở xt.yaml) cần SPEC (tiêu chí 1-3)
+- Đường lùi: Mở lại hai dòng sổ thành mở và đăng ký task sửa
+
+### D-664 · 2026-11-30T03:40:28+00:00 · Nợ rà #952 (T-5219): chưa thử thật trên Git Bash và cảnh báo hook ra stderr
+
+- Phương án: (1) A: ghi nợ AUD-HAR-622 (🟠) và 623 (🟢) chấp nhận có hạn 2027-01-21 · (2) B: chặn #952 tới khi có runner Windows
+- Chọn: A: ghi nợ AUD-HAR-622 (🟠) và 623 (🟢) chấp nhận có hạn 2027-01-21
+- Lý do (tiêu chí chất lượng cuối): Bản sửa đã kiểm bằng mô phỏng symlink và bộ biến thể đóng, review sạch 0 đỏ, 21 test cổng commit cũ xanh, không hồi quy Linux; không có runner Windows trong CI, thử thật cần người hoặc máy Windows (tiêu chí 1-2)
+- Đường lùi: Mở lại dòng sổ thành mở và đăng ký task thử thật trên Git Bash
+
 ### D-665 · 2026-11-30T04:55:35+00:00 · Sổ lát T-5009: xử lý lệch SPEC và ba câu hỏi mở
 
 - Phương án: (1) A: giữ hành vi hiện tại, ghi giới hạn và nợ có hạn · (2) B: sửa ngay introduced_by, gán lát theo merge_sha và không ghi với --pr-json
