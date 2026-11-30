@@ -33,6 +33,7 @@ HIGH_MAX_AGE_DAYS: Final = Fraction(14)
 HIGH_MAX_ERROR: Final = Fraction(1, 5)
 RAM_ENV: Final = "XT_RESOURCE_RAM_PER_WORKER"
 POSITIVE_INT_RE: Final = re.compile(r"[1-9][0-9]*")
+MAX_ENV_DIGITS: Final = 18  # dài hơn là hỏng; chặn trước giới hạn 4300 chữ số khi Python đổi chuỗi sang int
 
 SERIALIZED, FAIR, DRAIN = "serialized_full", "fair_shared", "transition_drain"
 R_FAIR = "fair_share"
@@ -153,7 +154,7 @@ def ram_bound_from_env(env: Mapping[str, str], *, managed: bool) -> int | None:
     raw = env.get(RAM_ENV, "").strip()
     if not raw:
         return None
-    if POSITIVE_INT_RE.fullmatch(raw):
+    if POSITIVE_INT_RE.fullmatch(raw) and len(raw) <= MAX_ENV_DIGITS:
         return int(raw)
     _require(not managed, f"{RAM_ENV} không hợp lệ ({raw[:32]!r}): cần số nguyên MiB dương; không tắt kiểm RAM")
     return None
@@ -264,23 +265,30 @@ def _ram_model(demand: Demand, bound: int | None, level: str) -> tuple[int, int,
     return fixed, (per if bound is None or level == "high" else max(per, bound)), service
 
 
-def _cpu_range(demand: Demand, total: Fraction, reasons: list[str]) -> tuple[Fraction, Fraction]:
+def _useful(demand: Demand, total: Fraction, reasons: list[str]) -> Fraction:
+    cap = demand.cpu_max
     useful = demand.cpu_useful
     if isinstance(useful, str):
         reasons.append(R_USEFUL_UNKNOWN)
         held = demand.workers_held * demand.cpu_per_worker
-        useful = demand.cpu_max if not isinstance(demand.cpu_max, str) else (held or total)
+        return cap if not isinstance(cap, str) else (held or total)
+    return useful if isinstance(cap, str) else min(useful, cap)  # không tạo worker vô ích: biết trần thì không vượt
+
+
+def _cpu_range(demand: Demand, total: Fraction, reasons: list[str], squeeze: bool) -> tuple[Fraction, Fraction]:
+    """`squeeze` (serialized_full): `cpu_min` > C thì nén xuống C — CPU nén được, chỉ thiếu RAM mới không khả thi."""
+    useful = _useful(demand, total, reasons)
     if isinstance(demand.cpu_min, str):
         high = min(useful, total)
         return min(demand.cpu_per_worker, high), high
-    return demand.cpu_min, min(max(useful, demand.cpu_min), total)
+    return min(demand.cpu_min, total) if squeeze else demand.cpu_min, min(max(useful, demand.cpu_min), total)
 
 
-def _classify(demand: Demand, index: int, budget: Budget, total: Fraction) -> _Item | Grant:
+def _classify(demand: Demand, index: int, budget: Budget, total: Fraction, mode: str) -> _Item | Grant:
     level = confidence(demand.samples, demand.age_days, demand.error_ratio)
     reasons = [] if level == "high" else [R_LOW_CONFIDENCE]
     ram = _ram_model(demand, budget.ram_bound_per_worker_mib, level)
-    lo, hi = _cpu_range(demand, total, reasons)
+    lo, hi = _cpu_range(demand, total, reasons, mode == SERIALIZED)
     item = _Item(index, demand, level, lo, hi, ram or (0, 0, 0), reasons=reasons)
     item.cap = item.workers_for(hi)
     if ram is None:
@@ -297,35 +305,56 @@ def _empty(demand: Demand, level: str, reasons: list[str]) -> Grant:
     return Grant(demand.session_id, zero, 0, 0, zero, zero, level, tuple(reasons))
 
 
-def _gate(item: _Item, admitted: list[_Item], blocked: bool, mode: str) -> str | None:
+@dataclass
+class _Room:
+    """CPU/RAM còn cấp được. Chuỗi đang chạy (`workers_held > 0`) không được nhận vẫn giữ worker thật: phần nó giữ bị
+    trừ khỏi chỗ trống và chặn nhận mới ở `serialized_full` (SPEC §2.5 bất biến 1 và 7)."""
+
+    cpu: Fraction
+    ram: int
+    held_cpu: Fraction = Fraction(0)
+    held_ram: int = 0
+    held_out: bool = False
+
+    def hold(self, demand: Demand, bound: int | None) -> None:
+        per = max(demand.mem_per_worker_mib if isinstance(demand.mem_per_worker_mib, int) else 0, bound or 0)
+        fixed, service = demand.mem_fixed_mib, demand.mem_service_mib
+        ram = (fixed if isinstance(fixed, int) else 0) + demand.workers_held * per
+        ram = min(self.ram, ram + (service if isinstance(service, int) else 0))
+        cpu = min(self.cpu, demand.workers_held * demand.cpu_per_worker)
+        self.cpu, self.ram = self.cpu - cpu, self.ram - ram
+        self.held_cpu, self.held_ram, self.held_out = self.held_cpu + cpu, self.held_ram + ram, True
+
+
+def _gate(item: _Item, admitted: list[_Item], room: _Room, blocked: bool, mode: str) -> str | None:
     if item.demand.workers_held > 0:
         return None
     if blocked:
         return R_BACKFILL
-    if mode == DRAIN:
+    if mode == DRAIN or (mode == SERIALIZED and room.held_out):
         return DRAIN
     return R_QUEUED if mode == SERIALIZED and admitted else None
 
 
-def _admit(items: list[_Item], total: Fraction, budget: Budget, mode: str) -> tuple[list[_Item], bool]:
+def _admit(items: list[_Item], budget: Budget, mode: str, room: _Room) -> tuple[list[_Item], bool]:
     def aged(item: _Item) -> bool:
         return item.demand.workers_held == 0 and item.demand.waited_seconds >= budget.aging_seconds
 
     order = sorted(items, key=lambda i: (i.demand.workers_held == 0, not aged(i), -i.demand.waited_seconds, i.index))
-    cpu_left, ram_left = total, budget.ram_pool_mib
     admitted: list[_Item] = []
     blocked = False
     for item in order:
-        reason = _gate(item, admitted, blocked, mode)
+        reason = _gate(item, admitted, room, blocked, mode)
         need = item.mem(item.workers_for(item.lo))
-        if reason is None and item.lo <= cpu_left and need <= ram_left:
+        if reason is None and item.lo <= room.cpu and need <= room.ram:
             admitted.append(item)
-            cpu_left, ram_left = cpu_left - item.lo, ram_left - need
+            room.cpu, room.ram = room.cpu - item.lo, room.ram - need
             continue
-        if reason is None:
-            reason = (
-                R_DRAIN_REQUIRED if item.demand.workers_held else (R_CPU_WAIT if item.lo > cpu_left else R_RAM_WAIT)
-            )
+        if reason is None and item.demand.workers_held:
+            reason = R_DRAIN_REQUIRED
+            room.hold(item.demand, budget.ram_bound_per_worker_mib)
+        elif reason is None:
+            reason = R_CPU_WAIT if item.lo > room.cpu else R_RAM_WAIT
         item.reasons.append(reason)
         if aged(item) and reason in (R_CPU_WAIT, R_RAM_WAIT):
             blocked = True
@@ -337,15 +366,16 @@ def _share(item: _Item, total: Fraction, ram_total: int) -> Fraction:
     return max(item.cpu / total, Fraction(item.mem(item.workers), ram_total)) / item.demand.weight
 
 
-def _progressive(admitted: list[_Item], total: Fraction, pool: int, ram_total: int) -> None:
+def _progressive(admitted: list[_Item], cpu: tuple[Fraction, Fraction], pool: int, ram_total: int) -> None:
     """Nâng từng worker cho phiên có dominant share thấp nhất mà bước kế vừa cả CPU lẫn RAM (DRF rời rạc, heuristic)."""
+    total, usable = cpu
     for item in admitted:
         item.workers, item.cpu = item.workers_for(item.lo), item.lo
 
     def fits(item: _Item) -> bool:
         cpu = sum((i.cpu for i in admitted), Fraction(0)) - item.cpu + item.cpu_at(item.workers + 1)
         mem = sum(i.mem(i.workers) for i in admitted) + item.ram[1]
-        return item.workers < item.cap and cpu <= total and mem <= pool
+        return item.workers < item.cap and cpu <= usable and mem <= pool
 
     while True:
         candidates = [i for i in admitted if fits(i)]
@@ -356,13 +386,15 @@ def _progressive(admitted: list[_Item], total: Fraction, pool: int, ram_total: i
         pick.cpu = pick.cpu_at(pick.workers)
 
 
-def _fill(admitted: list[_Item], total: Fraction, budget: Budget) -> None:
-    targets = water_fill([(i.lo, min(i.hi, i.cap * i.demand.cpu_per_worker), i.demand.weight) for i in admitted], total)
+def _fill(admitted: list[_Item], total: Fraction, budget: Budget, room: _Room) -> None:
+    pool, usable = budget.ram_pool_mib - room.held_ram, total - room.held_cpu
+    bounds = [(i.lo, min(i.hi, i.cap * i.demand.cpu_per_worker), i.demand.weight) for i in admitted]
+    targets = water_fill(bounds, usable)
     for item, target in zip(admitted, targets, strict=True):
         item.cpu, item.workers = target, item.workers_for(target)
-    if sum(i.mem(i.workers) for i in admitted) <= budget.ram_pool_mib:
+    if sum(i.mem(i.workers) for i in admitted) <= pool:
         return
-    _progressive(admitted, total, budget.ram_pool_mib, budget.ram_total_mib)
+    _progressive(admitted, (total, usable), pool, budget.ram_total_mib)
     for item, target in zip(admitted, targets, strict=True):
         if item.cpu < target:
             item.reasons.append(R_RAM_LIMITED)
@@ -389,13 +421,17 @@ def allocate(budget: Budget, demands: Sequence[Demand], *, idle_weight: int = 0)
     serial = budget.cpu_capacity <= SERIALIZED_MAX_CPU
     mode = FAIR if not serial else (SERIALIZED if running <= 1 else DRAIN)
     total = budget.cpu_budget if mode == FAIR else budget.cpu_capacity
-    classified = [_classify(d, n, budget, total) for n, d in enumerate(demands)]
+    classified = [_classify(d, n, budget, total, mode) for n, d in enumerate(demands)]
     items = [c for c in classified if isinstance(c, _Item)]
-    admitted, blocked = _admit(items, total, budget, mode)
+    room = _Room(total, budget.ram_pool_mib)
+    for demand, entry in zip(demands, classified, strict=True):
+        if isinstance(entry, Grant) and demand.workers_held > 0:
+            room.hold(demand, budget.ram_bound_per_worker_mib)
+    admitted, blocked = _admit(items, budget, mode, room)
     if blocked:
         for item in admitted:
             item.cap = min(item.cap, max(item.workers_for(item.lo), item.demand.workers_held))
-    _fill(admitted, total, budget)
+    _fill(admitted, total, budget, room)
     weights = sum(i.demand.weight for i in items) + idle_weight
     out: list[Grant] = []
     for entry in classified:
