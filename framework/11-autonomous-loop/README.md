@@ -1,7 +1,7 @@
 ---
 title: Vòng lặp tự động (autopilot)
 kind: index
-updated: 2026-11-20
+updated: 2026-11-30
 ---
 
 # 11 — Vòng lặp tự động (autopilot)
@@ -86,6 +86,8 @@ template và `AGENTS.md` chỉ tóm tắt và liên kết, không chép bảng/n
     tiếp (`verify` = task tick mà thiếu/khác bằng chứng, hoặc chưa chạy `<XT> loop verify --all` trên cây cuối —
     [`LOOP-DESIGN-022`](loop-design.md)); `done`/`blocked`/`budget` → cho dừng. Lượt Stop của phiên khác phiên đã gắn
     hoặc stdin không phải JSON object → cho dừng, không tăng `iterations`, ghi một dòng `.autopilot/hook-stop.log`.
+    Dừng để chờ việc nền (CI, subagent, `merge-watch`) → `<XT> loop wait --reason … [--pid N]` trước khi dừng: còn hạn
+    thì được dừng, không tính vòng (ADR-0120).
     `/clear` đổi session id: `loop status` (SessionStart in lại) báo vòng gắn phiên khác → `<XT> loop attach`.
 14. **Việc cần người không chặn cả vòng**: `<XT> loop defer --task <ID> --reason "..."` rồi làm việc khác; mọi việc còn lại
     phụ thuộc → `<XT> loop block --reason "..."`. Điểm dừng bắt buộc:

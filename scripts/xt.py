@@ -2258,7 +2258,7 @@ def _verdict_blueprint(base: Path, st: Dict[str, Any]) -> Dict[str, Any]:
 def loop_verdict(base: Optional[Path] = None) -> Dict[str, Any]:
     """Tính verdict CHỈ từ artifact trên đĩa. Model không tự khai 'xong'."""
     base = base or project_dir()
-    st, design = read_state(base) or {}, design_module()  # không state ≡ chưa bật: `_verdict_loop_state` trả inactive
+    st, design = read_state(base) or {}, addon("design")  # không state ≡ chưa bật: `_verdict_loop_state` trả inactive
     st = design.defer_held(sys.modules[__name__], base, st) if design else st  # ADR-0106: task bị giữ ≡ chờ người
     v = _verdict_loop_state(st, base) or _verdict_plan(base, st) or _verdict_blueprint(base, st)
     return _with_pending_human(v, base, st) if v["verdict"] == "done" else v
@@ -3251,14 +3251,12 @@ def acceptance_module() -> Any:
     return _acceptance_source(path) if sibling_exists("xt_acceptance.py") else None
 
 
-def design_module() -> Any:
-    """`xt_design` (ADR-0106: khách duyệt thiết kế); bộ cài tối giản không có → None, như `acceptance_module`."""
-    if not sibling_exists("xt_design.py"):
+def addon(name: str) -> Any:
+    """Module anh em tuỳ chọn `xt_<name>` (`design` ADR-0106, `loop_wait` ADR-0120); bộ cài tối giản không có → None."""
+    if not sibling_exists(f"xt_{name}.py"):
         return None
     _sibling_imports()
-    import xt_design
-
-    return xt_design
+    return importlib.import_module(f"xt_{name}")
 
 
 def loop_record(
@@ -3282,7 +3280,7 @@ def loop_record(
             file=sys.stderr,
         )
         return 2
-    locked, design = stage_plan_problem(base, str(st.get("plan"))) if st.get("plan") else "", design_module()
+    locked, design = stage_plan_problem(base, str(st.get("plan"))) if st.get("plan") else "", addon("design")
     locked = locked or (design.record_problem(sys.modules[__name__], base, st, task) if design else "")
     if locked:  # không nhận bằng chứng cho task của giai đoạn khoá (ADR-0058)
         print(f"✗ {locked}", file=sys.stderr)
@@ -3803,6 +3801,7 @@ def _stop_reason(st: Dict[str, Any], v: Dict[str, Any], mode: Optional[str], xt:
         f"[autopilot vòng {st['iterations']}/{st.get('max_iterations', 50)}] Chưa xong: {v['reason']}. "
         f"Gate qua `{xt} loop record --task <ID> -- '<lệnh Gate>'` (một đối số bọc nháy đơn; `'` bên trong viết `'\\''`); "
         "commit nhỏ, đẩy theo lát; quyết định → `loop decide`; "
+        "chờ việc nền (CI, subagent, merge-watch) → `loop wait --reason … [--pid …]` rồi dừng, không dừng trống; "
         "việc cần người → `loop defer` (mọi việc phụ thuộc → `loop block`)." + one + _mode_warning(mode)
     )
 
@@ -3870,8 +3869,9 @@ def hook_stop(stdin_text: str, base: Optional[Path] = None) -> Tuple[str, int]:
     if v["verdict"] in ("continue", "verify") and st and st.get("active") and state_dir(base).is_symlink():
         return _stop_symlink(stdin_text, st, v, mode, base)
     if v["verdict"] in ("continue", "verify") and st:
-        st = _stop_write(base, lambda cur: _stop_apply(cur, mode, v, end=False))
-        # lỗi khoá/rev, state biến mất, hoặc `loop stop` chen vào trong lúc tính verdict → cho dừng (fail-open)
+        waited = (w := addon("loop_wait")) and w.grant(sys.modules[__name__], base, stdin_text)  # ADR-0120
+        st = None if waited else _stop_write(base, lambda cur: _stop_apply(cur, mode, v, end=False))
+        # chờ nền hợp lệ, lỗi khoá/rev, state biến mất, `loop stop` chen vào lúc tính verdict → cho dừng (fail-open)
         if not st or not st.get("active"):
             return "", 0
         return json.dumps(
@@ -8560,6 +8560,7 @@ def _status_notes(st: Dict[str, Any], base: Path) -> List[str]:
     warn = _mode_warning(st.get("permission_mode")) if st.get("active") else ""
     notes += [warn.strip()] if warn else []
     notes += [SESSION_MISMATCH_NOTE] if session_mismatch(st) else []
+    notes += [f"chờ việc nền tới {w.get('until')}: {w.get('reason')}"] if isinstance(w := st.get("wait"), dict) else []
     tasks = _plan_tasks(base, st)
     cycles = plan_cycle_nodes(tasks)
     notes += [f"✗ PLAN có chu trình dependency (sau:) — không bao giờ làm được: {', '.join(cycles)}"] if cycles else []
@@ -8582,7 +8583,7 @@ def _loop_status(args: argparse.Namespace, base: Path) -> int:
     st = read_state(base) or {}
     v["iterations"] = st.get("iterations", 0)
     if args.json:
-        extra = {k: st.get(k) for k in ("single_session", "permission_mode", "checkpoint")}
+        extra = {k: st.get(k) for k in ("single_session", "permission_mode", "checkpoint", "wait")}
         tasks = _plan_tasks(base, st)
         plan = {
             "cycles": plan_cycle_nodes(tasks),
@@ -8609,7 +8610,7 @@ def _loop_next(args: argparse.Namespace, base: Path) -> int:
     if locked:  # PLAN sửa sau `loop init` sang giai đoạn khoá → không giao task (ADR-0058)
         print(f"✗ {locked}", file=sys.stderr)
         return 2
-    ready, design = plan_ready(tasks, _deferred(st)), design_module()
+    ready, design = plan_ready(tasks, _deferred(st)), addon("design")
     ready, held = design.hold(sys.modules[__name__], base, ready) if design else (ready, {})  # ADR-0106
     unknown = plan_unknown_after(tasks)
     bad = plan_bad_links(tasks)
@@ -10793,11 +10794,9 @@ LOOP_HOOK_CMDS = ("hook-stop", "checkpoint")  # Claude Code gọi từ hook: g�
 
 
 def cmd_loop(args: argparse.Namespace) -> int:
-    handler = LOOP_HANDLERS.get(args.loop_cmd)
-    if handler is None:
-        return 2
-    base = project_dir()
-    return handler(args, base if args.loop_cmd in LOOP_HOOK_CMDS else loop_root(base))
+    w, base = addon("loop_wait"), project_dir()  # ADR-0120: `loop wait`; lệnh tiến triển xoá khoá chờ
+    handler = w.handler(sys.modules[__name__], args.loop_cmd) if w else LOOP_HANDLERS.get(args.loop_cmd)
+    return handler(args, base if args.loop_cmd in LOOP_HOOK_CMDS else loop_root(base)) if handler else 2
 
 
 def _wave_label(t: Dict[str, Any]) -> str:
@@ -10847,7 +10846,7 @@ def _wave_handoff(tasks: List[Dict[str, Any]], st: Dict[str, Any], limit: int, b
                     unverified[t["id"]] = problem["reason"]
     # Tiền nhiệm chưa được kiểm chứng vẫn là việc mở bị chặn. Dùng cùng quy tắc lan chặn như task defer.
     pending = [{**t, "state": " "} if t["id"] in unverified else t for t in tasks]
-    design = design_module()  # task `ui: yes` chờ khách duyệt thiết kế: chặn như task defer (ADR-0106)
+    design = addon("design")  # task `ui: yes` chờ khách duyệt thiết kế: chặn như task defer (ADR-0106)
     unverified.update(design.hold(sys.modules[__name__], base, pending)[1] if design else {})
     schedule = plan_waves(pending, {**deferred, **unverified}, limit)
     waves = schedule["waves"]
@@ -10887,7 +10886,7 @@ def _plan_waves(args: argparse.Namespace, base: Path) -> int:
             print(f"✗ {exc}", file=sys.stderr)
             return 2
         return 0
-    design, todo = design_module(), (parse_plan(plan), _deferred(st or {}), args.max)  # ADR-0106: giữ như --handoff
+    design, todo = addon("design"), (parse_plan(plan), _deferred(st or {}), args.max)  # ADR-0106: giữ như --handoff
     out = design.waves(sys.modules[__name__], base, *todo) if design else plan_waves(*todo)
     if args.json:
         print(json.dumps(out, ensure_ascii=False))
@@ -14103,7 +14102,7 @@ def _stage_git(base: Path, *args: str) -> "subprocess.CompletedProcess[str]":
 def cmd_stage(args: argparse.Namespace) -> int:
     base = loop_root(project_dir())  # cùng gốc với `loop` (worktree đang sửa — review #327)
     if args.stage_cmd.startswith("design") or getattr(args, "design", False):  # sổ DESIGN.json, không đụng STAGE.json
-        return int(design_module().cmd(sys.modules[__name__], args, base))
+        return int(addon("design").cmd(sys.modules[__name__], args, base))
     try:
         fn = _stage_dispatch(args, base)
         led = read_stage(base) if fn is None else update_stage(base, fn)
@@ -23307,6 +23306,8 @@ def build_parser() -> argparse.ArgumentParser:
         default=MAX_TASK_RUNS_DEFAULT,
         help=f"task đỏ từng này lần (mọi chữ ký) → blocked; mặc định {MAX_TASK_RUNS_DEFAULT} (2 × max_same_failure); 0 = tắt",
     )
+    if sibling_exists("xt_loop_wait.py"):  # ADR-0120: chờ việc nền, Stop hook cho dừng không tính vòng
+        addon("loop_wait").add_parser(lsub)
     ls = lsub.add_parser("status")
     ls.add_argument("--json", action="store_true")
     lne = lsub.add_parser("next", help="task sẵn sàng theo `sau:` và cặp giao nhau `files:` (T-1511)")

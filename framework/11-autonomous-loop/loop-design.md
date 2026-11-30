@@ -3,7 +3,7 @@ title: Thiết kế vòng lặp: 4 con số, tiêu chí dừng máy kiểm, bằ
 kind: module
 prefix: LOOP-DESIGN
 applies_to: [all]
-updated: 2026-11-25
+updated: 2026-11-30
 ---
 
 # Thiết kế vòng lặp: 4 con số, tiêu chí dừng máy kiểm, bằng chứng
@@ -111,7 +111,7 @@ và `--max-budget-usd` (cùng `--permission-mode` và `--settings .claude/settin
 |---|---|---|---|
 | `xt.py loop status` | `xt.py loop status --json` | SessionStart hook (cả sau compaction), trước khi chọn task | verdict ∈ {continue, verify, done}; `done-pending-human`/`blocked`/`budget` → người |
 | `xt.py loop checkpoint` | qua `.claude/hooks/pre-compact.sh` | PreCompact hook | luôn exit 0; ghi `state.json.checkpoint` |
-| `xt.py loop hook-stop` | qua `.claude/hooks/stop-guard.sh` | Stop hook | `decision: block` khi continue/verify; cap 8 lần chặn (`CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`) |
+| `xt.py loop hook-stop` | qua `.claude/hooks/stop-guard.sh` | Stop hook | `decision: block` khi continue/verify (trừ `loop wait` còn hạn — ADR-0120); cap 8 lần chặn (`CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`) |
 | `xt.py loop record` | `xt.py loop record --task T-001 -- <Gate>` | Mỗi task | exit 0; timeout `XT_RECORD_TIMEOUT=1800` |
 | `xt.py loop stats` | `xt.py loop stats --json` | Báo cáo cuối phiên, bàn giao | `first_pass_rate`, `needs_3_plus` ghi vào báo cáo (`LOOP-DESIGN-024`) |
 | `xt.py loop verify` | `xt.py loop verify --all` (không `--all`: chỉ Gate có đầu vào đổi — giữa vòng) | Khi mọi task đã xanh, trước khi dừng (`LOOP-DESIGN-022`) | mọi Gate và lệnh `— Kiểm:` của blueprint exit 0 trên cây hiện tại; `verified.json` khớp dấu vân tay cây và `mode: "all"` (D-084) |
