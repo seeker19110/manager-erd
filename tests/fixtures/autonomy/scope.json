@@ -1112,6 +1112,12 @@
     "AUD-HAR-610",
     "AUD-HAR-611"
    ]
+  },
+  {
+   "reason": "T-5219: cổng commit so đường dẫn vật lý trên Windows Git Bash (621) do tests.test_hooks.CommitGatePathSpellingTest kiểm bằng hook thật và shim `git` đổi cách viết đường dẫn; corpus guard.json chỉ mô phỏng quyết định của guard.py, không mô phỏng được nhánh cổng commit của pre-bash-guard.sh.",
+   "ids": [
+    "AUD-HAR-621"
+   ]
   }
  ]
 }

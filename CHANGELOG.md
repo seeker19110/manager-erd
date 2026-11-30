@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- AUD-HAR-621 (🟠, T-5219): cổng commit của `pre-bash-guard.sh` so đường dẫn ở dạng vật lý (`cd -P && pwd -P`, nhận `C:/`/`C:\` là tuyệt đối) ở cả checkout chính lẫn `same_repo_root`; trước đây Windows Git Bash (`C:/x` của git ≠ `/c/x` của `pwd -P`) coi checkout chính là repo ngoài dự án và bỏ cổng không báo; không chuẩn hoá được thì in cảnh báo. Dự án đích: cài lại harness (`install.py`) để cổng commit chạy trên Git Bash; không phải sửa cấu hình.
+
 ## [3.38.0] - 2026-11-30
 
 Gồm 17 commit kể từ v3.37.0 (#928–#945): trần reviewer ADR-0110 do máy cưỡng chế, tầng `executor-mech`, guard PR nháp, `--closure`/`context --symbols` và bản sửa rà lô. Rà delta `55792307..2d438102` ba lô: 0 🔴; 🟠 615 và 🟢 614/616 chấp nhận có hạn 2027-01-21 (D-661). Đọc các dòng "Dự án đích:" bên dưới trước khi nâng.
