@@ -1,0 +1,129 @@
+"""Nguồn ghi sổ lát (SPEC-slice-ledger §2.3): `requirement` (`loop init`), `task_green` (`loop record`), `pr`/`merged`
+(`pr next`), `artefact`/`deployed` (receipt `deploy`), `incident` (`incident check`). Lệnh có sẵn gọi vào đây; số đo không
+chặn luồng — không có lát thì bỏ qua (như `pr reviewed`), lỗi ghi → cảnh báo stderr; mã thoát của lệnh giữ nguyên. Ghi qua `slice_append` của `xt`
+(chỉ nối thêm, `redact()` từng giá trị, không ghi xuyên liên kết)."""
+
+from __future__ import annotations
+
+import json
+import re
+import sys
+from pathlib import Path
+from types import ModuleType
+from typing import Any
+
+Doc = dict[str, Any]
+SEVERITY_RE = re.compile(r"^\|\s*Mức\s*\|\s*SEV\s*([1-4])\s*\|", re.I | re.M)  # hàng `Mức` của mẫu POST-MORTEM
+
+
+def append(core: ModuleType, base: Path, sid: str | None, kind: str, source: str, ref: str, data: Doc) -> None:
+    """Một sự kiện vào sổ của lát `sid`. Không có lát (ngoài vòng autopilot) → bỏ qua im như `pr reviewed`: lệnh chạy
+    ngoài vòng không phải lỗi; lỗi ghi → cảnh báo stderr, không ném."""
+    if sid and not core.slice_append(base, sid, kind, source, ref, data):
+        print(f"⚠ không ghi được sự kiện `{kind}` {ref} vào sổ lát {sid} (lỗi ghi)", file=sys.stderr)
+
+
+def _event(line: str) -> Doc | None:
+    try:
+        ev = json.loads(line)
+    except ValueError:
+        return None
+    ok = isinstance(ev, dict) and all(isinstance(ev.get(k), str) for k in ("slice", "kind", "ref"))
+    return ev if ok and isinstance(ev.get("data"), dict) else None
+
+
+def events(core: ModuleType, base: Path) -> list[Doc]:
+    """Sự kiện đọc được của mọi sổ lát (dòng hay tệp hỏng bỏ qua) — để không ghi trùng và tìm lát của PR/bản dựng."""
+    folder = core.state_dir(base) / core.SLICES_SUBDIR
+    out: list[Doc] = []
+    for path in sorted(folder.glob("*.jsonl")) if folder.is_dir() else []:
+        try:
+            lines = path.read_text(encoding="utf-8").splitlines()
+        except (OSError, ValueError):
+            continue
+        out += [ev for ev in map(_event, lines) if ev is not None]
+    return out
+
+
+def task_green(core: ModuleType, base: Path, st: Doc, ev: Doc) -> None:
+    """`loop record` xanh đúng Gate của task trong PLAN → sự kiện `task_green` cho lát của task."""
+    plan = st.get("plan")
+    if isinstance(plan, str) and plan:
+        sid = core.slice_of(base / plan, str(ev["task"]))
+        data = {"head": ev["head"], "cmd_sha256": ev["cmd_sha256"]}
+        core.slice_append(base, sid, "task_green", "loop record", str(ev["task"]), data)
+
+
+def on_init(core: ModuleType, base: Path, plan: str) -> None:
+    """`loop init`: mỗi lát còn task mở một sự kiện `requirement` (lát đã có thì thôi). `text` = tiêu đề `### ` của lát;
+    task đứng trước mọi tiêu đề là một lát, `text` = tiêu đề task (bỏ phần Gate)."""
+    path = base / plan
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except (OSError, ValueError):
+        lines = []
+    heading, todo = "", dict[str, str]()
+    for line in lines:
+        if line.startswith("### "):
+            heading = line[4:].strip()
+        elif (m := core.TASK_RE.match(line)) and m["state"] == " ":
+            gate = core.GATE_RE.search(m["rest"])
+            title = (m["rest"][: gate.start()] if gate else m["rest"]).strip(" —-")
+            todo.setdefault(core.slice_of(path, m["id"]), heading or title)
+    known = {ev["slice"] for ev in events(core, base) if ev["kind"] == "requirement"}
+    for sid, text in todo.items():
+        if sid not in known:
+            append(core, base, sid, "requirement", "loop init", sid, {"text": text})
+
+
+def on_pr(core: ModuleType, base: Path, pr: Doc, d: Doc) -> None:
+    """`pr next`: sự kiện `pr` lần đầu thấy PR rồi mỗi lần verdict hay `mergeable` đổi (`mergeable` nuôi
+    `ever_conflicted_pr_rate`); `merged` một lần khi PR đã merge. Lát = lát đã có sự kiện của PR, không thì lát của task
+    có bằng chứng mới nhất (như `pr reviewed`)."""
+    n = str(d.get("pr") or pr.get("number") or "")
+    if not n:
+        return
+    mine = [ev for ev in events(core, base) if ev["ref"] == n and ev["kind"] in ("pr", "review", "merged")]
+    sid = mine[-1]["slice"] if mine else core.current_slice(base)
+    data = {"verdict": d.get("verdict"), "head": str(d.get("head") or ""), "mergeable": pr.get("mergeable")}
+    last = next((ev["data"] for ev in reversed(mine) if ev["kind"] == "pr"), None)
+    if last is None or (last.get("verdict"), last.get("mergeable")) != (data["verdict"], data["mergeable"]):
+        append(core, base, sid, "pr", "pr next", n, data)
+    if pr.get("state") == "MERGED" and not any(ev["kind"] == "merged" for ev in mine):
+        commit = pr.get("mergeCommit")
+        sha = commit.get("oid") if isinstance(commit, dict) else None
+        append(core, base, sid, "merged", "pr next", n, {"merge_sha": sha if isinstance(sha, str) else None})
+
+
+def on_deploy(core: ModuleType, base: Path, receipt: Doc) -> None:
+    """Receipt `deploy`: `artefact` khi lệnh triển khai đã chạy (quay lui chủ động không phải bản mới; cùng digest cùng
+    lát không ghi lại), `deployed` khi bản phục vụ khớp. Lát = lát có `merged` trùng HEAD của bản dựng, không thì lát của
+    task có bằng chứng mới nhất."""
+    subject = receipt.get("subject") or {}
+    digest = str(subject.get("digest") or "")
+    if receipt.get("deploy") is None or not digest:
+        return
+    evs = events(core, base)
+    merged = [
+        ev["slice"] for ev in evs if ev["kind"] == "merged" and ev["data"].get("merge_sha") == subject.get("head")
+    ]
+    sid = merged[-1] if merged else core.current_slice(base)
+    if not any(ev["kind"] == "artefact" and ev["ref"] == digest and ev["slice"] == sid for ev in evs):
+        name = ", ".join(str(a.get("path")) for a in receipt.get("artifacts") or [])
+        append(core, base, sid, "artefact", "deploy", digest, {"name": name})
+    if receipt.get("result") == "deployed":
+        where = f"{core.DEPLOY_LEDGER}@{receipt.get('finished')}"
+        append(core, base, sid, "deployed", "deploy", str(receipt.get("env")), {"digest": digest, "receipt": where})
+
+
+def on_incident(core: ModuleType, base: Path, ref: str, text: str) -> None:
+    """`incident check`: một sự kiện `incident` mỗi post-mortem; `severity` từ hàng `Mức` của mẫu. Mẫu POST-MORTEM chưa có
+    trường PR gây lỗi nên `introduced_by` là null."""
+    m = SEVERITY_RE.search(text)
+    if not m:
+        print(f"⚠ {ref}: thiếu mức SEV1…SEV4 ở hàng `Mức` — không ghi sự cố vào sổ lát", file=sys.stderr)
+        return
+    if any(ev["kind"] == "incident" and ev["ref"] == ref for ev in events(core, base)):
+        return
+    data = {"severity": f"sev{m[1]}", "introduced_by": None}
+    append(core, base, core.current_slice(base), "incident", "incident check", ref, data)

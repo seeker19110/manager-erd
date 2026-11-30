@@ -1477,3 +1477,10 @@
 - Chọn: A: ghi nợ AUD-HAR-622 (🟠) và 623 (🟢) chấp nhận có hạn 2027-01-21
 - Lý do (tiêu chí chất lượng cuối): Bản sửa đã kiểm bằng mô phỏng symlink và bộ biến thể đóng, review sạch 0 đỏ, 21 test cổng commit cũ xanh, không hồi quy Linux; không có runner Windows trong CI, thử thật cần người hoặc máy Windows (tiêu chí 1-2)
 - Đường lùi: Mở lại dòng sổ thành mở và đăng ký task thử thật trên Git Bash
+
+### D-665 · 2026-11-30T04:55:35+00:00 · Sổ lát T-5009: xử lý lệch SPEC và ba câu hỏi mở
+
+- Phương án: (1) A: giữ hành vi hiện tại, ghi giới hạn và nợ có hạn · (2) B: sửa ngay introduced_by, gán lát theo merge_sha và không ghi với --pr-json
+- Chọn: A: giữ hành vi hiện tại, ghi giới hạn và nợ có hạn
+- Lý do (tiêu chí chất lượng cuối): B đổi POST-MORTEM dự án đích (cần cắt bản) và tốn dòng xt.py ở trần; số đo không chặn luồng nên giới hạn ghi rõ là đủ (tiêu chí 1-3)
+- Đường lùi: Mở lại các dòng sổ thành mở và đăng ký task sửa

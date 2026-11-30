@@ -3331,7 +3331,7 @@ def loop_record(
         print(ev["output_tail"][-2000:])
     else:
         _tick_after_green(base, st, task, cmd_str, tick and not ev.get("zero_tests_red", False))
-        _slice_task_green(base, st if clears else {}, ev)  # chỉ lần chạy đúng Gate của task mới vào sổ lát
+        _slices().task_green(sys.modules[__name__], base, st if clears else {}, ev)  # chỉ đúng Gate của task
     return code
 
 
@@ -3387,19 +3387,14 @@ def _redact_values(value: Any) -> Any:
     return value
 
 
-def _slice_task_green(base: Path, st: Dict[str, Any], ev: Dict[str, Any]) -> None:
-    """`loop record` xanh đúng Gate của task trong PLAN → sự kiện `task_green` cho lát của task."""
-    plan = st.get("plan")
-    if isinstance(plan, str) and plan:
-        sid = slice_of(base / plan, str(ev["task"]))
-        slice_append(
-            base,
-            sid,
-            "task_green",
-            "loop record",
-            str(ev["task"]),
-            {"head": ev["head"], "cmd_sha256": ev["cmd_sha256"]},
-        )
+def _slices() -> Any:
+    """`xt_slice`: nguồn ghi sổ lát của các lệnh có sẵn (SPEC-slice-ledger §2.3), nạp cạnh xt.py."""
+    _sibling_imports()
+    try:
+        return importlib.import_module("xt_slice")
+    except ImportError:  # số đo không chặn luồng: thiếu module cạnh xt.py → cảnh báo, các lệnh chạy tiếp không ghi sổ
+        print("⚠ thiếu xt_slice.py cạnh xt.py — không ghi sổ lát", file=sys.stderr)
+        return types.SimpleNamespace(**dict.fromkeys("task_green on_init on_pr on_deploy".split(), lambda *_: None))
 
 
 COST_KEYS = ("id", "usd", "in", "out", "price_in", "price_out", "source", "as_of")
@@ -7946,6 +7941,7 @@ def _pr_rest_details(
         "number": pr.get("number", n),
         **({"title": pr["title"]} if isinstance(pr.get("title"), str) else {}),
         "state": "MERGED" if pr.get("merged") else str(pr.get("state", "")).upper(),
+        **({"mergeCommit": {"oid": pr["merge_commit_sha"]}} if pr.get("merged") and pr.get("merge_commit_sha") else {}),
         "isDraft": bool(pr.get("draft")),
         "mergeable": "MERGEABLE" if mergeable is True else "CONFLICTING" if mergeable is False else "UNKNOWN",
         "mergeStateStatus": merge_state,
@@ -8538,6 +8534,7 @@ def _loop_init(args: argparse.Namespace, base: Path) -> int:
     _init_warnings(args, base)
     for note in notes:
         print(note, file=sys.stderr)
+    _slices().on_init(sys.modules[__name__], base, args.plan)
     print(
         f"✓ Autopilot bật: plan={args.plan} trần={max_iterations} vòng"
         + (f", hạn {deadline}" if deadline else "")
@@ -16374,6 +16371,7 @@ def cmd_deploy_dev(args: argparse.Namespace) -> int:
         timeout = _dev_preflight(base, args.env, config)
         with _dev_lock(base, args.env) as state:
             receipt, ok = _dev_execute(base, state, timeout, args.deploy_cmd == "rollback", args.env, config)
+        _slices().on_deploy(sys.modules[__name__], base, receipt)
     except (DeployError, OSError, ValueError, _ReleaseTreeError) as exc:
         print(f"✗ deploy {args.env}: {exc}", file=sys.stderr)
         return 126 if isinstance(exc, DevGuardDenied) else 2
@@ -19023,6 +19021,7 @@ def cmd_pr(args: argparse.Namespace) -> int:
         return 2
     d, _, rec = _pr_next_state(pr, base)
     _, out = _eval_pr_next(pr, d, rec, base)
+    _slices().on_pr(sys.modules[__name__], base, pr, d)
     if out["action"] == "merge" and d.get("lane") == "derived":  # chỉ steward merge làn derived (ADR-0087)
         out.pop("merge_intent", None)
         out = {**out, "action": "wait", "why": DERIVED_STEWARD, "do": DERIVED_WAIT}
