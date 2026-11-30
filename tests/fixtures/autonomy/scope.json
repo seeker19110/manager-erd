@@ -1124,6 +1124,13 @@
    "ids": [
     "AUD-HAR-628"
    ]
+  },
+  {
+   "reason": "Rà #964: hàm chính sách thuần `xt_resource_policy.allocate` giữ chỗ chuỗi đang chạy (630) và nén `cpu_min` ở serialized_full (631) do tests.test_resource_policy kiểm bằng ca tái hiện trực tiếp; đây là phép tính cấp phát CPU/RAM, không phải quyết định hook/merge của corpus review.json/guard.json.",
+   "ids": [
+    "AUD-HAR-630",
+    "AUD-HAR-631"
+   ]
   }
  ]
 }
