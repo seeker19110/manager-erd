@@ -261,6 +261,66 @@ class ResourcePolicyTest(unittest.TestCase):
         self.assertTrue(all(g == want for g in got))
 
     # --- validation -------------------------------------------------------------------------------------------------
+    # --- AUD-HAR-630: chuỗi đang chạy không được nhận vẫn giữ chỗ ---------------------------------------------------
+    def test_held_but_dropped_blocks_new_in_serialized(self) -> None:  # (a)
+        a = demand("a", mem_fixed_mib=200, workers_held=1)
+        alloc = rp.allocate(budget(4, pool=100, total=1000), [a, demand("b")])
+        self.assertEqual(alloc.mode, rp.SERIALIZED)
+        self.assertEqual(cpus(alloc), [0, 0])
+        self.assertIn(rp.R_DRAIN_REQUIRED, alloc.grants[0].reasons)
+        self.assertIn(rp.DRAIN, alloc.grants[1].reasons)
+
+    def test_held_but_dropped_not_regranted_in_fair(self) -> None:  # (b)
+        x = demand("x", 15, cpu_min=F(15), workers_held=1)
+        a = demand("a", 10, cpu_min=F(10), mem_fixed_mib=300, mem_per_worker_mib=100, workers_held=2)
+        alloc = rp.allocate(budget(20, pool=1000, total=2000), [x, a, demand("b", mem_per_worker_mib=100)])
+        self.assertEqual(alloc.grants[1].cpu, 0)
+        self.assertIn(rp.R_DRAIN_REQUIRED, alloc.grants[1].reasons)
+        self.assertEqual(alloc.grants[2].cpu, 3)  # 20 − 15 − 2 CPU a còn giữ (không phải 5)
+        self.assertLessEqual(alloc.grants[0].mem_mib + alloc.grants[2].mem_mib, 1000 - 500)  # RAM a giữ: 300 + 2 × 100
+
+    def test_held_ram_pressure_uses_reduced_room(self) -> None:
+        a = demand("a", mem_fixed_mib=100, mem_per_worker_mib=100, workers_held=1, cpu_min=F(30))
+        alloc = rp.allocate(budget(20, pool=1000, total=1000), [a, demand("b", mem_per_worker_mib=50)])
+        self.assertEqual(alloc.grants[1].mem_mib, 800)  # 1000 − (100 + 100) giữ → 16 worker × 50
+        self.assertEqual(alloc.grants[1].cpu, 16)
+        self.assertIn(rp.R_RAM_LIMITED, alloc.grants[1].reasons)
+
+    def test_held_unprofiled_still_counts(self) -> None:  # (c)
+        a = demand("a", mem_per_worker_mib=rp.UNKNOWN, mem_service_mib=rp.UNKNOWN, workers_held=2)
+        alloc = rp.allocate(budget(4), [a, demand("b")])
+        self.assertIn(rp.R_NEEDS_PROFILE, alloc.grants[0].reasons)
+        self.assertEqual(cpus(alloc), [0, 0])  # serialized: còn giữ → chưa nhận mới
+        self.assertIn(rp.DRAIN, alloc.grants[1].reasons)
+        fair = rp.allocate(budget(20, ram_bound_per_worker_mib=100), [a, demand("b")])
+        self.assertEqual(fair.grants[1].cpu, 18)  # 2 worker × 1 CPU của a bị trừ
+        held_ok = rp.allocate(budget(4), [demand("a", workers_held=1), demand("b")])
+        self.assertEqual(cpus(held_ok), [4, 0])  # chuỗi đang chạy được nhận: hành vi cũ giữ nguyên
+
+    # --- AUD-HAR-631: CPU nén được ở serialized_full -----------------------------------------------------------------
+    def test_serialized_squeezes_cpu_min_to_capacity(self) -> None:
+        for c, low in ((F(1, 2), 1), (F(7, 2), 4)):
+            with self.subTest(c=c):
+                alloc = rp.allocate(budget(c), [demand("a", cpu_min=F(low))])
+                self.assertEqual(cpus(alloc), [c])
+                self.assertNotIn(rp.R_INFEASIBLE, alloc.grants[0].reasons)
+        ram = rp.allocate(budget(F(1, 2), pool=10, total=10), [demand("a", cpu_min=F(1), mem_fixed_mib=11)])
+        self.assertIn(rp.R_INFEASIBLE, ram.grants[0].reasons)
+        fair = rp.allocate(budget(8, b_cpu=5), [demand("a", cpu_min=F(6))])
+        self.assertIn(rp.R_INFEASIBLE, fair.grants[0].reasons)  # chế độ chia sẻ không nén
+
+    # --- AUD-HAR-632 / 633 -------------------------------------------------------------------------------------------
+    def test_ram_env_huge_digit_string(self) -> None:
+        env = {rp.RAM_ENV: "9" * 5000}
+        self.assertIsNone(rp.ram_bound_from_env(env, managed=False))
+        with self.assertRaises(rp.PolicyError):
+            rp.ram_bound_from_env(env, managed=True)
+
+    def test_cpu_useful_clamped_by_cpu_max(self) -> None:
+        alloc = rp.allocate(budget(20), [demand("a", 20, cpu_max=F(3))])
+        self.assertEqual((alloc.grants[0].cpu, alloc.grants[0].workers), (3, 3))
+        self.assertIn(rp.R_CAPPED, alloc.grants[0].reasons)
+
     def test_allocate_rejects_bad_call(self) -> None:
         with self.assertRaisesRegex(rp.PolicyError, "trùng session_id"):
             rp.allocate(budget(8), [demand("a"), demand("a")])
