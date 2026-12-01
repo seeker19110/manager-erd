@@ -595,7 +595,7 @@ class OwnerTest(unittest.TestCase):
         self.f.rename(tray / self.f.name)
         with mock.patch.object(cs, "PROC", self.proc.root), mock.patch.object(cs, "plain", return_value=0) as plain:
             self.assertEqual(cs.run(["true"], env, False), 0)
-            plain.assert_called_once_with(["true"], env)
+            plain.assert_called_once_with(["true"], env, True)  # True: chuyển tín hiệu (không phải --same-group)
             with (  # không phụ thuộc số lõi máy hay hạn mức cgroup (container --cpus=1)
                 mock.patch.object(os, "sched_getaffinity", return_value={0, 1, 2, 3}),
                 mock.patch.object(cs, "quota", return_value=None),

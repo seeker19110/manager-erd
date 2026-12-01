@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import time
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -100,6 +101,54 @@ class FieldTriggerTest(TmpRepoCase):
         self.assertEqual(run_main("perf", "field-export")[0], 2)
         cfg.write_text("field_export: true\n")
         self.assertEqual(run_main("perf", "field-export")[0], 2)
+
+    def test_export_interrupt_stops_whole_group(self):
+        # Review #990: Ctrl-C (KeyboardInterrupt) giữa lúc chờ `field_export` → dừng cả nhóm rồi ném tiếp, như Gate.
+        pid = self.repo / "kid.pid"
+        self.commit_files({"xt.yaml": "field_export: sleep 300 & echo $! > kid.pid; wait\n"}, 1)
+        real = subprocess.Popen.wait
+        first: list[bool] = []
+
+        def wait(proc: subprocess.Popen, timeout: float | None = None) -> int:
+            if not first and "kid.pid" in str(proc.args):  # lần chờ của export: đợi cháu khởi động rồi giả lập Ctrl-C
+                first.append(True)
+                for _ in range(1200):  # chống treo (~60 s)
+                    if pid.exists() and pid.read_text().strip():
+                        break
+                    time.sleep(0.05)
+                raise KeyboardInterrupt
+            return real(proc, timeout)
+
+        with mock.patch.object(subprocess.Popen, "wait", wait), self.assertRaises(KeyboardInterrupt):
+            run_main("perf", "field-export")
+        self.assert_gone(pid)
+
+    def assert_gone(self, pid: Path) -> None:
+        """Cháu (`sleep 300`, dài hơn hạn chống treo) đã thoát; còn sống → đỏ, cleanup vẫn giết nó."""
+        kid = int(pid.read_text())
+        self.addCleanup(lambda: subprocess.run(["kill", "-9", str(kid)], capture_output=True, check=False))
+        stat = Path(f"/proc/{kid}/stat")
+
+        def gone() -> bool:  # đã thoát (zombie chờ thu hồi hay đã biến mất)
+            try:
+                return stat.read_text().split(")")[-1].split()[0] == "Z"
+            except OSError:
+                return True
+
+        for _ in range(1200):  # chống treo (~60 s): cháu đã nhận SIGTERM, chờ nó thoát
+            if gone():
+                break
+            time.sleep(0.05)
+        self.assertTrue(gone(), "cháu của field_export còn chạy sau khi dừng")
+
+    def test_export_timeout_stops_whole_group(self):
+        # T-5245: hết giờ dừng cả nhóm tiến trình (cả cháu chạy nền), không chỉ tiến trình con trực tiếp.
+        pid = self.repo / "kid.pid"
+        self.commit_files({"xt.yaml": "field_export: sleep 300 & echo $! > kid.pid; wait\n"}, 1)
+        with mock.patch.object(field, "EXPORT_TIMEOUT", 1):
+            rc, _, err = run_main("perf", "field-export")
+        self.assertEqual(rc, 2, err)
+        self.assert_gone(pid)
 
     def test_raw_metrics_bind_receipt_and_revalidate_before_publication(self):
         start = (self.now - dt.timedelta(hours=2)).isoformat()
