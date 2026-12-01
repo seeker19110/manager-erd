@@ -14,6 +14,7 @@ import resource
 import shlex
 import subprocess
 import sys
+import tempfile
 import time
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
@@ -274,8 +275,26 @@ def tree_snapshot(rows: Mapping[int, ProcRow], root: int) -> tuple[int, float, s
     return len(seen), sum(rows[p][2] for p in seen) * PAGE_BYTES / 1048576, label
 
 
-def watch(proc: subprocess.Popen[bytes], start: float, interval: float, read: Reader, ls: Listing) -> list[Point]:
-    """Chờ `proc` xong, cứ `interval` giây chụp cây tiến trình một lần; lệnh ngắn hơn khoảng đó thì không có điểm nào."""
+def phase_name(read: Reader, phase_file: str | None) -> str:
+    """Tên pha lệnh đo tự khai (launcher ghi vào `XT_PHASE_FILE`); không có tệp/chưa ghi/không đọc được → rỗng."""
+    if phase_file is None:
+        return ""
+    try:
+        return read(phase_file).strip()
+    except OSError:
+        return ""
+
+
+def watch(
+    proc: subprocess.Popen[bytes],
+    start: float,
+    interval: float,
+    read: Reader,
+    ls: Listing,
+    phase_file: str | None = None,
+) -> list[Point]:
+    """Chờ `proc` xong, cứ `interval` giây chụp cây tiến trình một lần; lệnh ngắn hơn khoảng đó thì không có điểm nào.
+    Nhãn pha là tên pha lệnh đo tự khai nếu có, không thì tên tiến trình con trực tiếp."""
     points: list[Point] = []
     while True:
         try:
@@ -284,7 +303,7 @@ def watch(proc: subprocess.Popen[bytes], start: float, interval: float, read: Re
         except subprocess.TimeoutExpired:
             snap = tree_snapshot(proc_table(read, ls), proc.pid)
             if snap is not None:
-                points.append((time.monotonic() - start, *snap))
+                points.append((time.monotonic() - start, snap[0], snap[1], phase_name(read, phase_file) or snap[2]))
 
 
 def phases_of(points: Sequence[Point]) -> list[dict[str, Any]]:
@@ -317,12 +336,15 @@ def run_sample(
 ) -> dict[str, Any]:
     """Chạy `argv` một lần, trả một mẫu đủ `SAMPLE_KEYS`; đầu ra của lệnh bị bỏ (chỉ đo)."""
     before_psi, before_t, start = psi_snapshot(read), os.times(), time.monotonic()
-    with subprocess.Popen(list(argv), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as proc:
-        try:
-            points = watch(proc, start, interval, read, ls)
-        except BaseException:  # Ctrl-C/ngoại lệ: không để lệnh đo mồ côi (`Popen.__exit__` không kill, khác `run`)
-            proc.kill()
-            raise
+    with tempfile.TemporaryDirectory(prefix="xt-baseline-") as tmp:
+        phase_file = str(Path(tmp) / "phase")
+        env = {**os.environ, "XT_PHASE_FILE": phase_file}
+        with subprocess.Popen(list(argv), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env) as proc:
+            try:
+                points = watch(proc, start, interval, read, ls, phase_file)
+            except BaseException:  # Ctrl-C/ngoại lệ: không để lệnh đo mồ côi (`Popen.__exit__` không kill, khác `run`)
+                proc.kill()
+                raise
     code = proc.returncode
     wall, after_t = time.monotonic() - start, os.times()
     cpu = (after_t.children_user - before_t.children_user) + (after_t.children_system - before_t.children_system)

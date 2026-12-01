@@ -205,6 +205,24 @@ class TreeTests(unittest.TestCase):
             points = rb.watch(proc, 10.0, 1.0, fake_reader({}), lambda _: [])
         self.assertEqual([p[:2] for p in points], [(2.0, 1)])
 
+    def test_phase_name_prefers_launcher_declaration(self) -> None:
+        self.assertEqual(rb.phase_name(fake_reader({"/p": " lint\n"}), "/p"), "lint")
+        self.assertEqual(rb.phase_name(fake_reader({}), "/p"), "")  # chưa ghi
+        self.assertEqual(rb.phase_name(fake_reader({"/p": "x"}), None), "")  # không có tệp pha
+        proc = mock.Mock(pid=5)
+        proc.wait.side_effect = [subprocess.TimeoutExpired("x", 1), None]
+        with (
+            mock.patch.object(rb, "proc_table", return_value={5: (1, "sh", 10)}),
+            mock.patch.object(time, "monotonic", return_value=12.0),
+        ):
+            points = rb.watch(proc, 10.0, 1.0, fake_reader({"/p": "typecheck"}), lambda _: [], "/p")
+        self.assertEqual(points[0][3], "typecheck")
+
+    def test_run_sample_hands_the_command_a_phase_file(self) -> None:
+        code = "import os,sys; sys.exit(0 if os.environ.get('XT_PHASE_FILE') else 1)"
+        sample = rb.run_sample([sys.executable, "-c", code], 1.0, fake_reader({}))
+        self.assertEqual(sample["exit_code"], 0)
+
     def test_phases_merge_consecutive_labels(self) -> None:
         pts: list[rb.Point] = [(1.0, 2, 5.0, "a"), (2.0, 2, 6.0, "a"), (3.0, 3, 9.0, "b")]
         self.assertEqual(

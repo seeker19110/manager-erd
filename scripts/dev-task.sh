@@ -67,6 +67,9 @@ YAML="$ROOT/xt.yaml"
 FRAMEWORK_PYTHON="${XT_FRAMEWORK_PYTHON:-python3}"
 
 log() { printf '[dev-task] %s\n' "$*" >&2; }
+phase() { # $1=tên pha → ghi vào tệp công cụ đo chỉ định (XT_PHASE_FILE, xt_resource_baseline.py); vắng/lỗi ghi → bỏ qua
+  [ -z "${XT_PHASE_FILE:-}" ] || printf '%s' "$1" >"$XT_PHASE_FILE" 2>/dev/null || true
+}
 py_floor_ok() { # $1=trình thông dịch → 0 khi là CPython ≥ 3.13 (ADR-0094)
   "$1" -c 'import sys; raise SystemExit(not (sys.implementation.name == "cpython" and sys.version_info[:2] >= (3, 13)))' 2>/dev/null
 }
@@ -346,6 +349,7 @@ guard_ok_all() { # $@=lệnh -> 126 nếu guard cấm lệnh nào, 0 nếu đư�
 }
 guard_turn() { # $@=task -> 0 nếu mọi lệnh phân giải được của lượt được chạy; 126 (kèm log) nếu guard cấm/runtime sai
   local t c; local -a cmds=()
+  phase guard
   for t in "$@"; do c="$(resolve "$t")"; [ -n "$c" ] && cmds+=("$c"); done
   [ "${#cmds[@]}" -gt 0 ] || return 0
   guard_ok_all "${cmds[@]}" && return 0 # gọi thẳng, không ống: GUARDED_CMDS phải đặt ở shell này, không phải subshell
@@ -385,6 +389,7 @@ run_task() { # $1=task -> chạy; 0 nếu ok hoặc no-op, khác 0 nếu lệnh 
   if loop_noop "$1" "$cmd"; then return 3; fi
   if [ -z "$cmd" ]; then log "skip: chưa cấu hình/dò được '$1'"; return 0; fi
   RAN=$((RAN + 1))
+  phase "$1"
   log "run [$1]: $cmd"
   guard_cached "$cmd" || guard_ok "$cmd" || return 126
   # pipefail cho chính lệnh khai báo: `set -o pipefail` ở trên không truyền vào `bash -c` mới, nên
@@ -781,7 +786,7 @@ case "$TASK" in
     else guard_turn format_check lint typecheck "$FT"; fi || exit 126
     for t in format_check lint typecheck "$FT"; do
       if [ "$t" = test-all ]; then
-        RAN=$((RAN + 1)); log "run [test-all]: mọi lớp test qua test_list/test_unit, không coverage (XT_GATE_ALL_TESTS=1)"
+        RAN=$((RAN + 1)); phase test-all; log "run [test-all]: mọi lớp test qua test_list/test_unit, không coverage (XT_GATE_ALL_TESTS=1)"
         ( unset XT_GATE_ALL_TESTS; test_shard 1 1 ) # không rò cờ vào test con: test của chính gate-fast đọc cờ này
       else
         run_task "$t"
