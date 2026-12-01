@@ -1597,3 +1597,10 @@
 - Chọn: Commit manifest JSON (vài KB, đã gồm pha/đỉnh), không lưu trace thô theo từng lần chụp; giữ vĩnh viễn trong git
 - Lý do (tiêu chí chất lượng cuối): (1) manifest là bằng chứng của số trong báo cáo nên phải truy được sau này, và đã qua che bí mật xt.redact; (2) đường lùi dễ vì file nhỏ, xoá bằng commit; (3) không lưu trace theo từng lần chụp nên không phình repo và không có dữ liệu cá nhân; số vẫn đủ dựng lại bảng báo cáo.
 - Đường lùi: Xoá research/data/resource-baseline hoặc chuyển sang kho ngoài; sửa báo cáo trỏ lại.
+
+### D-682 · 2026-12-01T09:14:03+00:00 · Mức thấp nhất của ma trận đo baseline CPU của T-5241 là 4 CPU hay 6 CPU?
+
+- Phương án: (1) Giữ 4 CPU và máy lớn (D-680) · (2) 6 CPU và máy lớn (20 CPU), thay 4 CPU
+- Chọn: 6 CPU và máy lớn (20 CPU), thay 4 CPU
+- Lý do (tiêu chí chất lượng cuối): Chủ dự án (2026-12-01): 6 CPU là mức tối thiểu cần hỗ trợ; đã có số gate ở 4 và 20 CPU, số 4 CPU giữ làm tham chiếu không làm mốc nghiệm thu; cần đo gate ở 6 CPU bằng bản công cụ có lấy mẫu cây.
+- Đường lùi: Quay về 4 CPU: sửa lại tiêu chí T-5241 của SPEC-resource-budget và mục T-5241/T-5244 của PLAN-resource thành 4 CPU và máy lớn (D-680); D-682 thay D-680 ở mức thấp nhất, mọi phần khác của D-680 (bỏ 1/2/3) giữ nguyên.
