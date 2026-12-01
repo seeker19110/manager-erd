@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import runpy
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -72,6 +73,19 @@ class GrantTests(unittest.TestCase):
         self.assertEqual(rb.cgroup_cpus(fake_reader({"/sys/fs/cgroup/cpu.max": "max 100000\n"})), rb.UNKNOWN)
         self.assertEqual(rb.cgroup_cpus(fake_reader({})), rb.UNKNOWN)
 
+    def test_cgroup_zero_period_is_unknown_not_crash(self) -> None:
+        self.assertEqual(rb.cgroup_cpus(fake_reader({"/sys/fs/cgroup/cpu.max": "100 0\n"})), rb.UNKNOWN)
+
+    def test_cgroup_path_with_dotdot_reads_only_root(self) -> None:
+        read = fake_reader(
+            {
+                "/proc/self/cgroup": "0::/../../a\n",
+                "/sys/fs/cgroup/../../a/cpu.max": "100000 100000\n",
+                "/sys/fs/cgroup/cpu.max": "200000 100000\n",
+            }
+        )
+        self.assertEqual(rb.cgroup_cpus(read), 2.0)
+
     def test_applied_grant_counts_affinity(self) -> None:
         with mock.patch.object(os, "sched_getaffinity", return_value={0, 1, 2}):
             grant = rb.applied_grant(fake_reader({}))
@@ -108,12 +122,26 @@ class HostTests(unittest.TestCase):
 
 
 class ConditionTests(unittest.TestCase):
-    def test_power_online_reads_first_present_supply(self) -> None:
-        self.assertIs(rb.power_online(fake_reader({"/sys/class/power_supply/AC1/online": "1\n"})), True)
-        self.assertIs(rb.power_online(fake_reader({"/sys/class/power_supply/AC/online": "0\n"})), False)
+    def test_power_online_any_mains_supply_online(self) -> None:
+        files = {
+            "/sys/class/power_supply/AC/type": "Mains\n",
+            "/sys/class/power_supply/AC/online": "0\n",
+            "/sys/class/power_supply/ucsi-source-psy-1/type": "Mains\n",  # USB-C
+            "/sys/class/power_supply/ucsi-source-psy-1/online": "1\n",
+            "/sys/class/power_supply/BAT1/type": "Battery\n",
+        }
+        names = ["BAT1", "AC", "ucsi-source-psy-1"]
+        self.assertIs(rb.power_online(fake_reader(files), lambda _: names), True)
+        self.assertIs(rb.power_online(fake_reader(files), lambda _: ["AC", "BAT1"]), False)
 
-    def test_power_online_unknown_without_supply(self) -> None:
-        self.assertEqual(rb.power_online(fake_reader({})), rb.UNKNOWN)
+    def test_power_online_unknown_without_mains_supply(self) -> None:
+        self.assertEqual(rb.power_online(fake_reader({}), lambda _: ["AC1"]), rb.UNKNOWN)  # không đọc được type
+        self.assertEqual(rb.power_online(fake_reader({}), lambda _: []), rb.UNKNOWN)
+
+        def boom(_: str) -> list[str]:
+            raise OSError
+
+        self.assertEqual(rb.power_online(fake_reader({}), boom), rb.UNKNOWN)
 
     def test_conditions_mark_unset_tray_env(self) -> None:
         got = rb.conditions({"XT_CPU_SHARE": "off"}, fake_reader({}))
@@ -126,10 +154,90 @@ class ConditionTests(unittest.TestCase):
         self.assertEqual(set(manifest["conditions"]), {"tray_env", "power_online"})
 
 
+def stat_line(pid: int, comm: str, ppid: int, rss_pages: int) -> str:
+    """Dòng /proc/<pid>/stat đủ trường: sau `)` là state, ppid, 19 số 0 rồi RSS ở chỉ số 21."""
+    return f"{pid} ({comm}) S {ppid} " + " ".join(["0"] * 19) + f" {rss_pages} 0 0\n"
+
+
+class TreeTests(unittest.TestCase):
+    def test_proc_table_parses_comm_with_spaces_and_parens(self) -> None:
+        read = fake_reader(
+            {"/proc/10/stat": stat_line(10, "a b) c", 1, 7), "/proc/11/stat": stat_line(11, "py", 10, 9)}
+        )
+        rows = rb.proc_table(read, lambda _: ["10", "self", "11", "12", "13"])
+        self.assertEqual(rows, {10: (1, "a b) c", 7), 11: (10, "py", 9)})
+
+    def test_proc_table_skips_malformed_and_survives_listing_error(self) -> None:
+        read = fake_reader({"/proc/5/stat": "5 (x) S 1\n", "/proc/6/stat": "6 (y) S notnum " + "0 " * 30})
+        self.assertEqual(rb.proc_table(read, lambda _: ["5", "6"]), {})
+
+        def boom(_: str) -> list[str]:
+            raise OSError
+
+        self.assertEqual(rb.proc_table(read, boom), {})
+
+    def test_tree_snapshot_sums_descendants_and_labels_direct_children(self) -> None:
+        rows = {
+            10: (1, "sh", 100),
+            11: (10, "python", 200),
+            12: (10, "ruff", 300),
+            13: (11, "x", 50),
+            99: (1, "o", 999),
+        }
+        procs, rss, label = rb.tree_snapshot(rows, 10) or (0, 0.0, "")
+        self.assertEqual((procs, label), (4, "python,ruff"))
+        self.assertAlmostEqual(rss, 650 * rb.PAGE_BYTES / 1048576)
+
+    def test_tree_snapshot_edge_cases(self) -> None:
+        self.assertIsNone(rb.tree_snapshot({}, 10))
+        self.assertEqual((rb.tree_snapshot({10: (1, "sh", 1)}, 10) or (0, 0.0, ""))[2], "-")
+        cyc = rb.tree_snapshot({1: (2, "a", 1), 2: (1, "b", 1)}, 1)  # pid tái dùng tạo vòng: không treo
+        self.assertEqual((cyc or (0,))[0], 2)
+
+    def test_watch_collects_points_until_exit(self) -> None:
+        proc = mock.Mock(pid=5)
+        proc.wait.side_effect = [subprocess.TimeoutExpired("x", 1), subprocess.TimeoutExpired("x", 1), None]
+        tables = [{5: (1, "sh", 10)}, {}]  # lần chụp thứ hai: gốc đã biến mất, bỏ điểm
+        with (
+            mock.patch.object(rb, "proc_table", side_effect=tables),
+            mock.patch.object(time, "monotonic", return_value=12.0),
+        ):
+            points = rb.watch(proc, 10.0, 1.0, fake_reader({}), lambda _: [])
+        self.assertEqual([p[:2] for p in points], [(2.0, 1)])
+
+    def test_phases_merge_consecutive_labels(self) -> None:
+        pts: list[rb.Point] = [(1.0, 2, 5.0, "a"), (2.0, 2, 6.0, "a"), (3.0, 3, 9.0, "b")]
+        self.assertEqual(
+            rb.phases_of(pts),
+            [{"label": "a", "start_s": 1.0, "end_s": 2.0}, {"label": "b", "start_s": 3.0, "end_s": 3.0}],
+        )
+
+    def test_metrics_unknown_without_points_and_peaks_with(self) -> None:
+        self.assertEqual(
+            rb.tree_metrics([]), {"peak_tree_rss_mib": rb.UNKNOWN, "peak_procs": rb.UNKNOWN, "phases": rb.UNKNOWN}
+        )
+        got = rb.tree_metrics([(1.0, 2, 5.04, "a"), (2.0, 7, 9.26, "b")])
+        self.assertEqual((got["peak_tree_rss_mib"], got["peak_procs"]), (9.3, 7))
+
+    def test_real_run_samples_tree_and_manifest_records_scope(self) -> None:
+        manifest = rb.build_manifest("t", [sys.executable, "-c", "import time; time.sleep(0.5)"], 1, interval=0.05)
+        sample = manifest["samples"][0]
+        self.assertIsInstance(sample["peak_tree_rss_mib"], float)
+        self.assertGreaterEqual(sample["peak_procs"], 1)
+        self.assertIsInstance(sample["phases"], list)
+        self.assertEqual(manifest["peak_tree_scope"], "process_tree_sampled")
+        self.assertEqual(manifest["sampling_interval_s"], 0.05)
+        self.assertEqual(rb.validate_manifest(manifest), [])
+
+    def test_main_rejects_non_positive_interval(self) -> None:
+        with self.assertRaises(SystemExit), mock.patch.object(sys, "stderr"):
+            rb.main(["--label", "x", "--interval", "0", "--out", "/dev/null", "--", "true"])
+
+
 class SampleTests(unittest.TestCase):
     def test_sample_has_all_keys(self) -> None:
         sample = rb.run_sample([sys.executable, "-c", "pass"], 1.0, fake_reader({}))
-        self.assertEqual(set(sample), set(rb.SAMPLE_KEYS))
+        self.assertEqual(set(sample), set(rb.SAMPLE_KEYS) | {"peak_tree_rss_mib", "peak_procs", "phases"})
         self.assertEqual(sample["exit_code"], 0)
         self.assertEqual(sample["psi_delta_us"]["cpu"], rb.UNKNOWN)
 
@@ -193,9 +301,29 @@ class ManifestTests(unittest.TestCase):
         self.assertNotIn("pw12345", json.dumps(got))
         self.assertEqual(got[0], "true")
 
-    def test_unsplittable_redaction_keeps_one_masked_item(self) -> None:
-        with mock.patch.object(xt, "redact", return_value='echo "unbalanced ***'):
-            self.assertEqual(rb.redacted_command(["echo", "x"]), ['echo "unbalanced ***'])
+    def test_quoted_values_with_spaces_stay_redacted(self) -> None:
+        cases = [
+            ["sh", "-c", "API_KEY='abc defghi' make test"],
+            ["tool", "api_key='abc defghi'"],
+            ["tool", "secret: 'it\"s hiddenTail'"],
+        ]
+        for argv in cases:
+            with self.subTest(argv=argv):
+                text = json.dumps(rb.redacted_command(argv))
+                self.assertNotIn("defghi", text)
+                self.assertNotIn("hiddenTail", text)
+
+    def test_secret_flag_masks_whole_next_item_even_with_odd_quote(self) -> None:
+        got = rb.redacted_command(["tool", "--token", "a'bcdefgh", "--api-key", "zzTopSecret", "--name", "ok"])
+        self.assertNotIn("bcdefgh", json.dumps(got))
+        self.assertNotIn("zzTopSecret", json.dumps(got))
+        self.assertEqual(got[-2:], ["--name", "ok"])
+
+    def test_unsplittable_redaction_keeps_argv_structure(self) -> None:
+        with mock.patch.object(xt, "redact", side_effect=lambda text: text.replace("S3CRET", "***")):
+            # lượt nối trả chuỗi nháy lẻ → không tách được → trả danh sách đã che từng phần tử, không gộp
+            with mock.patch.object(shlex, "split", side_effect=ValueError):
+                self.assertEqual(rb.redacted_command(["tool", "k=S3CRET"]), ["tool", "k=***"])
 
     def test_committed_manifests_are_valid(self) -> None:
         for path in sorted((ROOT / "research/data/resource-baseline").glob("*.json")):
@@ -226,9 +354,10 @@ class CliTests(unittest.TestCase):
             with mock.patch.object(sys, "stderr"):
                 code = rb.main(["--label", "x", "--out", str(out), "cmd"])
             self.assertFalse(out.exists())
+            self.assertTrue(out.with_name("m.json.invalid").exists())
         self.assertEqual(code, 1)
 
-    def test_failing_command_writes_no_manifest(self) -> None:
+    def test_failing_command_keeps_samples_only_as_invalid(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "m.json"
             with mock.patch.object(sys, "stderr"):
@@ -248,6 +377,8 @@ class CliTests(unittest.TestCase):
                 )
             self.assertEqual(code, 1)
             self.assertFalse(out.exists())
+            invalid = json.loads(out.with_name("m.json.invalid").read_text(encoding="utf-8"))
+            self.assertEqual(invalid["samples"][0]["exit_code"], 3)
 
     def test_script_runs_under_isolated_mode(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

@@ -1,0 +1,147 @@
+{
+  "schema": 1,
+  "label": "cpu20-gate-tree",
+  "sha": "6683fe1a2d17e2e88f14940a1e0c324ea9f1fb01",
+  "host": {
+    "kernel": "6.18.33.1-microsoft-standard-WSL2",
+    "boot_id": "4c6ff900-0e1c-478e-b94d-82881cdc90d1",
+    "mem_total_mib": 19998
+  },
+  "toolchain": {
+    "python": "3.15.2"
+  },
+  "applied_grant": {
+    "cpus_affinity": 20,
+    "cgroup_cpus": "unknown"
+  },
+  "conditions": {
+    "tray_env": {
+      "XT_CPU_SHARE": "unset",
+      "XT_CPU_RESERVE": "unset",
+      "XT_CPU_SLOTS": "unset",
+      "XT_JOBS": "unset",
+      "CI": "unset"
+    },
+    "power_online": true
+  },
+  "command": [
+    "scripts/dev-task.sh",
+    "gate"
+  ],
+  "formulas": {
+    "cpu_seconds": "children_user + children_system (os.times, mỗi mẫu)",
+    "cpu_utilization": "cpu_seconds / (wall_seconds * applied_cpus)",
+    "psi_delta_us": "total sau - total trước, dòng `some` của /proc/pressure/{cpu,memory,io}",
+    "peak_rss_mib": "ru_maxrss(RUSAGE_CHILDREN)/1024; RSS lớn nhất của MỘT tiến trình con, luỹ kế qua các mẫu; không cộng các tiến trình song song",
+    "peak_tree_rss_mib": "max theo lần lấy mẫu của tổng RSS (trang × cỡ trang) cả cây tiến trình con từ /proc/<pid>/stat; lấy mẫu mỗi `sampling_interval_s` giây nên có thể hụt đỉnh ngắn hơn khoảng đó; không đo được → unknown",
+    "peak_procs": "max theo lần lấy mẫu của số tiến trình trong cây (gồm gốc)",
+    "phases": "dạng gần đúng: đoạn liên tiếp có cùng tập tên tiến trình con trực tiếp của lệnh đo; `-` là không có con; không tách được chờ mạng/setup (cần nhãn pha từ launcher)"
+  },
+  "peak_scope": "single_process",
+  "peak_tree_scope": "process_tree_sampled",
+  "sampling_interval_s": 1.0,
+  "samples": [
+    {
+      "exit_code": 0,
+      "wall_seconds": 618.336,
+      "cpu_seconds": 6020.68,
+      "cpu_utilization": 0.487,
+      "peak_rss_mib": 2868.7,
+      "peak_tree_rss_mib": 6459.3,
+      "peak_procs": 2932,
+      "phases": [
+        {
+          "label": "bash",
+          "start_s": 1.003,
+          "end_s": 4.009
+        },
+        {
+          "label": "bash,git",
+          "start_s": 5.013,
+          "end_s": 23.094
+        },
+        {
+          "label": "bash,git,sleep",
+          "start_s": 24.101,
+          "end_s": 105.892
+        },
+        {
+          "label": "bash,git,sh,sleep",
+          "start_s": 106.907,
+          "end_s": 357.665
+        },
+        {
+          "label": "bash,git,python3,sh,sleep",
+          "start_s": 358.686,
+          "end_s": 358.686
+        },
+        {
+          "label": "bash,git,sh,sleep",
+          "start_s": 359.708,
+          "end_s": 468.918
+        },
+        {
+          "label": "bash,git,python3,sh,sleep",
+          "start_s": 469.963,
+          "end_s": 577.868
+        },
+        {
+          "label": "bash,git,python3,sh,sleep,vitest-watchdog",
+          "start_s": 578.917,
+          "end_s": 617.545
+        }
+      ],
+      "psi_delta_us": {
+        "cpu": 51700107,
+        "memory": 1,
+        "io": 300395
+      }
+    },
+    {
+      "exit_code": 0,
+      "wall_seconds": 620.152,
+      "cpu_seconds": 6043.3,
+      "cpu_utilization": 0.487,
+      "peak_rss_mib": 2872.6,
+      "peak_tree_rss_mib": 6435.8,
+      "peak_procs": 2925,
+      "phases": [
+        {
+          "label": "bash",
+          "start_s": 1.003,
+          "end_s": 4.009
+        },
+        {
+          "label": "bash,git",
+          "start_s": 5.013,
+          "end_s": 24.109
+        },
+        {
+          "label": "bash,git,sleep",
+          "start_s": 25.117,
+          "end_s": 106.923
+        },
+        {
+          "label": "bash,git,sh,sleep",
+          "start_s": 107.932,
+          "end_s": 471.986
+        },
+        {
+          "label": "bash,git,python3,sh,sleep",
+          "start_s": 473.029,
+          "end_s": 579.986
+        },
+        {
+          "label": "bash,git,python3,sh,sleep,vitest-watchdog",
+          "start_s": 581.043,
+          "end_s": 619.556
+        }
+      ],
+      "psi_delta_us": {
+        "cpu": 52275771,
+        "memory": 0,
+        "io": 146178
+      }
+    }
+  ]
+}

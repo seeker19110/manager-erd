@@ -34,11 +34,25 @@ FORMULAS: Final = {
     "cpu_utilization": "cpu_seconds / (wall_seconds * applied_cpus)",
     "psi_delta_us": "total sau - total trước, dòng `some` của /proc/pressure/{cpu,memory,io}",
     "peak_rss_mib": "ru_maxrss(RUSAGE_CHILDREN)/1024; RSS lớn nhất của MỘT tiến trình con, luỹ kế qua các mẫu; không cộng các tiến trình song song",
+    "peak_tree_rss_mib": "max theo lần lấy mẫu của tổng RSS (trang × cỡ trang) cả cây tiến trình con từ /proc/<pid>/stat; "
+    "lấy mẫu mỗi `sampling_interval_s` giây nên có thể hụt đỉnh ngắn hơn khoảng đó; không đo được → unknown",
+    "peak_procs": "max theo lần lấy mẫu của số tiến trình trong cây (gồm gốc)",
+    "phases": "dạng gần đúng: đoạn liên tiếp có cùng tập tên tiến trình con trực tiếp của lệnh đo; `-` là không có con; "
+    "không tách được chờ mạng/setup (cần nhãn pha từ launcher)",
 }
 PEAK_SCOPE: Final = "single_process"
+PEAK_TREE_SCOPE: Final = "process_tree_sampled"
+INTERVAL: Final = 0.5
+PAGE_BYTES: Final = os.sysconf("SC_PAGE_SIZE")
+SECRET_FLAG_RE: Final = re.compile(
+    r"--?(?:[\w-]*(?:password|passwd|token|secret|api-?key|key)[\w-]*|u|user)", re.IGNORECASE
+)  # cờ đứng riêng, giá trị ở phần tử kế
 PSI_RE: Final = re.compile(r"^some .*\btotal=(\d+)", re.M)
 SAMPLE_KEYS: Final = ("exit_code", "wall_seconds", "cpu_seconds", "cpu_utilization", "peak_rss_mib", "psi_delta_us")
 Reader = Callable[[str], str]
+Listing = Callable[[str], Sequence[str]]
+ProcRow = tuple[int, str, int]  # ppid, comm, RSS (trang)
+Point = tuple[float, int, float, str]  # giây từ lúc bắt đầu, số tiến trình, tổng RSS MiB, nhãn pha
 
 
 def read_text(path: str) -> str:
@@ -72,7 +86,7 @@ def cgroup_quota(path: str, read: Reader) -> float | None:
     try:
         quota, period = read(f"/sys/fs/cgroup{path}/cpu.max").split()
         return int(quota) / int(period)
-    except (OSError, ValueError):
+    except (OSError, ValueError, ZeroDivisionError):
         return None
 
 
@@ -83,6 +97,8 @@ def cgroup_cpus(read: Reader = read_text) -> float | str:
         line = next(ln for ln in read("/proc/self/cgroup").splitlines() if ln.startswith("0::"))
         path = line[3:].strip().rstrip("/")
     except (OSError, StopIteration):
+        path = ""
+    if ".." in path.split("/"):  # không đọc ra ngoài cgroupfs
         path = ""
     quotas: list[float] = []
     while True:
@@ -131,38 +147,129 @@ def host_info(read: Reader = read_text) -> dict[str, Any]:
 
 
 TRAY_ENV: Final = ("XT_CPU_SHARE", "XT_CPU_RESERVE", "XT_CPU_SLOTS", "XT_JOBS", "CI")
-POWER_NAMES: Final = ("AC", "AC0", "AC1", "ACAD", "ADP1")
+POWER_DIR: Final = "/sys/class/power_supply"
 
 
-def power_online(read: Reader = read_text) -> bool | str:
-    """Có cắm nguồn ngoài không (`/sys/class/power_supply/<AC>/online`); không đọc được → `unknown`."""
-    for name in POWER_NAMES:
+def power_online(read: Reader = read_text, ls: Listing = os.listdir) -> bool | str:
+    """Có nguồn ngoài nào đang cắm không: nguồn `type` = `Mains` (kể cả USB-C) nào `online` = 1; không có nguồn
+    Mains đọc được → `unknown`."""
+    try:
+        names = sorted(ls(POWER_DIR))
+    except OSError:
+        return UNKNOWN
+    online: list[bool] = []
+    for name in names:
         try:
-            return read(f"/sys/class/power_supply/{name}/online").strip() == "1"
+            if read(f"{POWER_DIR}/{name}/type").strip() == "Mains":
+                online.append(read(f"{POWER_DIR}/{name}/online").strip() == "1")
         except OSError:
             continue
-    return UNKNOWN
+    return any(online) if online else UNKNOWN
 
 
-def conditions(env: Mapping[str, str], read: Reader = read_text) -> dict[str, Any]:
+def conditions(env: Mapping[str, str], read: Reader = read_text, ls: Listing = os.listdir) -> dict[str, Any]:
     """Điều kiện đo ảnh hưởng số: biến khay CPU (`unset` nếu không đặt) và nguồn điện; xung nhịp không có ở WSL2."""
-    return {"tray_env": {k: env.get(k, "unset") for k in TRAY_ENV}, "power_online": power_online(read)}
+    return {"tray_env": {k: env.get(k, "unset") for k in TRAY_ENV}, "power_online": power_online(read, ls)}
 
 
 def redacted_command(argv: Sequence[str]) -> list[str]:
-    """argv đã che bí mật. Che trên chuỗi đã nối để cờ và giá trị đứng ở hai phần tử (`--password x`) cũng khớp mẫu;
-    chuỗi che không tách lại được thì ghi nguyên chuỗi che làm một phần tử."""
-    joined = xt.redact(shlex.join(argv))
+    """argv đã che bí mật, ba bước: (1) từng phần tử, và che trọn phần tử đứng sau một cờ bí mật đứng riêng
+    (`--token x`); (2) chuỗi đã nối để các mẫu cờ + giá trị của `xt.redact` khớp; (3) tách lại — không tách được thì
+    trả danh sách đã che ở bước 1 (giữ cấu trúc argv), không gộp thành một phần tử."""
+    items: list[str] = []
+    mask_next = False
+    for arg in argv:
+        items.append("***" if mask_next else xt.redact(arg))
+        mask_next = SECRET_FLAG_RE.fullmatch(arg) is not None
     try:
-        return shlex.split(joined)
+        return shlex.split(xt.redact(shlex.join(items)))
     except ValueError:
-        return [joined]
+        return items
 
 
-def run_sample(argv: Sequence[str], applied: float, read: Reader = read_text) -> dict[str, Any]:
+def proc_table(read: Reader = read_text, ls: Listing = os.listdir) -> dict[int, ProcRow]:
+    """Bảng ppid/comm/RSS(trang) của mọi tiến trình đọc được từ `/proc/<pid>/stat`; tiến trình vừa thoát bị bỏ."""
+    rows: dict[int, ProcRow] = {}
+    try:
+        names = ls("/proc")
+    except OSError:
+        return rows
+    for name in names:
+        if not name.isdigit():
+            continue
+        try:
+            head, _, tail = read(f"/proc/{name}/stat").rpartition(")")  # comm có thể chứa khoảng trắng/ngoặc
+            fields = tail.split()
+            rows[int(name)] = (int(fields[1]), head.partition("(")[2], int(fields[21]))
+        except (OSError, IndexError, ValueError):
+            continue
+    return rows
+
+
+def tree_snapshot(rows: Mapping[int, ProcRow], root: int) -> tuple[int, float, str] | None:
+    """(số tiến trình, tổng RSS MiB, nhãn pha) của cây gốc `root`; gốc không còn trong bảng → `None`."""
+    if root not in rows:
+        return None
+    children: dict[int, list[int]] = {}
+    for pid, (ppid, _, _) in rows.items():
+        children.setdefault(ppid, []).append(pid)
+    seen: set[int] = set()
+    queue = [root]
+    while queue:
+        pid = queue.pop()
+        if pid not in seen:  # quét /proc không nguyên tử: pid tái dùng có thể tạo vòng
+            seen.add(pid)
+            queue.extend(children.get(pid, ()))
+    label = ",".join(sorted({rows[p][1] for p in children.get(root, ())})) or "-"
+    return len(seen), sum(rows[p][2] for p in seen) * PAGE_BYTES / 1048576, label
+
+
+def watch(proc: subprocess.Popen[bytes], start: float, interval: float, read: Reader, ls: Listing) -> list[Point]:
+    """Chờ `proc` xong, cứ `interval` giây chụp cây tiến trình một lần; lệnh ngắn hơn khoảng đó thì không có điểm nào."""
+    points: list[Point] = []
+    while True:
+        try:
+            proc.wait(timeout=interval)
+            return points
+        except subprocess.TimeoutExpired:
+            snap = tree_snapshot(proc_table(read, ls), proc.pid)
+            if snap is not None:
+                points.append((time.monotonic() - start, *snap))
+
+
+def phases_of(points: Sequence[Point]) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for at, _, _, label in points:
+        if out and out[-1]["label"] == label:
+            out[-1]["end_s"] = round(at, 3)
+        else:
+            out.append({"label": label, "start_s": round(at, 3), "end_s": round(at, 3)})
+    return out
+
+
+def tree_metrics(points: Sequence[Point]) -> dict[str, Any]:
+    """Đỉnh RAM cả cây, đỉnh số tiến trình và các pha; không có điểm nào → `unknown` (không bao giờ `0`)."""
+    if not points:
+        return {"peak_tree_rss_mib": UNKNOWN, "peak_procs": UNKNOWN, "phases": UNKNOWN}
+    return {
+        "peak_tree_rss_mib": round(max(p[2] for p in points), 1),
+        "peak_procs": max(p[1] for p in points),
+        "phases": phases_of(points),
+    }
+
+
+def run_sample(
+    argv: Sequence[str],
+    applied: float,
+    read: Reader = read_text,
+    interval: float = INTERVAL,
+    ls: Listing = os.listdir,
+) -> dict[str, Any]:
     """Chạy `argv` một lần, trả một mẫu đủ `SAMPLE_KEYS`; đầu ra của lệnh bị bỏ (chỉ đo)."""
     before_psi, before_t, start = psi_snapshot(read), os.times(), time.monotonic()
-    code = subprocess.run(list(argv), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False).returncode
+    with subprocess.Popen(list(argv), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as proc:
+        points = watch(proc, start, interval, read, ls)
+    code = proc.returncode
     wall, after_t = time.monotonic() - start, os.times()
     cpu = (after_t.children_user - before_t.children_user) + (after_t.children_system - before_t.children_system)
     rss = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss / 1024
@@ -172,14 +279,17 @@ def run_sample(argv: Sequence[str], applied: float, read: Reader = read_text) ->
         "cpu_seconds": round(cpu, 3),
         "cpu_utilization": round(cpu / (wall * applied), 3) if wall > 0 and applied > 0 else UNKNOWN,
         "peak_rss_mib": round(rss, 1),
+        **tree_metrics(points),
         "psi_delta_us": psi_delta(before_psi, psi_snapshot(read)),
     }
 
 
-def build_manifest(label: str, argv: Sequence[str], repeat: int, read: Reader = read_text) -> dict[str, Any]:
+def build_manifest(
+    label: str, argv: Sequence[str], repeat: int, read: Reader = read_text, interval: float = INTERVAL
+) -> dict[str, Any]:
     grant = applied_grant(read)
     applied = effective_cpus(grant)
-    samples = [run_sample(argv, applied, read) for _ in range(repeat)]
+    samples = [run_sample(argv, applied, read, interval) for _ in range(repeat)]
     return {
         "schema": SCHEMA,
         "label": label,
@@ -191,6 +301,8 @@ def build_manifest(label: str, argv: Sequence[str], repeat: int, read: Reader = 
         "command": redacted_command(argv),
         "formulas": dict(FORMULAS),
         "peak_scope": PEAK_SCOPE,
+        "peak_tree_scope": PEAK_TREE_SCOPE,
+        "sampling_interval_s": interval,
         "samples": samples,
     }
 
@@ -219,21 +331,23 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Đo baseline CPU/RAM của một lệnh (T-5241).")
     ap.add_argument("--label", required=True)
     ap.add_argument("--repeat", type=int, default=3)
+    ap.add_argument("--interval", type=float, default=INTERVAL, help="giây giữa hai lần chụp cây tiến trình")
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("command", nargs=argparse.REMAINDER, help="sau `--`")
     args = ap.parse_args(argv)
     cmd = args.command[1:] if args.command[:1] == ["--"] else args.command
-    if not cmd or args.repeat < 1:
-        ap.error("cần lệnh sau `--` và --repeat ≥ 1")
-    manifest = build_manifest(args.label, cmd, args.repeat)
+    if not cmd or args.repeat < 1 or args.interval <= 0:
+        ap.error("cần lệnh sau `--`, --repeat ≥ 1 và --interval > 0")
+    manifest = build_manifest(args.label, cmd, args.repeat, interval=args.interval)
     errors = validate_manifest(manifest)
     for err in errors:
         print(f"LỖI: {err}", file=sys.stderr)
-    if errors:
-        return 1  # không ghi tệp: manifest không hợp lệ không được thành baseline
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    return 0
+    # manifest không hợp lệ không được thành baseline: ghi sang `<out>.invalid` để không mất các mẫu đã đo (có thể
+    # hàng chục phút) và còn dữ liệu tìm nguyên nhân
+    target = args.out.with_name(args.out.name + ".invalid") if errors else args.out
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return 1 if errors else 0
 
 
 if __name__ == "__main__":
