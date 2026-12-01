@@ -44,6 +44,9 @@ PEAK_SCOPE: Final = "single_process"
 PEAK_TREE_SCOPE: Final = "process_tree_sampled"
 INTERVAL: Final = 0.5
 PAGE_BYTES: Final = os.sysconf("SC_PAGE_SIZE")
+SECRET_FLAG_RE: Final = re.compile(
+    r"--?(?:[\w-]*(?:password|passwd|token|secret|api-?key|key)[\w-]*|u|user)", re.IGNORECASE
+)  # cờ đứng riêng, giá trị ở phần tử kế
 PSI_RE: Final = re.compile(r"^some .*\btotal=(\d+)", re.M)
 SAMPLE_KEYS: Final = ("exit_code", "wall_seconds", "cpu_seconds", "cpu_utilization", "peak_rss_mib", "psi_delta_us")
 Reader = Callable[[str], str]
@@ -170,14 +173,18 @@ def conditions(env: Mapping[str, str], read: Reader = read_text, ls: Listing = o
 
 
 def redacted_command(argv: Sequence[str]) -> list[str]:
-    """argv đã che bí mật, hai lượt: từng phần tử trước (giá trị trong nháy có khoảng trắng chỉ che đúng khi chưa bị
-    `shlex.join` bọc thêm nháy), rồi chuỗi đã nối để cờ và giá trị đứng ở hai phần tử (`--password x`) cũng khớp mẫu;
-    chuỗi che không tách lại được thì ghi nguyên chuỗi che làm một phần tử."""
-    joined = xt.redact(shlex.join([xt.redact(arg) for arg in argv]))
+    """argv đã che bí mật, ba bước: (1) từng phần tử, và che trọn phần tử đứng sau một cờ bí mật đứng riêng
+    (`--token x`); (2) chuỗi đã nối để các mẫu cờ + giá trị của `xt.redact` khớp; (3) tách lại — không tách được thì
+    trả danh sách đã che ở bước 1 (giữ cấu trúc argv), không gộp thành một phần tử."""
+    items: list[str] = []
+    mask_next = False
+    for arg in argv:
+        items.append("***" if mask_next else xt.redact(arg))
+        mask_next = SECRET_FLAG_RE.fullmatch(arg) is not None
     try:
-        return shlex.split(joined)
+        return shlex.split(xt.redact(shlex.join(items)))
     except ValueError:
-        return [joined]
+        return items
 
 
 def proc_table(read: Reader = read_text, ls: Listing = os.listdir) -> dict[int, ProcRow]:

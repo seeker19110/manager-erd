@@ -40,5 +40,19 @@ Hiệu đính: mô tả công thức `peak_rss_mib` và trường `peak_scope` t
 
 Trạng thái: SPEC-resource-budget §2.6 chưa được người duyệt chốt/đóng băng lúc đo (đang Draft); các số trên là baseline tham chiếu, không phải đo nghiệm thu.
 
+## Đỉnh RAM cả cây của `gate` (20 CPU, đo bằng công cụ có lấy mẫu cây tiến trình)
+> Ngày đo: 2026-12-01 · SHA `31a14952` + commit nhánh · cắm sạc (`conditions.power_online: true`), biến khay `XT_CPU_*`/`XT_JOBS`/`CI` đều `unset` · `scripts/dev-task.sh gate`, 2 mẫu, `sampling_interval_s` = 1 · dữ liệu thô: [`cpu20-gate-tree.json`](data/resource-baseline/cpu20-gate-tree.json)
+
+| Mẫu | Wall (giây) | Dùng CPU / 20 | Đỉnh RSS một tiến trình (MiB) | **Đỉnh RSS cả cây (MiB)** | Đỉnh số tiến trình |
+|---|---|---|---|---|---|
+| 1 | 618,3 | 0,487 | 2868,7 | 6459,3 | 2932 |
+| 2 | 620,2 | 0,487 | 2872,6 | 6435,8 | 2925 |
+
+- Đỉnh RAM cả cây ≈ **6,3 GiB**, gấp hơn 2 lần số một tiến trình (~2,8 GiB): số một tiến trình ở các bảng trên **không** là RAM của `gate`.
+- Cẩn trọng: đây là **tổng RSS**, đếm trùng bộ nhớ dùng chung (thư viện, trang chia sẻ), nên là cận trên của RAM thật; PSS (`smaps_rollup`) sẽ chính xác hơn nhưng chậm hơn nhiều với ~2900 tiến trình. Lấy mẫu mỗi 1 giây có thể hụt đỉnh ngắn hơn khoảng đó.
+- Trần RAM WSL là 20 GB; đỉnh cả cây ≤ 6,5 GiB nên một phiên `gate` chưa chạm trần, nhưng chưa đo nhiều phiên cùng lúc.
+- Pha (`phases`, theo tên tiến trình con trực tiếp) chỉ thô: 6–8 đoạn, không nhận ra `lint`/`typecheck`/`test`; cần nhãn pha từ launcher mới tách được. Chờ mạng/setup chưa tách được (đoạn đầu ~100 giây chỉ có `bash,git,sleep` là dấu hiệu chờ, chưa chứng minh).
+- Chưa có số cả cây ở 4 CPU (hai tệp 4 CPU đo bằng bản công cụ cũ); cần đo lại để so.
+
 ## Còn lại của T-5241
-Khay bật/tắt và nguồn điện đã ghi vào manifest (`conditions`); xung nhịp CPU không đọc được ở WSL2 nên manifest không có trường này. Đỉnh RAM cả cây (`peak_tree_rss_mib`), số tiến trình và pha đã có trong công cụ (lấy mẫu `/proc`, `sampling_interval_s`); thời hạn giữ dữ liệu thô chốt ở D-681 (giữ manifest trong git, không lưu trace thô). Còn: thêm mẫu 4 CPU (cần đổi `.wslconfig`); số đo RAM cả cây trên `gate` thật; tách chờ mạng/setup (cần nhãn pha từ launcher); trace hàng chờ của khay; PSI/RAM trần WSL 20 GB.
+Khay bật/tắt và nguồn điện đã ghi vào manifest (`conditions`); xung nhịp CPU không đọc được ở WSL2 nên manifest không có trường này. Thời hạn giữ dữ liệu thô chốt ở D-681 (giữ manifest trong git, không lưu trace thô). Còn: đo lại 4 CPU bằng bản có lấy mẫu cây (cần đổi `.wslconfig`); nhãn pha từ launcher để tách `lint`/`typecheck`/`test` và chờ mạng/setup; trace hàng chờ của khay; nhiều phiên cùng lúc; PSI/RAM trần WSL 20 GB.

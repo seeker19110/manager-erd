@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import runpy
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -312,9 +313,17 @@ class ManifestTests(unittest.TestCase):
                 self.assertNotIn("defghi", text)
                 self.assertNotIn("hiddenTail", text)
 
-    def test_unsplittable_redaction_keeps_one_masked_item(self) -> None:
-        with mock.patch.object(xt, "redact", return_value='echo "unbalanced ***'):
-            self.assertEqual(rb.redacted_command(["echo", "x"]), ['echo "unbalanced ***'])
+    def test_secret_flag_masks_whole_next_item_even_with_odd_quote(self) -> None:
+        got = rb.redacted_command(["tool", "--token", "a'bcdefgh", "--api-key", "zzTopSecret", "--name", "ok"])
+        self.assertNotIn("bcdefgh", json.dumps(got))
+        self.assertNotIn("zzTopSecret", json.dumps(got))
+        self.assertEqual(got[-2:], ["--name", "ok"])
+
+    def test_unsplittable_redaction_keeps_argv_structure(self) -> None:
+        with mock.patch.object(xt, "redact", side_effect=lambda text: text.replace("S3CRET", "***")):
+            # lượt nối trả chuỗi nháy lẻ → không tách được → trả danh sách đã che từng phần tử, không gộp
+            with mock.patch.object(shlex, "split", side_effect=ValueError):
+                self.assertEqual(rb.redacted_command(["tool", "k=S3CRET"]), ["tool", "k=***"])
 
     def test_committed_manifests_are_valid(self) -> None:
         for path in sorted((ROOT / "research/data/resource-baseline").glob("*.json")):
