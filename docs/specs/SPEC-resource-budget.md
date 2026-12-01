@@ -124,7 +124,8 @@ xin. Cột "Kiểm" ghi trạng thái **ngày 2026-11-30 trên `origin/main` `c6
 Bảng trên là ảnh chụp ngày 2026-11-30. Trạng thái hiện hành là nguồn máy đọc `python3 scripts/xt_cpu_share.py paths`
 (`xt_resource_registry.PATHS`): mỗi dòng ghi `managed` (qua khay, có test) hoặc `boundary` (ranh giới công bố, kèm lý
 do). Từ T-5243 lát đầu, `setup`/`bootstrap` chỉ vào khay khi bật adapter (`XT_CPU_POLICY=fair` hoặc
-`XT_RESOURCE_MANIFEST`).
+`XT_RESOURCE_MANIFEST`). Từ T-5245, cùng điều kiện đó áp cho `run_gate_shell`, `perf field-export` (`run --same-group`),
+`mutate-guard`, `test-weights` gọi thẳng và `perf sample`/`trial` (lease của chính xt.py).
 
 ### 2.5 Bất biến (vi phạm = lỗi, không phải nhiễu)
 1. **Không cấp lại RAM còn sống**: chỉ ghi giảm cam kết RAM sau khi worker/service đã thật sự giảm hoặc kết thúc; TTL hết

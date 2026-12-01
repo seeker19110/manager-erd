@@ -2986,8 +2986,8 @@ def run_gate_shell(cmd_str: str, base: Path, timeout: int) -> Tuple[int, str]:
     # utf-8 + replace: byte lạ trong output (binary, locale khác) không làm `loop record`/`release-check` ném lỗi (review #220)
     with tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as sink:
         try:
-            proc = subprocess.Popen(
-                ["bash", "-o", "pipefail", "-c", cmd_str],
+            proc = subprocess.Popen(  # khay CPU khi bật adapter: `run --same-group`, hết giờ vẫn dừng cả nhóm (T-5245)
+                _sibling_imports("xt_cpu_share", NO_TRAY).xt_argv(["bash", "-o", "pipefail", "-c", cmd_str], "xt.gate"),
                 cwd=base,
                 stdout=sink,
                 stderr=subprocess.STDOUT,
@@ -3007,6 +3007,7 @@ def run_gate_shell(cmd_str: str, base: Path, timeout: int) -> Tuple[int, str]:
 
 
 GATE_KILL_GRACE = 30  # giây chờ sau SIGTERM để trap dọn dẹp của script (app tạm, khoá cổng, container) chạy
+NO_TRAY = types.SimpleNamespace(xt_argv=lambda c, *_: c, xt_held=lambda f, a, *_: f(a))  # thiếu xt_cpu_share.py: như cũ
 
 
 def _stop_group(proc: "subprocess.Popen[Any]") -> None:
@@ -19979,7 +19980,7 @@ def cmd_mutate_guard(args: argparse.Namespace) -> int:
     if _mutant_outcome([*head, "-1"], base, args.timeout) != "survived":
         print("mutate-guard: bộ test đỏ hoặc treo khi CHƯA đột biến — sửa test trước", file=sys.stderr)
         return 2
-    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, args.jobs or os.cpu_count() or 2)) as pool:
         outcomes = list(pool.map(lambda i: _mutant_outcome([*head, str(i)], base, args.timeout), range(len(sites))))
     alive = [s for s, o in zip(sites, outcomes) if o == "survived"]
     if args.json:
@@ -22634,12 +22635,7 @@ def cmd_field_ops(args: argparse.Namespace) -> int:
 
 
 def cmd_perf(args: argparse.Namespace) -> int:
-    handlers = {
-        "compare": _perf_compare_cmd,
-        "sample": _perf_sample_cmd,
-        "guard": _perf_guard_cmd,
-        "trial": _perf_trial_cmd,
-    }
+    handlers = dict(compare=_perf_compare_cmd, sample=_perf_sample_cmd, guard=_perf_guard_cmd, trial=_perf_trial_cmd)
     return handlers[args.perf_cmd](args)
 
 
@@ -22867,10 +22863,11 @@ def _add_perf_trial(ppsub: "argparse._SubParsersAction[argparse.ArgumentParser]"
     plg.add_argument("--check", action="store_true", help="chỉ so file với bản dựng từ sổ")
 
 
-def _sibling_imports() -> None:
-    """Cho phép CLI chạy với python -I nạp các helper ở chính thư mục bộ cài."""
+def _sibling_imports(name: str = "", missing: Any = None) -> Any:
+    """Cho phép CLI chạy với python -I nạp các helper ở chính thư mục bộ cài; `name` → module đó, thiếu tệp → `missing`."""
     if str(SCRIPT_DIR) not in sys.path:
         sys.path.insert(0, str(SCRIPT_DIR))
+    return importlib.import_module(name) if name and sibling_exists(f"{name}.py") else missing
 
 
 def _derived() -> Any:
@@ -23029,7 +23026,9 @@ def build_parser() -> argparse.ArgumentParser:
     ptw = sub.add_parser("test-weights", help="đo giây từng id test (stdin) bằng lệnh --unit, ghi file trọng số")
     ptw.add_argument("--unit", required=True, help='lệnh bash chạy MỘT id ("$1"), như `test_unit` của xt.yaml')
     ptw.add_argument("--out", required=True, help="file JSON ghi ra (khoá sắp xếp)")
-    ptw.set_defaults(fn=cmd_test_weights)
+    ptw.set_defaults(
+        fn=lambda a: _sibling_imports("xt_cpu_share", NO_TRAY).xt_held(cmd_test_weights, a, "xt.test-weights")
+    )
     pcg = sub.add_parser("commit-gate", help="in fast|full: cổng trước commit theo `commit_gate` của xt.yaml (hook)")
     pcg.set_defaults(fn=cmd_commit_gate)
     pg = sub.add_parser("guard-check", help="exit 126 nếu guard của dự án cấm lệnh (LOOP-STOP-027)")
@@ -23221,12 +23220,14 @@ def build_parser() -> argparse.ArgumentParser:
     pmg.add_argument("--guard", help="file guard (mặc định .claude/hooks/guard.py của dự án)")
     pmg.add_argument("--functions", default=",".join(MUTATE_FUNCS), help="hàm được đột biến, cách nhau dấu phẩy")
     pmg.add_argument("--tests", default=",".join(MUTATE_TESTS), help="tên test unittest, cách nhau dấu phẩy")
-    pmg.add_argument("--jobs", type=int, default=os.cpu_count() or 2, help="số mutant chạy song song")
+    pmg.add_argument("--jobs", type=int, help="số mutant song song (mặc định: phần khay CPU cấp; XT_JOBS là trần)")
     pmg.add_argument("--timeout", type=float, default=300, help="giây tối đa mỗi mutant (quá = bị giết)")
     pmg.add_argument("--list", action="store_true", help="chỉ liệt kê chỗ đột biến")
     pmg.add_argument("--json", action="store_true", help="in JSON {guard, mutants, survived, outcomes}")
     pmg.add_argument("--run-one", type=int, help=argparse.SUPPRESS)  # tiến trình con: một mutant (−1 = gốc)
-    pmg.set_defaults(fn=cmd_mutate_guard)
+    pmg.set_defaults(
+        fn=lambda a: _sibling_imports("xt_cpu_share", NO_TRAY).xt_held(cmd_mutate_guard, a, "xt.mutate", "xt_jobs")
+    )
     pw = sub.add_parser("merge-watch", help="gọi merge-check định kỳ tới khi PR xong hoặc cần hành động (ADR-0021)")
     pw.add_argument("--pr", help="số/URL/nhánh của PR (mặc định PR của nhánh hiện tại)")
     pw.add_argument("--interval", type=int, default=30, help="giây giữa hai lần kiểm (mặc định 30)")
@@ -23573,7 +23574,7 @@ def build_parser() -> argparse.ArgumentParser:
     pgu.add_argument("--locked", action="append", metavar="GLOB", help="file khoá (lặp được): bộ đo, test tương đương")
     pgu.add_argument("--strict", action="store_true", help="dòng đáng ngờ cũng làm exit 1")
     _add_perf_trial(ppsub)
-    pp.set_defaults(fn=cmd_perf)
+    pp.set_defaults(fn=lambda a: _sibling_imports("xt_cpu_share", NO_TRAY).xt_held(cmd_perf, a, "xt.perf"))
     sub.add_parser("stats").set_defaults(fn=cmd_stats)
     pap = sub.add_parser("app", help="app cục bộ xem/soạn trên trình duyệt (127.0.0.1, token mỗi lần chạy)")
     pap.add_argument("--port", type=_port_arg, default=0, help="cổng 0–65535 (mặc định 0 = hệ điều hành chọn)")
