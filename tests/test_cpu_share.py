@@ -1817,13 +1817,35 @@ class FairPolicyTest(unittest.TestCase):
             self.assertFalse(cs.pin(7, cpus))
         with mock.patch.object(cs.os, "sched_setaffinity", None, create=True):
             self.assertFalse(cs.pin(7, cpus))
-        # cây giả: tiến trình này → 500 (lệnh của lease) → 400 (chủ lease) → 1
-        for pid, parent in ((os.getpid(), 500), (500, 400), (400, 1)):
+        # cây giả: tiến trình này → 500 (lệnh của lease, cha trực tiếp) → 400 (chủ lease) → 1
+        for pid, parent in ((500, 400), (400, 1), (999, 400)):
             (self.proc / str(pid)).mkdir()
             (self.proc / str(pid) / "stat").write_text(f"{pid} (x) S {parent} 0 0", encoding="utf-8")
-        self.assertTrue(cs.leader({"pid": 400}, 500, self.proc))
-        self.assertFalse(cs.leader({"pid": 300}, 500, self.proc))  # không phải con trực tiếp của chủ lease
-        self.assertFalse(cs.leader({"pid": 400}, 999, self.proc))  # không phải tổ tiên
+        with mock.patch.object(cs.os, "getppid", return_value=500):
+            self.assertTrue(cs.leader({"pid": 400}, 500, self.proc))
+            self.assertFalse(cs.leader({"pid": 300}, 500, self.proc))  # không phải con trực tiếp của chủ lease
+            self.assertFalse(cs.leader({"pid": 400}, 999, self.proc))  # con của chủ nhưng không phải cha trực tiếp
+
+    def test_checkpoint_growth_respects_ram_budget(self):
+        # Review #985 🔴: nâng target không vượt trần RAM admission (MiB/worker ghi trên lease, ADR-0113, SPEC §2.3).
+        a = self.lease(os.getppid(), "A", 5, list(range(5)), want=20, memory_per_worker_mib=2048, memory_mib=10240)
+        rows = [(10 * 1024 * 1024, 5), (None, 5), (16 * 1024 * 1024, 8)]  # MemAvailable 10 GiB, không đo được, 16 GiB
+        for kib, jobs in rows:
+            with self.subTest(kib=kib), mock.patch.object(cs, "memory_kib", return_value=kib):
+                got = cs.checkpoint(self.d, self.sh, os.getppid(), "a" * 16, self.proc, reserve=0)
+                self.assertEqual(got["jobs"], jobs)
+                self.assertLessEqual(got["memory_mib"], (kib or 10 * 1024 * 1024) // 1024)
+        self.assertEqual(self.read(a)["memory_mib"], 16384)
+        b = self.lease(1, "B", 2, [18, 19], tag="b" * 16, want=2)  # lease không bật ước lượng RAM: không giới hạn
+        self.assertEqual(cs.ram_room([self.read(b)], self.read(b), 0, self.proc), None)
+
+    def test_checkpoint_does_not_grow_back_while_someone_waits(self):
+        # Review #985 🟠: phần vừa thu hồi cho người chờ không bị lấy lại (A 20 → 10 → 20 dao động).
+        self.lease(os.getppid(), "A", 20, list(range(20)))
+        self.assertEqual(self.attempt("B"), "hết ngân sách CPU")  # B chờ, A bị hạ target 10
+        self.assertEqual(cs.checkpoint(self.d, self.sh, os.getppid(), "a" * 16, self.proc)["jobs"], 10)
+        self.assertEqual(cs.checkpoint(self.d, self.sh, os.getppid(), "a" * 16, self.proc)["jobs"], 10)
+        self.assertEqual(self.attempt("B"), cs.Job(tuple(range(10, 20)), 10))
 
     def test_manifest_and_profile(self):
         path = self.tmp / "manifest.jsonl"
@@ -1834,6 +1856,14 @@ class FairPolicyTest(unittest.TestCase):
         rows = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines()]
         self.assertEqual([(r["event"], r["pid"]) for r in rows], [("lease", 1), ("release", 1)])
         self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        path.chmod(0o644)  # tệp có sẵn quyền rộng (umask cũ) → siết về 0600 trước khi ghi
+        cs.note({cs.MANIFEST: str(path)}, "checkpoint", pid=1)
+        self.assertEqual((path.stat().st_mode & 0o777, len(path.read_text(encoding="utf-8").splitlines())), (0o600, 3))
+        with mock.patch.object(cs.os, "getuid", return_value=os.getuid() + 1):  # tệp không thuộc user → không ghi
+            cs.note({cs.MANIFEST: str(path)}, "checkpoint", pid=1)
+        self.assertEqual(len(path.read_text(encoding="utf-8").splitlines()), 3)
+        env = cs.child_env({cs.LAUNCHER: "x", cs.CAPABILITY: "phase", "KEEP": "1"}, cs.Job((0,), 1, tag="a" * 16))
+        self.assertEqual((cs.LAUNCHER in env, cs.CAPABILITY in env, env["KEEP"]), (False, False, "1"))
         good = {cs.LAUNCHER: " dev-task.sh:gate ", cs.CAPABILITY: "phase"}
         self.assertEqual(cs.profile(good), {"launcher": "dev-task.sh:gate", "capability": "phase"})
         bad = {cs.LAUNCHER: "a b", cs.CAPABILITY: "turbo"}

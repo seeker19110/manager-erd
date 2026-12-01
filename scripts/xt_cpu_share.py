@@ -424,6 +424,21 @@ def memory_workers(
     return max(0, (headroom_kib // 1024 - reserve_mib - reserved) // cost_mib)
 
 
+Memory = tuple[int, int] | None  # (MiB mỗi worker, MiB dành) khi bật ước lượng RAM (ADR-0113)
+RAM_RESERVE = 512  # MiB dành mặc định khi bật ước lượng RAM (ADR-0113)
+
+
+def memory_budget(env: Mapping[str, str]) -> Memory:
+    """`XT_RESOURCE_RAM_PER_WORKER` bật ước lượng RAM; `XT_RESOURCE_RAM_RESERVE` mặc định 512 MiB (ADR-0113)."""
+    cost = env_int(env, "XT_RESOURCE_RAM_PER_WORKER", 1)
+    return (cost, ram_reserve(env)) if cost else None
+
+
+def ram_reserve(env: Mapping[str, str]) -> int:
+    reserve = env_int(env, "XT_RESOURCE_RAM_RESERVE", 0)
+    return RAM_RESERVE if reserve is None else reserve
+
+
 def tray_dir(env: Mapping[str, str]) -> Path:
     base = env.get("XDG_CACHE_HOME", "")
     root = Path(base) if os.path.isabs(base) else Path(os.path.expanduser("~")) / ".cache"
@@ -659,35 +674,54 @@ def reclaim(
     return reg.commit_epoch(d, hdr, epoch) if changed else hdr
 
 
-def grow(sh: Shape, live: Sequence[dict[str, Any]], e: dict[str, Any]) -> tuple[int, tuple[int, ...], int]:
+def grow(
+    sh: Shape, live: Sequence[dict[str, Any]], e: dict[str, Any], ram: int | None
+) -> tuple[int, tuple[int, ...], int]:
     """`fair`, ở điểm dừng của workload: (target mới, CPU của lease, phần công bằng). Nâng lại tới phần max-min của phiên
-    khi phiên khác đã bỏ đi — trong phần trống của ngân sách và số CPU chưa ai giữ (nợ ADR-0121); không thì giữ nguyên."""
+    khi phiên khác đã bỏ đi — trong phần trống của ngân sách, số CPU chưa ai giữ và trần RAM `ram` (số worker RAM còn cho
+    lease này; None = không giới hạn) (nợ ADR-0121); không thì giữ nguyên."""
     others = [x for x in live if x is not e]
     usable = domain_usable(sh, live)
     own, _, base = fair_targets(usable, others, want(e), e.get("session", reg.UNKNOWN))
     held = tuple(e["cpus"][: e["jobs"]])
     free = pick(sh.cpus, sh.reserve, [*(x["cpus"][: x["jobs"]] for x in others), held], usable)
     room = usable - sum(x["jobs"] for x in live)
-    target = max(e["jobs"], min(own, e["jobs"] + room, len(held) + len(free)))
+    target = max(e["jobs"], min(own, e["jobs"] + room, len(held) + len(free), usable if ram is None else ram))
     return target, (*held, *free)[:target], base
 
 
-def settled(sh: Shape, live: Sequence[dict[str, Any]], e: dict[str, Any], epoch: int) -> dict[str, Any] | None:
+def ram_room(live: Sequence[dict[str, Any]], e: Mapping[str, Any], reserve: int, proc: Path) -> int | None:
+    """Số worker RAM còn cho lease `e` khi nâng target, theo MiB/worker ghi trên lease lúc admission (ADR-0113: trừ toàn
+    bộ giữ chỗ của lease khác và `reserve` MiB). Lease không bật ước lượng RAM → None (không giới hạn); bật mà không đo
+    được RAM → 0 (không nâng: RAM không biết không phải vô hạn, SPEC §2.3)."""
+    cost = e.get("memory_per_worker_mib")
+    if not reg.count(cost, 1):
+        return None
+    cap = memory_workers(memory_kib(proc), reserve, cost, [x for x in live if x is not e])
+    return 0 if cap is None else cap
+
+
+def settled(
+    sh: Shape, live: Sequence[dict[str, Any]], e: dict[str, Any], epoch: int, ram: int | None, waiting: bool
+) -> dict[str, Any] | None:
     """Lease sau điểm dừng: ack cập nhật đang chờ (workload đã dừng worker, phần trả rời sổ), hoặc nâng target khi còn
-    phần; không đổi gì → None. Điểm dừng là ranh giới pha: không worker nào đang chạy nên áp ngay là đúng."""
+    phần; không đổi gì → None. Điểm dừng là ranh giới pha: không worker nào đang chạy nên áp ngay là đúng. Có việc đang
+    chờ khay (`waiting`) thì không nâng: phần vừa trả là của người chờ, không lấy lại (review #985)."""
     pending = e.get("pending")
     if isinstance(pending, dict):
         return reg.acknowledge(e, e["nonce"], pending.get("epoch", -1), e.get("target", 0))
-    target, cpus, base = grow(sh, live, e)
+    if waiting:
+        return None
+    target, cpus, base = grow(sh, live, e, ram)
     if target <= e["jobs"]:
         return None
     raised = reg.propose(e, epoch, target, max(0, target - base))
     return {**reg.acknowledge(raised, e["nonce"], epoch, target), "cpus": list(cpus)}
 
 
-def checkpoint(d: Path, sh: Shape, pid: int, tag: str, proc: Path = PROC) -> dict[str, Any]:
-    """Adapter phía workload (T-5243) dưới khoá: ack phần trả hoặc nâng lại target; ghi lease rồi epoch. Trả lease hiện
-    hành (không đổi khi không có gì để áp)."""
+def checkpoint(d: Path, sh: Shape, pid: int, tag: str, proc: Path = PROC, reserve: int = RAM_RESERVE) -> dict[str, Any]:
+    """Adapter phía workload (T-5243) dưới khoá: ack phần trả hoặc nâng lại target (trong trần RAM như admission, dành
+    `reserve` MiB); ghi lease rồi epoch. Trả lease hiện hành (không đổi khi không có gì để áp)."""
     with locked(d):
         _, hdr, live = opened(d, proc)
         e = next(
@@ -696,7 +730,8 @@ def checkpoint(d: Path, sh: Shape, pid: int, tag: str, proc: Path = PROC) -> dic
         if e is None:
             raise reg.Refused(f"không có lease sống của PID {pid} với dấu này")
         epoch = reg.next_epoch(hdr, live)
-        new = settled(sh, live, e, epoch)
+        waiting = bool(load(d, WAIT, proc))  # bản ghi chờ còn sống (chủ chết thì `load` đã dọn)
+        new = settled(sh, live, e, epoch, ram_room(live, e, reserve, proc), waiting)
         if new is None:
             return e
         new = {**new, "epoch": epoch}
@@ -731,6 +766,10 @@ def note(env: Mapping[str, str], event: str, **data: object) -> None:
     with suppress(OSError):
         fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o600)
         with os.fdopen(fd, "a", encoding="utf-8") as f:
+            info = os.fstat(f.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid():
+                return  # tệp có sẵn của người khác hay không phải tệp thường: không ghi
+            os.fchmod(f.fileno(), 0o600)  # tệp có sẵn với quyền rộng hơn (umask cũ)
             f.write(line)
 
 
@@ -746,10 +785,10 @@ def profile(env: Mapping[str, str]) -> dict[str, str]:
 
 
 def leader(e: Mapping[str, Any], pid: int, proc: Path = PROC) -> bool:
-    """`pid` là tiến trình con trực tiếp của chủ lease (lệnh mà `run` chạy) và là tổ tiên của tiến trình này: mỗi lease
-    một bên được áp điểm dừng — hậu duệ lồng (nhóm của `gate-par`, lệnh con) không ack thay khi anh em còn chạy."""
-    fields = proc_stat(pid, proc)
-    return pid in ancestors(os.getpid(), proc) and fields[1:2] == [str(e["pid"])]
+    """`pid` là cha trực tiếp của tiến trình này và là con trực tiếp của chủ lease (lệnh mà `run` chạy): mỗi lease một
+    bên được áp điểm dừng — hậu duệ lồng (nhóm của `gate-par`, lệnh con) không ack thay khi anh em còn chạy. dev-task.sh
+    gọi `checkpoint` trong `$(...)` một lệnh đơn: bash exec thẳng python nên cha của nó là shell của lease."""
+    return pid == os.getppid() and proc_stat(pid, proc)[1:2] == [str(e["pid"])]
 
 
 def adapt(env: Mapping[str, str], phase: str, capability: str, pid: int) -> str:
@@ -764,7 +803,7 @@ def adapt(env: Mapping[str, str], phase: str, capability: str, pid: int) -> str:
         return current
     try:
         sh = replace(shape(env, cores=quota()), fair=fair_policy(env))
-        new = checkpoint(tray, sh, e["pid"], e["nonce"]) if sh.fair else None
+        new = checkpoint(tray, sh, e["pid"], e["nonce"], PROC, ram_reserve(env)) if sh.fair else None
     except (OSError, ValueError) as err:
         log(f"điểm dừng không áp được ({type(err).__name__}: {err}); giữ XT_JOBS={current}")
         return current
@@ -984,9 +1023,7 @@ def admit(
     lý do gì (hết hạn, SIGINT) đều dọn bản ghi chờ."""
     limits, wait, last = thresholds(env), FIRST_WAIT, ""
     requested = user_jobs(env)
-    cost = env_int(env, "XT_RESOURCE_RAM_PER_WORKER", 1)
-    reserve = env_int(env, "XT_RESOURCE_RAM_RESERVE", 0)
-    memory = (cost, 512 if reserve is None else reserve) if cost else None
+    memory = memory_budget(env)
     timeout = env_int(env, "XT_RESOURCE_WAIT_TIMEOUT", 1)
     deadline = time.monotonic() + timeout if timeout else None
     try:
@@ -1025,10 +1062,12 @@ def limit(job: Job, head: bool) -> None:
 
 
 def child_env(env: Mapping[str, str], job: Job) -> dict[str, str]:
-    """Môi trường của lệnh: chủ lease, phần cấp và dấu lease (nonce) để nhận ra hậu duệ khi chủ đã dừng."""
+    """Môi trường của lệnh: chủ lease, phần cấp và dấu lease (nonce) để nhận ra hậu duệ khi chủ đã dừng. Hồ sơ launcher
+    không truyền xuống: lệnh con tự chạy `run` (chưa khai hồ sơ) được công bố `unknown`, không mượn hồ sơ của cha."""
     owner = job.owner or os.getpid()
     out = dict(env, XT_CPU_SHARE_ID=str(owner), XT_JOBS=str(job.jobs))
-    out.pop(reg.LEASE_ENV, None)
+    for key in (reg.LEASE_ENV, LAUNCHER, CAPABILITY):
+        out.pop(key, None)
     if job.tag:
         out[reg.LEASE_ENV] = reg.marker(owner, job.tag)
     return out
