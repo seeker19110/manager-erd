@@ -11,9 +11,9 @@
 | Mã hiện hành | `.claude/hooks/pre-compact.sh`, `xt.py loop checkpoint`, `xt.py loop status` |
 
 > **Mọi hệ số giá trong SPEC này là dữ kiện công bố, không phải số đo.** Hệ số đọc nhà cung cấp đổi theo model và
-> theo ngày; SPEC không ghi cứng, chỉ ghi cách lấy (§6). Tra lại bằng `/research` ngày 2026-12-01: tài liệu hook Claude
-> Code (PreCompact/PostCompact, trường chung của payload) và trang prompt caching của Anthropic — nội dung đã khớp tệp
-> đối chiếu §2.2 (đọc 2026-11-29); chưa đọc lại được thì ghi "(chưa xác minh)", không suy đoán.
+> theo ngày; SPEC không ghi cứng, chỉ ghi cách lấy (§6). Tài liệu hook Claude Code (PreCompact/PostCompact, trường
+> chung của payload) và trang prompt caching của Anthropic: lần đọc gần nhất là 2026-11-29 (tệp đối chiếu §2.2);
+> chưa đọc lại bằng `/research` ngày 2026-12-01 (chưa xác minh lại), không suy đoán.
 
 ## 1. User story
 Là chủ dự án chạy autopilot một phiên dài, tôi muốn biết mỗi lần context bị nén xảy ra khi nào, vì sao, lớn cỡ nào và
