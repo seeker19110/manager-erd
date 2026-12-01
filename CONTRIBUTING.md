@@ -31,5 +31,8 @@ Chỉ gửi nội dung bạn có quyền cấp phép: không chép nguyên văn 
 hay mã của dự án khác — tóm tắt bằng lời mình và dẫn link. Mã bên thứ ba bắt buộc vendor thì giữ `LICENSE`/`SOURCE` cạnh nó
 (`CMP-LIC-022`) và thêm vào [`NOTICE`](NOTICE).
 
+## Contributing in English (short)
+This repo is written in Vietnamese; issues and PRs in English are welcome. Use the bilingual issue templates in `.github/ISSUE_TEMPLATE/`. The rules above apply as-is: one branch = one small PR, squash merge with a conventional-commit title, `python3 scripts/xt.py validate` and the unit tests green before committing, keep existing IDs, update `CHANGELOG.md` (*Unreleased*). Contributions are licensed under [MIT](LICENSE) (inbound = outbound). Operating rules for humans and AI: [`AGENTS.md`](AGENTS.md).
+
 ## Phong cách
 Tiếng Việt có dấu; thuật ngữ kỹ thuật giữ tiếng Anh; tên file kebab-case tiếng Anh; không "số ma thuật" không nguồn; một chủ đề một nhà.
