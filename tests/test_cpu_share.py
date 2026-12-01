@@ -29,6 +29,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 import xt_cpu_share as cs
+import xt_resource_policy as rp
 
 SCRIPT = ROOT / "scripts" / "xt_cpu_share.py"
 REGISTRY = ROOT / "scripts" / "xt_resource_registry.py"
@@ -1432,6 +1433,246 @@ class LiveCliTest(unittest.TestCase):
         self.assertEqual((first.returncode, second.returncode), (0, 0), err1 + err2)
         self.assertIn("chờ khay: khay đầy (1/1 việc)", err2)
         self.assertEqual(list(tray.glob("*.json")), [tray / cs.reg.HEADER])  # header sổ ở lại; lease đã trả
+
+
+FAIR = {"XT_CPU_POLICY": "fair"}
+
+
+class FairPolicyTest(unittest.TestCase):
+    """T-5242 (ADR-0121): `XT_CPU_POLICY=fair` — chia công bằng có mượn, thu hồi qua update/ack, ưu tiên có chặn, D-683."""
+
+    def setUp(self):
+        self.tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.d = self.tmp / "tray"
+        self.proc = self.tmp / "proc"
+        self.proc.mkdir()
+        self.sh = self.fair_shape("0")
+        self.err = io.StringIO()
+        self.enterContext(redirect_stderr(self.err))
+        with cs.locked(self.d):
+            cs.opened(self.d, self.proc)  # header sổ có trước lease giao thức 2
+
+    @staticmethod
+    def fair_shape(reserve: str, n: int = 20, slots: str = "5") -> cs.Shape:
+        return cs.replace(cs.shape({"XT_CPU_RESERVE": reserve, "XT_CPU_SLOTS": slots}, ids=range(n)), fair=True)
+
+    def lease(self, pid: int, session: str, jobs: int, cpus: list[int], tag: str = "a" * 16, **kw: object) -> Path:
+        f = self.d / f"{cs.JOB}{pid}.json"
+        data = {"pid": pid, "jobs": jobs, "cpus": cpus, "session": session, "nonce": tag, "protocol": 2, "epoch": 1}
+        data.update(state=cs.reg.RUNNING, target=jobs, applied=jobs, borrowed=0, pending=None, want=jobs)
+        f.write_text(json.dumps({**data, **kw}), encoding="utf-8")
+        return f
+
+    def read(self, f: Path) -> dict[str, object]:
+        data: dict[str, object] = json.loads(f.read_text(encoding="utf-8"))
+        return data
+
+    def attempt(self, session: str, head: bool = False, requested: int | None = None) -> cs.Job | str:
+        tags = {"session": session}
+        return cs.attempt(self.d, self.sh, head, (0.85, 0.70), self.proc, lambda _n: None, requested, tags=tags)
+
+    def own(self) -> dict[str, object]:
+        return self.read(self.d / f"{cs.JOB}{os.getpid()}.json")
+
+    def test_policy_switch_is_explicit(self):
+        for raw, fair in (("", False), (" Baseline ", False), (" FAIR ", True)):
+            with self.subTest(raw=raw):
+                self.assertEqual(cs.fair_policy({cs.POLICY: raw}), fair)
+        self.assertFalse(cs.fair_policy({}))
+        with self.assertRaisesRegex(ValueError, "XT_CPU_POLICY không hợp lệ"):
+            cs.fair_policy({cs.POLICY: "serialized"})
+
+    def test_machines_below_six_cpus_are_not_coordinated(self):
+        # D-683: `fair` dưới 6 CPU hiệu dụng → khay tắt; `baseline` vẫn điều phối mọi cỡ máy.
+        rows = [
+            (FAIR, None, True),
+            (FAIR, Fraction(6), True),
+            (FAIR, Fraction(11, 2), False),  # quota 5,5 → 5 CPU
+            ({}, Fraction(4), True),
+            ({cs.POLICY: "x"}, Fraction(4), True),  # cấu hình hỏng: `run` báo lỗi, không âm thầm chạy ngoài khay
+        ]
+        for env, limit, managed in rows:
+            with self.subTest(env=env, quota=limit), mock.patch.object(cs, "cpu_ids", return_value=list(range(20))):
+                with mock.patch.object(cs, "quota", return_value=limit):
+                    self.assertEqual(cs.probe(env), managed)
+        with (
+            mock.patch.object(cs, "cpu_ids", return_value=list(range(4))),
+            mock.patch.object(cs, "plain", return_value=0) as plain,
+            mock.patch.object(cs, "admit") as admit,
+        ):
+            self.assertEqual(cs.run(["true"], {**FAIR, "XDG_CACHE_HOME": str(self.tmp)}, False), 0)
+            self.assertEqual(cs.jobs({**FAIR}, "7"), "7")
+        plain.assert_called_once()
+        admit.assert_not_called()
+
+    def test_invalid_policy_stops_run_and_jobs_falls_back(self):
+        env = {cs.POLICY: "greedy", "XDG_CACHE_HOME": str(self.tmp)}
+        with mock.patch.object(cs, "admit") as admit:
+            self.assertEqual(cs.run(["true"], env, False), 2)
+        admit.assert_not_called()
+        self.assertIn("XT_CPU_POLICY không hợp lệ", self.err.getvalue())
+        self.assertEqual(cs.jobs(env, "9"), "1")
+
+    def test_jobs_estimate_alone_is_whole_usable_in_fair_and_two_thirds_in_baseline(self):
+        env = {"XDG_CACHE_HOME": str(self.tmp / "c")}
+        with (
+            mock.patch.object(cs, "cpu_ids", return_value=list(range(20))),
+            mock.patch.object(cs, "quota", return_value=None),
+        ):
+            self.assertEqual(cs.jobs({**env, **FAIR}, "1"), "17")  # usable = 20 − ceil(20/8)
+            self.assertEqual(cs.jobs(env, "1"), str(cs.share(17, 1)))  # baseline giữ ceil(2u/3) = 12
+
+    def test_lone_job_borrows_everything_then_returns_on_second_session(self):
+        # SPEC §3 (T-5242): A một mình dùng 20; B READY → target 10/10; applied của B chỉ tăng sau ack giảm của A.
+        got = self.attempt("A")
+        self.assertEqual(got, cs.Job(tuple(range(20)), 20))
+        mine = self.own()
+        self.assertEqual((mine["want"], mine["borrowed"], mine["target"]), (20, 0, 20))
+        (self.d / f"{cs.JOB}{os.getpid()}.json").unlink()
+        a = self.lease(os.getppid(), "A", 20, list(range(20)))
+        self.assertEqual(self.attempt("B"), "hết ngân sách CPU")
+        held = self.read(a)
+        self.assertEqual((held["target"], held["jobs"], held["borrowed"]), (10, 20, 0))  # phần trả giữ tới ack
+        pending = held["pending"]
+        assert isinstance(pending, dict)
+        self.assertEqual(pending["target"], 10)
+        self.assertIn("thu hồi phần mượn", self.err.getvalue())
+        epoch = self.read(self.d / cs.reg.HEADER)["epoch"]
+        self.assertEqual(self.attempt("B"), "hết ngân sách CPU")  # thử lại: không đề xuất lại, không đổi epoch
+        self.assertEqual(self.read(self.d / cs.reg.HEADER)["epoch"], epoch)
+        cs.ack(self.d, os.getppid(), "a" * 16, pending["epoch"], 10, self.proc)
+        self.assertEqual(self.attempt("B"), cs.Job(tuple(range(10, 20)), 10))
+        self.assertEqual(self.own()["borrowed"], 0)
+
+    def test_eighteen_pool_splits_nine_nine(self):
+        self.sh = self.fair_shape("2")
+        self.assertEqual(self.sh.usable, 18)
+        a = self.lease(os.getppid(), "A", 18, list(range(2, 20)))
+        self.assertEqual(self.attempt("B"), "hết ngân sách CPU")
+        self.assertEqual(self.read(a)["target"], 9)
+
+    def test_small_demand_leaves_rest_as_borrowed(self):
+        self.lease(os.getppid(), "A", 2, [0, 1])
+        self.assertEqual(self.attempt("B"), cs.Job(tuple(range(2, 20)), 18))
+        self.assertEqual(self.own()["borrowed"], 8)  # vượt phần ngang quyền 10 → mượn
+
+    def test_partial_grant_and_same_session_share_one_unit(self):
+        a = self.lease(os.getppid(), "A", 14, list(range(14)))
+        got = self.attempt("B")
+        self.assertEqual(got, cs.Job(tuple(range(14, 20)), 6))  # nhận phần trống ngay, A hạ dần về 10
+        self.assertEqual(self.read(a)["target"], 10)
+        (self.d / f"{cs.JOB}{os.getpid()}.json").unlink()
+        self.lease(1, "A", 4, [14, 15, 16, 17], tag="b" * 16)  # chuỗi thứ hai của A: chung phần của phiên
+        self.assertEqual(self.attempt("A", requested=4), cs.Job((18, 19), 2))
+
+    def test_head_priority_is_bounded_by_fair_share(self):
+        self.lease(os.getppid(), "H", 10, list(range(10)))
+        self.d.joinpath(f"{cs.WAIT}1.json").write_text(json.dumps({"pid": 1, "head": True, "session": "H"}))
+        self.assertIsInstance(self.attempt("B"), cs.Job)  # phiên đầu hàng đã đủ phần: không chặn phiên thường
+        (self.d / f"{cs.JOB}{os.getpid()}.json").unlink()
+        self.d.joinpath(f"{cs.WAIT}1.json").write_text(json.dumps({"pid": 1, "head": True, "session": "Z"}))
+        self.assertEqual(self.attempt("B"), "nhường việc của PR đầu hàng đang chờ")
+        baseline = cs.replace(self.sh, fair=False)
+        self.d.joinpath(f"{cs.WAIT}1.json").write_text(json.dumps({"pid": 1, "head": True, "session": "H"}))
+        got = cs.attempt(self.d, baseline, False, (0.85, 0.70), self.proc, lambda _n: None, tags={"session": "B"})
+        self.assertEqual(got, "nhường việc của PR đầu hàng đang chờ")  # baseline giữ nguyên
+
+    def test_full_tray_does_not_reclaim(self):
+        self.sh = self.fair_shape("0", slots="1")
+        a = self.lease(os.getppid(), "A", 20, list(range(20)))
+        self.assertEqual(self.attempt("B"), "khay đầy (1/1 việc)")
+        self.assertEqual((self.read(a)["target"], self.read(a)["pending"]), (20, None))
+
+    def test_only_single_live_protocol_two_leases_are_lowered(self):
+        cases = {
+            "giao thức 1": {"nonce": None},
+            "RECOVERY": {"state": cs.reg.RECOVERY},
+            "target hỏng": {"target": "x"},
+            "applied hỏng": {"applied": "x"},
+        }
+        for label, extra in cases.items():
+            with self.subTest(label):
+                a = self.lease(os.getppid(), "A", 20, list(range(20)), **extra)
+                if extra.get("nonce", "") is None:
+                    data = self.read(a)
+                    del data["nonce"]
+                    a.write_text(json.dumps(data), encoding="utf-8")
+                epoch = self.read(self.d / cs.reg.HEADER)["epoch"]
+                self.assertEqual(self.attempt("B"), "hết ngân sách CPU")
+                self.assertEqual(self.read(a).get("pending"), None)
+                self.assertEqual(self.read(self.d / cs.reg.HEADER)["epoch"], epoch)  # không ghi gì thì không đổi epoch
+        a = self.lease(os.getppid(), "A", 12, list(range(12)))
+        self.lease(1, "A", 8, list(range(12, 20)), tag="b" * 16)
+        self.assertEqual(self.attempt("B"), "hết ngân sách CPU")
+        self.assertEqual(self.read(a)["target"], 12)  # phiên nhiều lease: không hạ (chưa biết chia trong phiên)
+
+    def test_lease_without_want_counts_what_it_holds(self):
+        a = self.lease(os.getppid(), "A", 4, [0, 1, 2, 3])
+        data = self.read(a)
+        del data["want"]
+        a.write_text(json.dumps(data), encoding="utf-8")
+        self.assertEqual(self.attempt("B"), cs.Job(tuple(range(4, 20)), 16))
+
+    def test_baseline_ignores_fair_fields_and_never_reclaims(self):
+        # SPEC §3 (T-5242): không đặt cờ opt-in thì hành vi bằng baseline.
+        baseline = cs.replace(self.sh, fair=False)
+        a = self.lease(os.getppid(), "A", 20, list(range(20)))
+        got = cs.attempt(self.d, baseline, False, (0.85, 0.70), self.proc, lambda _n: None, tags={"session": "B"})
+        self.assertEqual(got, "hết ngân sách CPU")
+        self.assertEqual((self.read(a)["target"], self.read(a)["pending"]), (20, None))
+        (self.d / f"{cs.WAIT}{os.getpid()}.json").unlink()
+        a.unlink()
+        self.assertEqual(cs.attempt(self.d, baseline, False, (0.85, 0.70), self.proc, lambda _n: None).jobs, 14)
+        self.assertNotIn("want", self.own())
+
+
+RECLAIMED = (
+    "import json, os, sys, time\nfrom pathlib import Path\n"
+    "f = Path(sys.argv[1]) / ('job-' + os.environ['XT_CPU_SHARE_ID'] + '.json')\n"
+    "for _ in range(1200):\n    e = json.loads(f.read_text())\n    if e.get('pending'):\n        break\n"
+    "    time.sleep(0.05)\n"
+    "print(json.dumps({'jobs': os.environ.get('XT_JOBS'), 'target': e['target'], 'pending': e['pending']}))\n"
+)
+
+
+class FairConcurrencyTest(unittest.TestCase):
+    """Tiến trình thật: phiên A một mình mượn cả `usable`; phiên B tới → A thấy cập nhật chờ ack về phần công bằng, B
+    chạy khi A trả. Máy dưới 6 CPU (D-683): `fair` chạy như khay tắt."""
+
+    def setUp(self):
+        self.tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.tray = self.tmp / "xt-cpu"
+        self.script = self.tmp / "reclaimed.py"
+        self.script.write_text(RECLAIMED, encoding="utf-8")
+        settings = {**FAIR, "XT_CPU_SLOTS": "4", "XT_CPU_RESERVE": "0", "XT_CPU_HIGH": "9999"}
+        self.env = clean_env(XDG_CACHE_HOME=str(self.tmp), **settings)
+        self.sh = cs.shape(settings, cores=cs.quota())
+
+    def test_second_session_reclaims_borrowed_share(self):
+        show = [sys.executable, "-c", "import os; print(os.environ.get('XT_JOBS'), os.environ.get('XT_CPU_SHARE_ID'))"]
+        if self.sh.n < rp.MANAGED_MIN_CPU:
+            r = cli("run", "--", *show, env={**self.env, "XT_JOBS": "3"})
+            self.assertEqual((r.returncode, r.stdout), (0, "3 None\n"), r.stderr)  # không lease, không ghi đè XT_JOBS
+            return
+        u = self.sh.usable
+        a = subprocess.Popen(
+            [sys.executable, str(SCRIPT), "run", "--", sys.executable, str(self.script), str(self.tray)],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            env={**self.env, "XT_RESOURCE_SESSION": "A"},
+        )
+        LiveCliTest.poll_until(lambda: (self.tray / f"job-{a.pid}.json").exists() or a.poll() is not None)
+        b = cli("run", "--", *show, env={**self.env, "XT_RESOURCE_SESSION": "B"})
+        out, err = a.communicate(timeout=120)
+        self.assertEqual((a.returncode, b.returncode), (0, 0), err + b.stderr)
+        seen = json.loads(out)
+        self.assertEqual(seen["jobs"], str(u))  # một mình: mượn cả usable
+        self.assertEqual(seen["target"], rp.fair_split([u, u], u)[0])
+        self.assertEqual(seen["pending"]["target"], seen["target"])
+        self.assertTrue(b.stdout.startswith(f"{u} "), b.stdout)  # A đã trả: B một mình nhận cả usable
+        self.assertIn("thu hồi phần mượn", b.stderr)
+        self.assertEqual(list(self.tray.glob("job-*.json")), [])
 
 
 if __name__ == "__main__":
