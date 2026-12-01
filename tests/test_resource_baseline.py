@@ -90,6 +90,25 @@ class HostTests(unittest.TestCase):
         self.assertEqual(rb.git_sha(mock.Mock(side_effect=err)), rb.UNKNOWN)
 
 
+class ConditionTests(unittest.TestCase):
+    def test_power_online_reads_first_present_supply(self) -> None:
+        self.assertIs(rb.power_online(fake_reader({"/sys/class/power_supply/AC1/online": "1\n"})), True)
+        self.assertIs(rb.power_online(fake_reader({"/sys/class/power_supply/AC/online": "0\n"})), False)
+
+    def test_power_online_unknown_without_supply(self) -> None:
+        self.assertEqual(rb.power_online(fake_reader({})), rb.UNKNOWN)
+
+    def test_conditions_mark_unset_tray_env(self) -> None:
+        got = rb.conditions({"XT_CPU_SHARE": "off"}, fake_reader({}))
+        self.assertEqual(got["tray_env"]["XT_CPU_SHARE"], "off")
+        self.assertEqual(got["tray_env"]["XT_JOBS"], "unset")
+        self.assertEqual(got["power_online"], rb.UNKNOWN)
+
+    def test_manifest_records_conditions(self) -> None:
+        manifest = rb.build_manifest("t", [sys.executable, "-c", "pass"], 1, fake_reader({}))
+        self.assertEqual(set(manifest["conditions"]), {"tray_env", "power_online"})
+
+
 class SampleTests(unittest.TestCase):
     def test_sample_has_all_keys(self) -> None:
         sample = rb.run_sample([sys.executable, "-c", "pass"], 1.0, fake_reader({}))
@@ -150,6 +169,16 @@ class ManifestTests(unittest.TestCase):
             "t", [sys.executable, "-c", "pass", "GH_TOKEN=ghp_FAKEexample000"], 1, fake_reader({})
         )
         self.assertNotIn("ghp_FAKEexample000", json.dumps(manifest["command"]))
+
+    def test_flag_and_value_in_separate_argv_items_are_redacted(self) -> None:
+        got = rb.redacted_command(["true", "--password", "hunter2secret", "-u", "bob:pw12345"])
+        self.assertNotIn("hunter2secret", json.dumps(got))
+        self.assertNotIn("pw12345", json.dumps(got))
+        self.assertEqual(got[0], "true")
+
+    def test_unsplittable_redaction_keeps_one_masked_item(self) -> None:
+        with mock.patch.object(rb.xt, "redact", return_value='echo "unbalanced ***'):
+            self.assertEqual(rb.redacted_command(["echo", "x"]), ['echo "unbalanced ***'])
 
     def test_committed_manifests_are_valid(self) -> None:
         for path in sorted((ROOT / "research/data/resource-baseline").glob("*.json")):

@@ -11,6 +11,7 @@ import json
 import os
 import re
 import resource
+import shlex
 import subprocess
 import sys
 import time
@@ -103,6 +104,35 @@ def host_info(read: Reader = read_text) -> dict[str, Any]:
     return {"kernel": os.uname().release, "boot_id": boot, "mem_total_mib": mem_total_mib(read)}
 
 
+TRAY_ENV: Final = ("XT_CPU_SHARE", "XT_CPU_RESERVE", "XT_CPU_SLOTS", "XT_JOBS", "CI")
+POWER_NAMES: Final = ("AC", "AC0", "AC1", "ACAD", "ADP1")
+
+
+def power_online(read: Reader = read_text) -> bool | str:
+    """Có cắm nguồn ngoài không (`/sys/class/power_supply/<AC>/online`); không đọc được → `unknown`."""
+    for name in POWER_NAMES:
+        try:
+            return read(f"/sys/class/power_supply/{name}/online").strip() == "1"
+        except OSError:
+            continue
+    return UNKNOWN
+
+
+def conditions(env: Mapping[str, str], read: Reader = read_text) -> dict[str, Any]:
+    """Điều kiện đo ảnh hưởng số: biến khay CPU (`unset` nếu không đặt) và nguồn điện; xung nhịp không có ở WSL2."""
+    return {"tray_env": {k: env.get(k, "unset") for k in TRAY_ENV}, "power_online": power_online(read)}
+
+
+def redacted_command(argv: Sequence[str]) -> list[str]:
+    """argv đã che bí mật. Che trên chuỗi đã nối để cờ và giá trị đứng ở hai phần tử (`--password x`) cũng khớp mẫu;
+    chuỗi che không tách lại được thì ghi nguyên chuỗi che làm một phần tử."""
+    joined = xt.redact(shlex.join(argv))
+    try:
+        return shlex.split(joined)
+    except ValueError:
+        return [joined]
+
+
 def run_sample(argv: Sequence[str], applied: float, read: Reader = read_text) -> dict[str, Any]:
     """Chạy `argv` một lần, trả một mẫu đủ `SAMPLE_KEYS`; đầu ra của lệnh bị bỏ (chỉ đo)."""
     before_psi, before_t, start = psi_snapshot(read), os.times(), time.monotonic()
@@ -131,7 +161,8 @@ def build_manifest(label: str, argv: Sequence[str], repeat: int, read: Reader = 
         "host": host_info(read),
         "toolchain": {"python": sys.version.split()[0]},
         "applied_grant": grant,
-        "command": [xt.redact(arg) for arg in argv],
+        "conditions": conditions(os.environ, read),
+        "command": redacted_command(argv),
         "formulas": dict(FORMULAS),
         "peak_scope": PEAK_SCOPE,
         "samples": samples,

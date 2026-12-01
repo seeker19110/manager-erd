@@ -1583,3 +1583,10 @@
 - Chọn: Cắt 3.39.0 bây giờ: 0 🔴, các 🟠 đã sửa hoặc chấp nhận có hạn, release-check hết FAIL
 - Lý do (tiêu chí chất lượng cuối): (1) đúng và an toàn: máy kiểm xanh, bản chia nhỏ dễ lùi hơn; (2) giữ đường lùi: tag đảo ngược được bằng bản vá; (3) chia sẻ CPU mặc định tắt nên phần dở dang (T-5241…5244) không chạm dự án đích; (5) tốc độ chỉ phá hoà.
 - Đường lùi: đặt VERSION về 3.38.0, gỡ mục [3.39.0] khỏi CHANGELOG; nếu đã gắn tag thì phát hành 3.39.1 sửa tiếp, không xoá tag
+
+### D-680 · 2026-12-01T05:59:08+00:00 · Ma trận đo baseline CPU của T-5241 giữ 1/2/3/4 CPU hay chỉ 4 CPU và máy lớn?
+
+- Phương án: (1) Giữ 1/2/3/4 CPU theo SPEC-resource-budget §4 · (2) Chỉ 4 CPU và máy lớn (20 CPU)
+- Chọn: Chỉ 4 CPU và máy lớn (20 CPU)
+- Lý do (tiêu chí chất lượng cuối): Chủ dự án (2026-12-01): máy ≤ 3 CPU khó xảy ra, gate-fast ở 1 CPU lượt đầu ~36 phút nên đo quá chậm; số 1 CPU giữ làm tham chiếu, không làm mốc nghiệm thu; đã đo gate ở 4 và 20 CPU.
+- Đường lùi: Đặt lại .wslconfig 1/2/3 CPU và chạy xt_resource_baseline.py cho từng mức; khôi phục §4 của SPEC.
