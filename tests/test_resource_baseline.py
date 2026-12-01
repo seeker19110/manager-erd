@@ -11,6 +11,7 @@ import sys
 import tempfile
 import time
 import unittest
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -262,6 +263,45 @@ class TreeTests(unittest.TestCase):
         self.assertIsNotNone(seen[0].returncode)
         self.assertNotEqual(seen[0].returncode, 0)  # bị kill, không chờ đủ 60 giây
 
+    def test_interrupt_kills_grandchildren_too(self) -> None:
+        seen: list[subprocess.Popen[bytes]] = []
+
+        def live_in_group(pgid: int) -> int:
+            """Số tiến trình còn sống (không tính zombie chờ cha thu dọn) trong nhóm `pgid`."""
+            count = 0
+            for name in os.listdir("/proc"):
+                try:
+                    fields = (
+                        Path(f"/proc/{name}/stat")
+                        .read_text(encoding="utf-8", errors="replace")
+                        .rpartition(")")[2]
+                        .split()
+                    )
+                except OSError:
+                    continue
+                count += name.isdigit() and int(fields[2]) == pgid and fields[0] != "Z"
+            return count
+
+        def boom(proc: subprocess.Popen[bytes], *_: object) -> list[rb.Point]:
+            seen.append(proc)
+            poll_until(lambda: live_in_group(proc.pid) >= 2)  # bash và cháu `sleep` đều đã chạy
+            raise RuntimeError("ngắt")
+
+        def poll_until(done: Callable[[], bool]) -> None:
+            end = time.monotonic() + 10
+            while not done() and time.monotonic() < end:
+                time.sleep(0.05)
+
+        with mock.patch.object(rb, "watch", side_effect=boom), self.assertRaises(RuntimeError):
+            rb.run_sample(["bash", "-c", "sleep 61.5 & wait"], 1.0, fake_reader({}))
+        poll_until(lambda: live_in_group(seen[0].pid) == 0)
+        self.assertEqual(live_in_group(seen[0].pid), 0, "cháu `sleep` còn sống sau khi bị ngắt")
+
+    def test_kill_group_ignores_finished_command(self) -> None:
+        with subprocess.Popen(["true"], start_new_session=True) as proc:
+            proc.wait()
+        rb.kill_group(proc)  # nhóm đã hết: không ném lỗi
+
 
 class SampleTests(unittest.TestCase):
     def test_sample_has_all_keys(self) -> None:
@@ -294,6 +334,7 @@ class SampleTests(unittest.TestCase):
         self.assertEqual(sample["wall_seconds"], 3.0)
         self.assertEqual(sample["cpu_seconds"], 1.5)
         self.assertEqual(sample["cpu_utilization"], 0.5)
+        self.assertEqual(sample["tool_cpu_seconds"], 0.3)  # user + system của chính công cụ
 
 
 class ManifestTests(unittest.TestCase):
@@ -365,10 +406,22 @@ class ManifestTests(unittest.TestCase):
             ["curl", "-H", "X-Api-Key: hunter22"],
             ["cmd", "x-api-key:hunter22"],
             ["curl", "-u", "bob:hunter22"],
+            ["curl", "-U", "bob:hunter22"],  # `-U` = --proxy-user
+            ["curl", "--USER", "bob:hunter22"],
+            ["curl", "--proxy-user", "bob:hunter22"],
+            ["cmd", "--key", "hunter22"],
+            ["openssl", "req", "-key", "hunter22"],
+            ["cmd", "--ssh-key", "hunter22"],
+            ["cmd", "--pw=hunter22"],
+            ["cmd", "--pwd=hunter22"],
+            ["cmd", "--auth=hunter22"],
+            ["cmd", "--password=hunter 22"],  # khoảng trắng trong giá trị
+            ["curl", "--header=X-Api-Key: hunter22"],
         ]
         for argv in cases:
             with self.subTest(argv=argv):
                 self.assertNotIn("hunter22", json.dumps(rb.redacted_command(argv)))
+                self.assertNotIn("22", "".join(rb.redacted_command(argv)).replace("***", ""))
 
     def test_harmless_argv_is_kept(self) -> None:
         for argv in (
@@ -377,7 +430,16 @@ class ManifestTests(unittest.TestCase):
             ["tool", "--sort-keys", "out.json"],
             ["ssh", "-p", "22", "host"],
             ["docker", "run", "-p", "80:80", "img"],
+            ["docker", "run", "-p", "127.0.0.1:8080:80", "img"],
             ["cmd", "--passthrough", "yes"],
+            ["python3", "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py"],
+            ["pytest", "-p", "no:cacheprovider"],
+            ["mkdir", "-p", "build/out"],
+            ["git", "log", "-p", "HEAD"],
+            ["git", "commit", "--author", "Bob <b@x>"],
+            ["cmd", "--key-file", "k.pem"],
+            ["cmd", "compass: north"],
+            ["cmd", "--author=Bob"],
         ):
             with self.subTest(argv=argv):
                 self.assertEqual(rb.redacted_command(argv), argv)

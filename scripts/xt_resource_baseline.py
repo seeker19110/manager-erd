@@ -12,6 +12,7 @@ import os
 import re
 import resource
 import shlex
+import signal
 import subprocess
 import sys
 import time
@@ -45,14 +46,16 @@ PEAK_SCOPE: Final = "single_process"
 PEAK_TREE_SCOPE: Final = "process_tree_sampled"
 INTERVAL: Final = 0.5
 PAGE_BYTES: Final = os.sysconf("SC_PAGE_SIZE")
-# Cờ đứng riêng mà giá trị ở phần tử kế là bí mật; từ khoá lấy từ `xt.SECRET_WORDS` (một nhà), thêm `auth`, và
-# `pass`/`pw`/`pwd` đúng nguyên tên (tránh `--passthrough`). `-u`/`--user` và `-p` xử lý riêng ở `hides_next`.
-SECRET_FLAG_RE: Final = re.compile(
-    rf"--?(?:[\w-]*(?:{xt.SECRET_WORDS}|auth)[\w-]*|pass|passphrase|pw|pwd)", re.IGNORECASE
-)
-# Tên header/khoá có gạch nối (`X-Api-Key: v`) mà `xt.redact` không bắt vì `SECRET_KEY` dùng `\w`.
-SECRET_HEADER_RE: Final = re.compile(rf"\s*[\w-]*(?:{xt.SECRET_WORDS}|auth|pass|pw)[\w-]*\s*:\s*", re.IGNORECASE)
-PORT_RE: Final = re.compile(r"\d+(?::\d+)?")
+# Tên cờ/header là bí mật khi: một đoạn (cắt theo `-`) là `auth`/`pass`/`pw`/... nguyên tên (không bắt `--author`,
+# `--passthrough`, `compass`), đoạn cuối là `key` (`--key`, `--ssh-key`; không bắt `--sort-keys`, `--key-file`), hoặc
+# chứa từ khoá của `xt.SECRET_WORDS` (một nhà). Cắt đoạn nên tuyến tính, không có regex lồng `[\w-]*`.
+SECRET_PARTS: Final = frozenset({"auth", "pass", "passphrase", "pw", "pwd"})
+SECRET_WORDS_RE: Final = re.compile(xt.SECRET_WORDS, re.IGNORECASE)
+FLAG_NAME_RE: Final = re.compile(r"--?([\w-]+)")
+HEADER_RE: Final = re.compile(r"\s*([\w-]+)\s*:\s*")  # `Tên-Header: giá-trị`; `xt.redact` không bắt tên có gạch nối
+USER_FLAGS: Final = frozenset({"-u", "--user", "--proxy-user"})  # giá trị dạng `user:mật-khẩu`
+PASSWORD_P_TOOLS: Final = frozenset({"sshpass", "docker", "podman", "skopeo", "mysql", "mysqldump", "mariadb"})
+PORT_RE: Final = re.compile(r"(?:[\d.]+:)?\d+(?::\d+)?")
 MIN_INTERVAL: Final = 0.05  # dưới mức này mỗi lần quét /proc (~10 µs/tiến trình) lấn CPU của lệnh đo
 PSI_RE: Final = re.compile(r"^some .*\btotal=(\d+)", re.M)
 SAMPLE_KEYS: Final = ("exit_code", "wall_seconds", "cpu_seconds", "cpu_utilization", "peak_rss_mib", "psi_delta_us")
@@ -181,31 +184,52 @@ def conditions(env: Mapping[str, str], read: Reader = read_text, ls: Listing = o
     return {"tray_env": {k: env.get(k, "unset") for k in TRAY_ENV}, "power_online": power_online(read, ls)}
 
 
-def hides_next(flag: str, value: str) -> bool:
-    """Phần tử `value` đứng sau `flag` là bí mật không. `-u`/`--user` chỉ khi có dạng `user:mật-khẩu` (`python3 -u x.py`
-    không bị che); `-p` trừ khi là cổng (`-p 22`, `-p 80:80`); cờ tên bí mật thì che trừ khi kế đó lại là một cờ."""
+def secret_name(name: str) -> bool:
+    """Tên cờ/header (không gồm `-`/`--` đầu) có phải tên của một giá trị bí mật không."""
+    parts = name.lower().split("-")
+    return parts[-1] == "key" or not SECRET_PARTS.isdisjoint(parts) or SECRET_WORDS_RE.search(name) is not None
+
+
+def hides_next(tool: str, flag: str, value: str) -> bool:
+    """Giá trị `value` đứng sau `flag` (của lệnh `tool`) là bí mật không. `-u`/`--user`/`--proxy-user` chỉ khi có dạng
+    `user:mật-khẩu` (`python3 -u x.py` không bị che); `-p` chỉ với công cụ biết dùng `-p` cho mật khẩu và trừ khi là
+    cổng (`pytest -p plugin`, `mkdir -p d`, `ssh -p 22` không bị che); cờ tên bí mật thì che trừ khi kế đó là một cờ."""
     if value.startswith("-"):
         return False
-    if flag in ("-u", "--user"):
+    if flag.lower() in USER_FLAGS:
         return ":" in value
     if flag == "-p":
-        return PORT_RE.fullmatch(value) is None
-    return SECRET_FLAG_RE.fullmatch(flag) is not None
+        return tool in PASSWORD_P_TOOLS and PORT_RE.fullmatch(value) is None
+    named = FLAG_NAME_RE.fullmatch(flag)
+    return named is not None and secret_name(named.group(1))
 
 
-def redact_item(prev: str, arg: str) -> str:
-    """Một phần tử argv đã che, biết phần tử đứng trước (`prev`, rỗng nếu là phần tử đầu)."""
-    if hides_next(prev, arg):
+def header_end(text: str) -> int:
+    """Vị trí hết `Tên-Header: ` nếu `text` bắt đầu bằng một header có tên bí mật, ngược lại 0."""
+    head = HEADER_RE.match(text)
+    return head.end() if head and secret_name(head.group(1)) else 0
+
+
+def redact_item(tool: str, prev: str, arg: str) -> str:
+    """Một phần tử argv đã che, biết lệnh (`tool`) và phần tử đứng trước (`prev`, rỗng nếu là phần tử đầu); xử lý cả
+    `--cờ=giá-trị` và `--header=Tên-Header: giá-trị`."""
+    if hides_next(tool, prev, arg):
         return "***"
-    header = SECRET_HEADER_RE.match(arg)
-    return arg[: header.end()] + "***" if header else xt.redact(arg)
+    head, eq, value = arg.partition("=") if arg.startswith("-") else (arg, "", "")
+    if eq and hides_next(tool, head, value):
+        return f"{head}=***"
+    if eq and (end := header_end(value)):
+        return f"{head}={value[:end]}***"
+    end = header_end(arg)
+    return f"{arg[:end]}***" if end else xt.redact(arg)
 
 
 def redacted_command(argv: Sequence[str]) -> list[str]:
-    """argv đã che bí mật, ba bước: (1) từng phần tử (cả `Tên-Header: giá-trị`), và che trọn phần tử đứng sau một cờ
-    bí mật đứng riêng (`--token x`, `-p x`); (2) chuỗi đã nối để các mẫu cờ + giá trị của `xt.redact` khớp; (3) tách
-    lại — không tách được thì trả danh sách đã che ở bước 1 (giữ cấu trúc argv), không gộp thành một phần tử."""
-    items = [redact_item(prev, arg) for prev, arg in zip(["", *argv], argv, strict=False)]
+    """argv đã che bí mật, ba bước: (1) từng phần tử (cả `Tên-Header: giá-trị`, `--cờ=giá-trị`), và che trọn phần tử
+    đứng sau một cờ bí mật đứng riêng (`--token x`); (2) chuỗi đã nối để các mẫu cờ + giá trị của `xt.redact` khớp;
+    (3) tách lại — không tách được thì trả danh sách đã che ở bước 1 (giữ cấu trúc argv), không gộp thành một phần tử."""
+    tool = os.path.basename(argv[0]) if argv else ""
+    items = [redact_item(tool, prev, arg) for prev, arg in zip(["", *argv], argv, strict=False)]
     try:
         return shlex.split(xt.redact(shlex.join(items)))
     except ValueError:
@@ -283,6 +307,14 @@ def tree_metrics(points: Sequence[Point]) -> dict[str, Any]:
     }
 
 
+def kill_group(proc: subprocess.Popen[bytes]) -> None:
+    """SIGKILL cả nhóm tiến trình của `proc` (nó là trưởng nhóm nhờ `start_new_session`); nhóm đã hết thì bỏ qua."""
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+
+
 def run_sample(
     argv: Sequence[str],
     applied: float,
@@ -292,11 +324,14 @@ def run_sample(
 ) -> dict[str, Any]:
     """Chạy `argv` một lần, trả một mẫu đủ `SAMPLE_KEYS`; đầu ra của lệnh bị bỏ (chỉ đo)."""
     before_psi, before_t, start = psi_snapshot(read), os.times(), time.monotonic()
-    with subprocess.Popen(list(argv), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as proc:
+    # nhóm tiến trình riêng để diệt được cả cây khi bị ngắt (Ctrl-C ở terminal khi đó chỉ tới công cụ, không tới lệnh đo)
+    with subprocess.Popen(
+        list(argv), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True
+    ) as proc:
         try:
             points = watch(proc, start, interval, read, ls)
         except BaseException:  # Ctrl-C/ngoại lệ: không để lệnh đo mồ côi (`Popen.__exit__` không kill, khác `run`)
-            proc.kill()
+            kill_group(proc)
             raise
     code = proc.returncode
     wall, after_t = time.monotonic() - start, os.times()
