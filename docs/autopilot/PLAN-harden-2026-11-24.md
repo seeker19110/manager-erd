@@ -66,7 +66,7 @@
 - [x] `T-5024` Tách phần máy làm được của T-5020/T-5017/T-5018: hợp đồng và bộ kiểm bằng chứng tag-drill/pilot/rollout có ca tốt/xấu, đối chiếu live qua API chỉ đọc, thiếu nguồn hoặc sai identity/head/digest thì đỏ; không tạo dữ liệu diễn tập hay pilot giả và không thay Gate hoàn tất ba task gốc (files: tests_e2e/verify_ceiling_evidence.py, tests/test_ceiling_evidence.py, docs/specs/SPEC-ceiling-evidence.md; topo: parallel; exec: deep) — Gate: `python3 -m unittest tests.test_ceiling_evidence`
 
 ### Cổng ký sau khi merge các lát máy làm được
-- [ ] `T-5022` Trả hàng FAIL audit: rà lại AUD-HAR-514 và sổ hiện hành theo bằng chứng thực, không đóng nợ chỉ bằng lời khai (sau: T-5021; files: docs/ops/AUDIT-STATUS.md; topo: audit) — Gate: `python3 scripts/xt.py audit check docs/ops/AUDIT-STATUS.md --strict`
+- [x] `T-5022` Trả hàng FAIL audit: rà lại AUD-HAR-514 và sổ hiện hành theo bằng chứng thực, không đóng nợ chỉ bằng lời khai (sau: T-5021; files: docs/ops/AUDIT-STATUS.md; topo: audit) — Gate: `python3 scripts/xt.py audit check docs/ops/AUDIT-STATUS.md --strict` (đã làm: AUD-HAR-514 `đã sửa` trong sổ, T-5021 đã [x])
 - [ ] `T-5023` Trả hàng FAIL review_debt: audit delta và rà độc lập diff tích luỹ từ SHA quét, sửa hoặc ghi nhận từng phát hiện rồi cập nhật mốc đã rà; chỉ ký khi release-check GO (files: docs/ops/; topo: audit; exec: deep) — Gate: `python3 scripts/xt.py release-check --json`
 
 ### Khắc phục lỗi CI phát hiện khi tích hợp
