@@ -151,7 +151,7 @@
 > Đính chính đợt 16: 12 phút mỗi commit ở checkout chính là do 4 tệp chưa track không ánh xạ được (cả 697 lớp), không phải do chọn theo tệp; commit trong worktree dưới gốc dự án không qua cổng (hook `exit 0`).
 
 - [x] `T-3964` 🟠 AUD-HAR-442: commit trong worktree cùng repo chạy cổng của dự án trên worktree đó — Gate: `python3 -m unittest tests.test_hooks.CommitGateWorktreeTest` (files: .claude/hooks/pre-bash-guard.sh, tests/test_hooks.py)
-- [ ] `T-3965` 🟢 AUD-HAR-443 (hoãn, D-518: bản đầu sai tiền đề, rút khỏi #680): commit là `git commit` đứng một mình (trường mới của guard.py) → loại tệp chưa track khỏi tập tệp đổi — Gate: `python3 -m unittest tests.test_commit_gate` (files: .claude/hooks/guard.py, .claude/hooks/pre-bash-guard.sh, scripts/dev-task.sh, tests/)
+- [x] `T-3965` 🟢 AUD-HAR-443 (hoãn, D-518: bản đầu sai tiền đề, rút khỏi #680): commit là `git commit` đứng một mình (trường mới của guard.py) → loại tệp chưa track khỏi tập tệp đổi — Gate: `python3 -m unittest tests.test_commit_gate` (files: .claude/hooks/guard.py, .claude/hooks/pre-bash-guard.sh, scripts/dev-task.sh, tests/) (đã thay: làm lại ở T-4013 (#756), AUD-HAR-443 `đã sửa`; `tests.test_commit_gate` xanh)
 
 ## Đợt 18 — harness Codex sinh từ `.claude/` (ADR-0082, D-519)
 > Chủ repo 2026-11-19: tệp dính tài khoản cá nhân vào `.gitignore` (#682), tệp harness thì tích hợp. Tệp `/import` cũ không commit (guard cũ, đường tuyệt đối).
