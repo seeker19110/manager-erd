@@ -328,6 +328,12 @@ def decide(seen: Seen, high: float, low: float) -> tuple[bool, bool, str]:
     return False, closed, f"áp lực CPU {seen.pressure:.0%} (nhận lại khi dưới {low:.0%})"
 
 
+def contending(seen: Seen) -> bool:
+    """`fair`: việc xin có tính vào phần chia (được hạ target phiên khác) không — có, trừ khi nhường PR đầu hàng hay khay
+    đầy. Cổng tải đóng vẫn tính: chỉ hạ target, không cấp thêm (ADR-0121 mục 4; phần mượn không thành quyền giữ)."""
+    return not (seen.head_waiting and not seen.head) and seen.active < seen.slots + int(seen.head)
+
+
 def pick(cpus: Sequence[int], reserve: int, taken: Sequence[Sequence[int]], k: int) -> tuple[int, ...]:
     """Chọn nhân chưa được cấp, ngoài phần dành."""
     leased = {cpu for group in taken for cpu in group}
@@ -365,7 +371,8 @@ def fair_targets(
     usable: int, live: Sequence[dict[str, Any]], requested: int | None, session: str
 ) -> tuple[int, Units, int]:
     """`fair_shared` (ADR-0121): (phần còn được nhận của phiên xin, [(lease của mỗi phiên khác, target)], phần công bằng
-    ngang quyền `usable // số phiên`)."""
+    ngang quyền `usable // max(2, số phiên)` — chạy một mình thì phần vượt nửa `usable` là phần sẽ trả khi phiên thứ hai
+    tới, nên công bố là mượn trước khi dùng, SPEC §2.2/§2.3)."""
     groups: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for e in live:
         groups.setdefault(unit_key(e), []).append(e)
@@ -376,7 +383,7 @@ def fair_targets(
 
     targets = rp.fair_split([*wants, sum(want(e) for e in mine) + (requested or usable)], usable)
     own = targets[-1] - sum(e["jobs"] for e in mine)
-    return own, list(zip(others, targets[:-1], strict=True)), usable // (len(others) + 1)
+    return own, list(zip(others, targets[:-1], strict=True)), usable // max(2, len(others) + 1)
 
 
 def worker_budget(
@@ -661,11 +668,11 @@ def grant(
     memory: tuple[int, int] | None,
     deadline: float | None,
     hdr: Mapping[str, Any],
+    contend: bool,
 ) -> Job | str:
     """Sau quyết định cổng (dưới khoá): ngân sách CPU/RAM tính trên trạng thái vừa đọc; ghi lease (rồi epoch của sổ) hoặc
-    bản ghi chờ."""
+    bản ghi chờ. `contend` (`contending`): `fair` được hạ target phiên khác, kể cả khi cổng tải đóng (không cấp)."""
     me = os.getpid()
-    gate_ok = not why
     cpus = () if why else worker_budget(sh, jobs, requested, entry.get("session", reg.UNKNOWN))
     if not cpus:
         why = why or "hết ngân sách CPU"
@@ -677,7 +684,7 @@ def grant(
         cpus = cpus[:cap]
         if not cpus:
             why = "thiếu RAM khả dụng"
-    if sh.fair and gate_ok:
+    if sh.fair and contend:
         hdr = reclaim(d, sh, jobs, entry, requested, len(cpus), hdr)
     if not cpus:
         put(d, f"{WAIT}{me}.json", entry)
@@ -726,7 +733,8 @@ def commit(
             if isinstance(got, Stale):
                 return got
             p = got
-        ok, closed, why = decide(Seen(len(jobs), sh.slots, head, head_waiting, p, (d / CLOSED).exists()), *limits)
+        seen = Seen(len(jobs), sh.slots, head, head_waiting, p, (d / CLOSED).exists())
+        ok, closed, why = decide(seen, *limits)
         if closed:
             (d / CLOSED).touch()
         else:
@@ -735,7 +743,7 @@ def commit(
         entry.update({**dict.fromkeys(reg.LABELS, reg.UNKNOWN), **tags, "boot": ident.boot})
         if sh.fair:
             entry["want"] = requested or sh.usable
-        return grant(d, sh, jobs, entry, "" if ok else why, proc, requested, memory, deadline, hdr)
+        return grant(d, sh, jobs, entry, "" if ok else why, proc, requested, memory, deadline, hdr, contending(seen))
 
 
 def attempt(

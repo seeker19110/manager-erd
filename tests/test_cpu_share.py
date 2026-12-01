@@ -1527,7 +1527,8 @@ class FairPolicyTest(unittest.TestCase):
         got = self.attempt("A")
         self.assertEqual(got, cs.Job(tuple(range(20)), 20))
         mine = self.own()
-        self.assertEqual((mine["want"], mine["borrowed"], mine["target"]), (20, 0, 20))
+        # Một mình: phần trên nửa usable là phần sẽ trả khi phiên thứ hai tới — công bố là mượn trước khi dùng.
+        self.assertEqual((mine["want"], mine["borrowed"], mine["target"]), (20, 10, 20))
         (self.d / f"{cs.JOB}{os.getpid()}.json").unlink()
         a = self.lease(os.getppid(), "A", 20, list(range(20)))
         self.assertEqual(self.attempt("B"), "hết ngân sách CPU")
@@ -1583,6 +1584,30 @@ class FairPolicyTest(unittest.TestCase):
         self.assertEqual(self.attempt("B"), "khay đầy (1/1 việc)")
         self.assertEqual((self.read(a)["target"], self.read(a)["pending"]), (20, None))
 
+    def test_closed_load_gate_still_reclaims_but_grants_nothing(self):
+        # ADR-0121 mục 4, SPEC §2.5 mục 7: cổng tải đóng (áp lực 1.0) không biến phần mượn thành quyền giữ.
+        a = self.lease(os.getppid(), "A", 20, list(range(20)))
+        got = cs.attempt(self.d, self.sh, False, (0.85, 0.70), self.proc, lambda _n: 1.0, tags={"session": "B"})
+        self.assertEqual(got, "áp lực CPU 100% (nhận lại khi dưới 70%)")
+        held = self.read(a)
+        pending = held["pending"]
+        assert isinstance(pending, dict)
+        self.assertEqual((held["target"], held["jobs"], pending["target"]), (10, 20, 10))  # chỉ hạ target, chờ ack
+        self.assertFalse((self.d / f"{cs.JOB}{os.getpid()}.json").exists())  # không cấp thêm
+        self.assertTrue((self.d / f"{cs.WAIT}{os.getpid()}.json").exists())
+
+    def test_contending_excludes_yield_and_full_tray_only(self):
+        rows = [  # (active, slots, head, head_waiting) → được hạ target phiên khác?
+            ((1, 4, False, False), True),
+            ((4, 4, False, False), False),
+            ((4, 4, True, False), True),  # PR đầu hàng có suất thêm
+            ((1, 4, False, True), False),  # nhường PR đầu hàng
+            ((1, 4, True, True), True),
+        ]
+        for (active, slots, head, waiting), want in rows:
+            with self.subTest(active=active, head=head, waiting=waiting):
+                self.assertEqual(cs.contending(cs.Seen(active, slots, head, waiting, 1.0, True)), want)
+
     def test_only_single_live_protocol_two_leases_are_lowered(self):
         cases = {
             "giao thức 1": {"nonce": None},
@@ -1633,6 +1658,13 @@ RECLAIMED = (
     "    time.sleep(0.05)\n"
     "print(json.dumps({'jobs': os.environ.get('XT_JOBS'), 'target': e['target'], 'pending': e['pending']}))\n"
 )
+FAKE_PROBE = (  # argv: thư mục scripts, số CPU giả, áp lực giả (âm: đo thật), rồi đối số của xt_cpu_share
+    "import sys\nsys.path.insert(0, sys.argv[1])\nimport xt_cpu_share as cs\n"
+    "n, load = int(sys.argv[2]), float(sys.argv[3])\n"
+    "cs.cpu_ids = lambda: list(range(n))\ncs.quota = lambda *_a: None\n"
+    "if load >= 0:\n    cs.cpu_busy = cs.loadavg = cs.psi = lambda *_a: load\n"
+    "sys.exit(cs.main(sys.argv[4:]))\n"
+)
 
 
 class FairConcurrencyTest(unittest.TestCase):
@@ -1648,22 +1680,53 @@ class FairConcurrencyTest(unittest.TestCase):
         self.env = clean_env(XDG_CACHE_HOME=str(self.tmp), **settings)
         self.sh = cs.shape(settings, cores=cs.quota())
 
+    SHOW = (sys.executable, "-c", "import os; print(os.environ.get('XT_JOBS'), os.environ.get('XT_CPU_SHARE_ID'))")
+
     def test_second_session_reclaims_borrowed_share(self):
-        show = [sys.executable, "-c", "import os; print(os.environ.get('XT_JOBS'), os.environ.get('XT_CPU_SHARE_ID'))"]
         if self.sh.n < rp.MANAGED_MIN_CPU:
-            r = cli("run", "--", *show, env={**self.env, "XT_JOBS": "3"})
+            r = cli("run", "--", *self.SHOW, env={**self.env, "XT_JOBS": "3"})
             self.assertEqual((r.returncode, r.stdout), (0, "3 None\n"), r.stderr)  # không lease, không ghi đè XT_JOBS
             return
-        u = self.sh.usable
+        self.contend([str(SCRIPT)], self.env, self.sh.usable)
+
+    def fake(self, n: int, load: float) -> list[str]:
+        """Launcher giả lập probe (`n` CPU, áp lực `load`; âm = đo thật): CI máy nhỏ vẫn phủ đường có điều phối."""
+        return [str(self.tmp / "fake.py"), str(ROOT / "scripts"), str(n), str(load)]
+
+    def test_fake_probe_covers_coordinated_path_on_any_machine(self):
+        (self.tmp / "fake.py").write_text(FAKE_PROBE, encoding="utf-8")
+        with self.subTest("cổng mở"):
+            self.contend(self.fake(8, -1), self.env, 8)
+        with self.subTest("cổng tải đóng vẫn thu hồi"):
+            loaded = {k: v for k, v in self.env.items() if k != "XT_CPU_HIGH"}
+            self.contend(self.fake(8, 1.0), loaded, 8)
+        with self.subTest("dưới 6 CPU không điều phối"):
+            r = subprocess.run(
+                [sys.executable, *self.fake(4, -1), "run", "--", *self.SHOW],
+                capture_output=True,
+                text=True,
+                env={**self.env, "XT_JOBS": "3"},
+                timeout=120,
+            )
+            self.assertEqual((r.returncode, r.stdout), (0, "3 None\n"), r.stderr)
+
+    def contend(self, launcher: list[str], env: dict[str, str], u: int) -> None:
+        """A một mình mượn cả `u`; B tới → A thấy cập nhật chờ ack về phần công bằng; B chạy một mình khi A trả."""
         a = subprocess.Popen(
-            [sys.executable, str(SCRIPT), "run", "--", sys.executable, str(self.script), str(self.tray)],
+            [sys.executable, *launcher, "run", "--", sys.executable, str(self.script), str(self.tray)],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
-            env={**self.env, "XT_RESOURCE_SESSION": "A"},
+            env={**env, "XT_RESOURCE_SESSION": "A"},
         )
         LiveCliTest.poll_until(lambda: (self.tray / f"job-{a.pid}.json").exists() or a.poll() is not None)
-        b = cli("run", "--", *show, env={**self.env, "XT_RESOURCE_SESSION": "B"})
+        b = subprocess.run(
+            [sys.executable, *launcher, "run", "--", *self.SHOW],
+            capture_output=True,
+            text=True,
+            env={**env, "XT_RESOURCE_SESSION": "B"},
+            timeout=120,
+        )
         out, err = a.communicate(timeout=120)
         self.assertEqual((a.returncode, b.returncode), (0, 0), err + b.stderr)
         seen = json.loads(out)
