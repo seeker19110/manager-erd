@@ -1,0 +1,33 @@
+name: "Đề xuất / Feature request"
+description: "Đề xuất mục, công cụ hoặc cải tiến cho khung. / Propose a checklist item, tool or improvement."
+title: "[feat] <tóm tắt / summary>"
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Việc lớn (đổi cấu trúc, đổi hành vi `xt.py`) cần ADR sau khi thảo luận. / Larger changes (structure, `xt.py` behaviour) need an ADR after discussion.
+        Repo **public**: không dán bí mật. / Repo is **public**: no secrets.
+  - type: textarea
+    id: problem
+    attributes:
+      label: "Vấn đề cần giải / Problem"
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: "Đề xuất / Proposal"
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: "Phương án đã cân nhắc / Alternatives considered"
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: "Kiểm trước khi gửi / Before submitting"
+      options:
+        - label: "Không có bí mật hay dữ liệu riêng tư. / No secrets or private data."
+          required: true
