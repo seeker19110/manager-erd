@@ -1,0 +1,48 @@
+name: "Báo lỗi / Bug report"
+description: "Khung (công cụ, hook, tài liệu) chạy sai. / Something in the framework (tool, hook, docs) is broken."
+title: "[bug] <ID hoặc lệnh / ID or command>"
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Repo này **public**. Không dán mã nguồn, dữ liệu người dùng, tên khách hàng hay bí mật. / This repo is **public**: do not paste source code, user data, customer names or secrets.
+        Lỗi gặp trong dự án đã cài khung: dùng mẫu "Phản hồi từ dự án đích". / For issues found in a project that installed the framework, use the "feedback" template.
+  - type: input
+    id: version
+    attributes:
+      label: "Phiên bản / Version"
+      description: "Nội dung `VERSION` hoặc commit. / Contents of `VERSION` or the commit."
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: "Điều đã xảy ra / What happened"
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: "Điều mong đợi / What you expected"
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: "Bước tái hiện / Steps to reproduce"
+      description: "Lệnh và input nhỏ nhất, kèm exit code. / Smallest command and input, with exit code."
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: "Môi trường / Environment"
+      description: "Hệ điều hành, phiên bản Python. / OS, Python version."
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: "Kiểm trước khi gửi / Before submitting"
+      options:
+        - label: "Không có bí mật hay dữ liệu riêng tư. / No secrets or private data."
+          required: true
