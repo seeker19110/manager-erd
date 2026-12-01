@@ -21,8 +21,8 @@ PSI memory = 0 và io ≈ 0–14 ms: nút thắt là CPU, không phải RAM/IO. 
 - Lượt đo `gate-fast` ở 4 CPU (3 mẫu) chạy ~50 phút rồi bị hủy: máy đang bật **chế độ tiết kiệm pin** nên số không đáng tin (dùng CPU ~70 % trên 4 lõi, tải trung bình ~2,4), không có tệp kết quả. Đã đo lại khi cắm sạc (mục dưới); từ #977 manifest ghi nguồn điện (`conditions.power_online`, nguồn `Mains` nào đang cắm), không ghi xung nhịp CPU (không đọc được ở WSL2). Bốn manifest đã commit đo trước đó nên chưa có `conditions`.
 
 ## Phát hiện
-1. **Hai test đỏ ở 1 CPU** — `tests.test_resource_registry`: `test_verified_owner_runs_nested_and_jobs_trusts_it` và `test_umask_002_keeps_tray_usable` kỳ vọng `jobs` = `"2"` nhưng máy 1 CPU trả `"1"` (giả định ≥ 2 CPU trong test). **Đã sửa** (ghim `sched_getaffinity` bằng mock). Chạy lại dưới `taskset -c 0` còn lộ thêm `HoldersTest.test_real_descendant_carries_marker` đỏ do race: trên 1 CPU cha đọc `environ` ngay sau `exec`, trước khi con dựng xong; test nay chờ bằng `poll_until`. Hai module `test_resource_registry` và `test_resource_baseline` xanh ở 1 CPU (80 test); chưa chạy toàn bộ bộ test ở 1 CPU.
-2. Công cụ từ chối manifest có mẫu thoát khác 0 (suýt ghi baseline của lệnh hỏng ở lần đo đầu); nay không ghi tệp khi manifest không hợp lệ.
+1. **Hai test đỏ ở 1 CPU** — `tests.test_resource_registry`: `test_verified_owner_runs_nested_and_jobs_trusts_it` và `test_umask_002_keeps_tray_usable` kỳ vọng `jobs` = `"2"` nhưng máy 1 CPU trả `"1"` (giả định ≥ 2 CPU trong test). **Đã sửa** (ghim `sched_getaffinity` bằng mock). Chạy lại dưới `taskset -c 0` còn lộ thêm `HoldersTest.test_real_descendant_carries_marker` đỏ do race: trên 1 CPU cha đọc `environ` ngay sau `exec`, trước khi con dựng xong; test nay chờ bằng `poll_until`. Hai module `test_resource_registry` và `test_resource_baseline` xanh ở 1 CPU (kiểm lại ở #979); chưa chạy toàn bộ bộ test ở 1 CPU.
+2. Công cụ từ chối manifest có mẫu thoát khác 0 (suýt ghi baseline của lệnh hỏng ở lần đo đầu); nay manifest không hợp lệ được ghi sang `<out>.invalid` (không thành baseline, nhưng không mất các mẫu đã đo).
 
 ## Số đo `gate` ở 4 CPU và máy lớn (20 CPU)
 > Ngày đo: 2026-12-01 · SHA `ce1eca91` · máy cắm sạc · lệnh `scripts/dev-task.sh gate` (exit 0 mọi mẫu) · dữ liệu thô: [`cpu4-gate-trayoff-s1.json`](data/resource-baseline/cpu4-gate-trayoff-s1.json), [`s2`](data/resource-baseline/cpu4-gate-trayoff-s2.json), [`cpu20-gate.json`](data/resource-baseline/cpu20-gate.json)
@@ -32,7 +32,7 @@ PSI memory = 0 và io ≈ 0–14 ms: nút thắt là CPU, không phải RAM/IO. 
 | 4 CPU | 2 (mỗi tệp 1) | 922,0–927,5 | 3319–3336 | 0,899–0,900 | 2873,0–2873,6 (một tiến trình) |
 | 20 CPU | 3 | 572,7–610,4 (trung vị 596,3) | 5473–5917 | 0,478–0,485 | 2872,8–2873,9 |
 
-- Từ 4 lên 20 CPU `gate` chỉ nhanh ~1,55 lần; CPU-time tăng (3319–3336 → 5473–5917 giây). Đỉnh RSS một tiến trình giữ ~2,81 GiB (2873 MiB) ở cả hai mức; đây là số của tiến trình lớn nhất nên **không** cho biết RAM tổng của các worker song song, và chưa có số đo đỉnh RAM cả việc (còn lại của T-5241: cgroup `memory.peak` hoặc tổng cây tiến trình). Kết luận "không phải RAM" chỉ dựa trên PSI memory gần 0; nút thắt là độ song song/phần tuần tự.
+- Từ 4 lên 20 CPU `gate` chỉ nhanh ~1,55 lần; CPU-time tăng (3319–3336 → 5473–5917 giây). Đỉnh RSS một tiến trình giữ ~2,81 GiB (2873 MiB) ở cả hai mức; đây là số của tiến trình lớn nhất nên **không** cho biết RAM tổng của các worker song song, và các bảng này chưa có số cả cây (xem mục "Đỉnh RAM cả cây" bên dưới; ở 4 CPU chưa đo bằng bản có lấy mẫu cây). Kết luận "không phải RAM" chỉ dựa trên PSI memory gần 0; nút thắt là độ song song/phần tuần tự.
 - Khay CPU ở 20 CPU: `reserve = ceil(20/8) = 3`, `usable = 17`, `slots = 5` (`xt_cpu_share.shape`, đã chạy). Tỷ lệ dùng CPU ở trên chia cho affinity (20), không cho 17; chia cho 17 ≈ 0,56. `.wslconfig` ghi "18 worker, dự phòng 2" là sai so với công thức.
 - Chưa rõ: tệp 4 CPU đặt tên `trayoff` nhưng manifest không ghi biến môi trường/khay bật hay tắt ở cả hai mức, nên so sánh có thể chưa cùng điều kiện (`unknown`). Mức 4 CPU chỉ có 2 mẫu (mỗi tệp 1); chưa đủ để nói về độ dao động.
 
@@ -49,9 +49,9 @@ Trạng thái: SPEC-resource-budget §2.6 chưa được người duyệt chốt
 | 2 | 620,2 | 0,487 | 2872,6 | 6435,8 | 2925 |
 
 - Đỉnh RAM cả cây ≈ **6,3 GiB**, gấp hơn 2 lần số một tiến trình (~2,8 GiB): số một tiến trình ở các bảng trên **không** là RAM của `gate`.
-- Cẩn trọng: đây là **tổng RSS**, đếm trùng bộ nhớ dùng chung (thư viện, trang chia sẻ), nên là cận trên của RAM thật; PSS (`smaps_rollup`) sẽ chính xác hơn nhưng chậm hơn nhiều với ~2900 tiến trình. Lấy mẫu mỗi 1 giây có thể hụt đỉnh ngắn hơn khoảng đó.
+- Cẩn trọng: đây là **tổng RSS**, đếm trùng bộ nhớ dùng chung (thư viện, trang chia sẻ), nên có thể **thừa** so với RAM thật; đồng thời có thể **thiếu** do hụt đỉnh ngắn hơn khoảng lấy mẫu 1 giây, tiến trình mồ côi (cha thoát trước, ví dụ double-fork) rơi khỏi cây, và tmpfs/page cache/bộ nhớ kernel không nằm trong RSS. Đây là ước lượng, không phải cận. PSS (`smaps_rollup`) chính xác hơn nhưng chậm hơn nhiều với ~2900 tiến trình.
 - Trần RAM WSL là 20 GB; đỉnh cả cây ≤ 6,5 GiB nên một phiên `gate` chưa chạm trần, nhưng chưa đo nhiều phiên cùng lúc.
-- Pha (`phases`, theo tên tiến trình con trực tiếp) chỉ thô: 6–8 đoạn, không nhận ra `lint`/`typecheck`/`test`; cần nhãn pha từ launcher mới tách được. Chờ mạng/setup chưa tách được (đoạn đầu ~100 giây chỉ có `bash,git,sleep` là dấu hiệu chờ, chưa chứng minh).
+- Pha (`phases`, theo tên tiến trình con trực tiếp) chỉ thô: 6–8 đoạn, không nhận ra `lint`/`typecheck`/`test`; cần nhãn pha từ launcher mới tách được. Chờ mạng/setup chưa tách được (ba đoạn đầu của mẫu 1: `bash` 1–4 giây, `bash,git` 5–23 giây, `bash,git,sleep` 24–106 giây; mẫu 2 lệch khoảng 1 giây; có `sleep` là dấu hiệu chờ, chưa chứng minh).
 - Chưa có số cả cây ở 4 CPU (hai tệp 4 CPU đo bằng bản công cụ cũ); cần đo lại để so.
 
 ## Còn lại của T-5241
