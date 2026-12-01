@@ -18,6 +18,8 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, Final
 
+import xt
+
 SCHEMA: Final = 1
 UNKNOWN: Final = "unknown"
 FORMULAS: Final = {
@@ -129,7 +131,7 @@ def build_manifest(label: str, argv: Sequence[str], repeat: int, read: Reader = 
         "host": host_info(read),
         "toolchain": {"python": sys.version.split()[0]},
         "applied_grant": grant,
-        "command": list(argv),
+        "command": [xt.redact(arg) for arg in argv],
         "formulas": dict(FORMULAS),
         "peak_scope": PEAK_SCOPE,
         "samples": samples,
@@ -140,7 +142,7 @@ def validate_manifest(manifest: Mapping[str, Any]) -> list[str]:
     """Lỗi của manifest (rỗng = hợp lệ): thiếu khoá, `null`, hoặc mẫu thiếu trường là không hợp lệ."""
     errors = [
         f"thiếu khoá {k}"
-        for k in ("schema", "sha", "host", "toolchain", "applied_grant", "formulas", "samples")
+        for k in ("schema", "sha", "host", "toolchain", "applied_grant", "formulas", "peak_scope", "samples")
         if k not in manifest
     ]
     if manifest.get("schema") != SCHEMA:

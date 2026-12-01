@@ -140,6 +140,22 @@ class ManifestTests(unittest.TestCase):
         manifest["samples"] = [{**self.build()["samples"][0], "exit_code": 3}]
         self.assertTrue(any("thoát 3" in e for e in rb.validate_manifest(manifest)))
 
+    def test_validate_requires_peak_scope(self) -> None:
+        manifest = self.build()
+        del manifest["peak_scope"]
+        self.assertIn("thiếu khoá peak_scope", rb.validate_manifest(manifest))
+
+    def test_command_argv_is_redacted(self) -> None:
+        manifest = rb.build_manifest(
+            "t", [sys.executable, "-c", "pass", "GH_TOKEN=ghp_FAKEexample000"], 1, fake_reader({})
+        )
+        self.assertNotIn("ghp_FAKEexample000", json.dumps(manifest["command"]))
+
+    def test_committed_manifests_are_valid(self) -> None:
+        for path in sorted((ROOT / "research/data/resource-baseline").glob("*.json")):
+            with self.subTest(path.name):
+                self.assertEqual(rb.validate_manifest(json.loads(path.read_text(encoding="utf-8"))), [])
+
     def test_validate_empty_samples(self) -> None:
         self.assertIn("samples rỗng", rb.validate_manifest({"schema": rb.SCHEMA, "samples": []}))
 

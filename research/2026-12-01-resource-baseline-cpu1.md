@@ -36,6 +36,8 @@ PSI memory = 0 và io ≈ 0–14 ms: nút thắt là CPU, không phải RAM/IO. 
 - Khay CPU ở 20 CPU: `reserve = ceil(20/8) = 3`, `usable = 17`, `slots = 5` (`xt_cpu_share.shape`, đã chạy). Tỷ lệ dùng CPU ở trên chia cho affinity (20), không cho 17; chia cho 17 ≈ 0,56. `.wslconfig` ghi "18 worker, dự phòng 2" là sai so với công thức.
 - Chưa rõ: tệp 4 CPU đặt tên `trayoff` nhưng manifest không ghi biến môi trường/khay bật hay tắt ở cả hai mức, nên so sánh có thể chưa cùng điều kiện (`unknown`). Mức 4 CPU chỉ có 2 mẫu (mỗi tệp 1); chưa đủ để nói về độ dao động.
 
+Hiệu đính: mô tả công thức `peak_rss_mib` và trường `peak_scope` trong bốn manifest đã sửa sau khi đo (theo review); số đo không đổi.
+
 Trạng thái: SPEC-resource-budget §2.6 chưa được người duyệt chốt/đóng băng lúc đo (đang Draft); các số trên là baseline tham chiếu, không phải đo nghiệm thu.
 
 ## Còn lại của T-5241

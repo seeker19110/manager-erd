@@ -22,8 +22,9 @@
     "cpu_seconds": "children_user + children_system (os.times, mỗi mẫu)",
     "cpu_utilization": "cpu_seconds / (wall_seconds * applied_cpus)",
     "psi_delta_us": "total sau - total trước, dòng `some` của /proc/pressure/{cpu,memory,io}",
-    "peak_rss_mib": "ru_maxrss(RUSAGE_CHILDREN)/1024; là đỉnh luỹ kế của mọi tiến trình con đã chờ trong phiên đo"
+    "peak_rss_mib": "ru_maxrss(RUSAGE_CHILDREN)/1024; RSS lớn nhất của MỘT tiến trình con, luỹ kế qua các mẫu; không cộng các tiến trình song song"
   },
+  "peak_scope": "single_process",
   "samples": [
     {
       "exit_code": 0,
