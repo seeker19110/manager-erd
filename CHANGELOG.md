@@ -6,6 +6,7 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- T-5024: `tests_e2e/verify_ceiling_evidence.py` kiểm bằng chứng `tag-drill`/`pilot`/`rollout` (SPEC-ceiling-evidence): thiếu nguồn, sai identity/head/digest, tập repo lệch registry hoặc live (`gh api --method GET`) lệch/lỗi thì mã thoát 1; `--offline` chỉ kiểm cấu trúc và nói rõ chưa đối chiếu live. Không thêm dữ liệu diễn tập/pilot nào; Gate hoàn tất của T-5020/T-5017/T-5018 giữ nguyên.
 - T-5117: mẫu issue song ngữ Anh–Việt `bug-report.yml` và `feature-request.yml` (cạnh mẫu phản hồi dự án đích); `CONTRIBUTING.md` thêm đoạn tiếng Anh ngắn trỏ tới luật hiện có. Không đổi hành vi công cụ.
 - T-5225/T-5226 (UACM, chỉ quan sát): thêm `docs/specs/SPEC-uacm.md` (bản ghi quan sát nén, checkpoint có phiên bản, chỉ số sức khoẻ context, nhãn chỉ ghi, bất biến) và `tests/test_compaction_invariants.py` ghim bất biến vòng qua `loop checkpoint`; không đổi mã sản phẩm.
 - T-5113 (`XC-DOCAI-009`): `tests/test_skills_spec.py` kiểm bằng stdlib mọi skill ở `.claude/skills` và gương `.agents/skills` theo giới hạn Agent Skills (tên 1-64 đúng mẫu và trùng thư mục, mô tả 1-1024, dưới 500 dòng, khoá frontmatter thuộc sáu trường chuẩn hoặc danh sách mở rộng Claude Code khai trong test; gương giống hệt nguồn). `docs-for-ai-agents.md` ghi `skills-ref` là bản minh hoạ.
