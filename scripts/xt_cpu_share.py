@@ -1449,10 +1449,8 @@ def xt_held(fn: Callable[[Any], int], args: Any, launcher: str, capability: str 
     lease khi xong. Tiến trình con vẫn ở nhóm riêng của chúng: hết giờ xt.py dừng cả nhóm như cũ. Không `wanted` hay lệnh
     con nhẹ → chạy như cũ; khay hỏng → báo, mã 2 (như `run`)."""
     env = os.environ
-    if light(args):
-        return fn(args)
-    if not wanted(env):
-        return fn(fit(args, capability))
+    if light(args) or not wanted(env):
+        return fn(args)  # D-688: không bật adapter → như cũ, không đụng khay (không tạo thư mục, không lấy khoá)
     sub = getattr(args, "perf_cmd", "")  # `xt.perf` → `xt.perf.sample`/`xt.perf.trial` trong manifest
     try:
         probe(env)  # `fair` thiếu module chính sách → PolicyMissing, báo rõ thay vì ImportError giữa lúc xin khay
@@ -1485,7 +1483,8 @@ def fit(args: Any, capability: str) -> Any:
 
 
 def xt_threads(asked: int | None) -> int:
-    """Số luồng của `mutate-guard` (SPEC §3: theo grant, không theo `os.cpu_count()`): `XT_JOBS` (phần lease cấp, hoặc
+    """Số luồng của `mutate-guard` khi bật adapter (SPEC §3: theo grant; tắt adapter thì xt.py giữ `os.cpu_count()` như cũ,
+    D-688): `XT_JOBS` (phần lease cấp, hoặc
     trần người dùng đặt) chặn `--jobs`; không có thì `--jobs`, rồi phần khay ước lượng (`jobs`, khay tắt → số CPU)."""
     cap = user_jobs(os.environ)
     if cap is not None:

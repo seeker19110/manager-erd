@@ -2317,9 +2317,6 @@ class XtPathsTest(unittest.TestCase):
         self.assertEqual([r["event"] for r in self.rows()], ["lease"])  # lease của cha: không trả thay
 
     def test_fit_sets_worker_count_for_xt_jobs(self):
-        self.environ({**self.env, "XT_JOBS": "3"})
-        args = SimpleNamespace(jobs=None)
-        self.assertEqual(self.held(lambda a: a.jobs, args), 3)  # không bật adapter: vẫn theo XT_JOBS, không cpu_count
         self.assertEqual(cs.fit(SimpleNamespace(jobs=8), "unknown").jobs, 8)  # capability khác: giữ nguyên
         self.assertFalse(hasattr(cs.fit(SimpleNamespace(), "xt_jobs"), "jobs"))
         self.enterContext(mock.patch.object(cs, "limit"))
@@ -2328,6 +2325,22 @@ class XtPathsTest(unittest.TestCase):
         self.assertEqual(self.rows()[0]["launcher"], "xt.mutate")
         got = cs.xt_held(lambda a: 0, SimpleNamespace(perf_cmd="sample"), "xt.perf")
         self.assertEqual((got, self.rows()[2]["launcher"]), (0, "xt.perf.sample"))
+
+    def test_baseline_mutate_guard_keeps_cpu_count_and_never_touches_tray(self):
+        # D-688 (review #990): không fair/manifest → `xt_held` gọi thẳng lệnh, không `fit`, không khay; `--jobs` mặc định
+        # rơi về `args.jobs or os.cpu_count()` của xt.py như trước T-5245.
+        self.enterContext(mock.patch.object(cs, "locked", side_effect=AssertionError("không được lấy khoá khay")))
+        for extra in ({}, {"XT_JOBS": "3"}, {cs.POLICY: "baseline"}):
+            with self.subTest(extra=extra):
+                self.environ({**self.env, **extra})
+                args = SimpleNamespace(jobs=None, list=False, run_one=None)
+                self.assertIsNone(self.held(lambda a: a.jobs, args))
+                self.assertEqual(self.held(lambda a: a.jobs, SimpleNamespace(jobs=9, list=False, run_one=None)), 9)
+        self.assertFalse(self.tray.exists())
+        import xt
+
+        mutate = xt.build_parser().parse_args(["mutate-guard"])
+        self.assertIsNone(mutate.jobs)  # pool của xt.py: max(1, args.jobs or os.cpu_count() or 2)
 
     def test_xt_py_without_tray_module_runs_as_before(self):
         import xt

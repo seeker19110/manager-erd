@@ -279,7 +279,9 @@ def export(core: ModuleType, args: argparse.Namespace) -> int:
             )
             try:
                 rc = job.wait(timeout=EXPORT_TIMEOUT)
-            except subprocess.TimeoutExpired:
+            except (
+                BaseException
+            ):  # hết giờ hay Ctrl-C: nhóm riêng không nhận SIGINT của terminal → dừng cả nhóm, ném tiếp
                 core._stop_group(job)
                 raise
             if rc:
