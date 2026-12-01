@@ -1590,3 +1590,10 @@
 - Chọn: Chỉ 4 CPU và máy lớn (20 CPU)
 - Lý do (tiêu chí chất lượng cuối): Chủ dự án (2026-12-01): máy ≤ 3 CPU khó xảy ra, gate-fast ở 1 CPU lượt đầu ~36 phút nên đo quá chậm; số 1 CPU giữ làm tham chiếu, không làm mốc nghiệm thu; đã đo gate ở 4 và 20 CPU.
 - Đường lùi: Đặt lại .wslconfig 1/2/3 CPU và chạy xt_resource_baseline.py cho từng mức; khôi phục §4 của SPEC.
+
+### D-681 · 2026-12-01T07:49:28+00:00 · Dữ liệu thô của đo baseline (manifest JSON, trace) giữ ở đâu và bao lâu?
+
+- Phương án: (1) Commit mọi manifest và trace vào research/data, giữ vĩnh viễn · (2) Commit manifest JSON (vài KB, đã gồm pha/đỉnh), không lưu trace thô theo từng lần chụp; giữ vĩnh viễn trong git · (3) Không commit dữ liệu thô, chỉ giữ cục bộ 30 ngày
+- Chọn: Commit manifest JSON (vài KB, đã gồm pha/đỉnh), không lưu trace thô theo từng lần chụp; giữ vĩnh viễn trong git
+- Lý do (tiêu chí chất lượng cuối): (1) manifest là bằng chứng của số trong báo cáo nên phải truy được sau này, và đã qua che bí mật xt.redact; (2) đường lùi dễ vì file nhỏ, xoá bằng commit; (3) không lưu trace theo từng lần chụp nên không phình repo và không có dữ liệu cá nhân; số vẫn đủ dựng lại bảng báo cáo.
+- Đường lùi: Xoá research/data/resource-baseline hoặc chuyển sang kho ngoài; sửa báo cáo trỏ lại.

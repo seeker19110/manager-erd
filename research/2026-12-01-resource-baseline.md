@@ -41,4 +41,4 @@ Hiệu đính: mô tả công thức `peak_rss_mib` và trường `peak_scope` t
 Trạng thái: SPEC-resource-budget §2.6 chưa được người duyệt chốt/đóng băng lúc đo (đang Draft); các số trên là baseline tham chiếu, không phải đo nghiệm thu.
 
 ## Còn lại của T-5241
-Khay bật/tắt và nguồn điện đã ghi vào manifest (`conditions`); xung nhịp CPU không đọc được ở WSL2 (`unknown`). Thêm mẫu 4 CPU (cần đổi `.wslconfig`); trace queue/pha; đỉnh RAM cả việc (cgroup `memory.peak` hoặc tổng cây tiến trình); PSI/RAM trần WSL 20 GB; thời hạn giữ dữ liệu thô.
+Khay bật/tắt và nguồn điện đã ghi vào manifest (`conditions`); xung nhịp CPU không đọc được ở WSL2 (`unknown`). Đỉnh RAM cả cây (`peak_tree_rss_mib`), số tiến trình và pha đã có trong công cụ (lấy mẫu `/proc`, `sampling_interval_s`); thời hạn giữ dữ liệu thô chốt ở D-681 (giữ manifest trong git, không lưu trace thô). Còn: thêm mẫu 4 CPU (cần đổi `.wslconfig`); số đo RAM cả cây trên `gate` thật; tách chờ mạng/setup (cần nhãn pha từ launcher); trace hàng chờ của khay; PSI/RAM trần WSL 20 GB.

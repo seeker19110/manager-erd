@@ -126,10 +126,90 @@ class ConditionTests(unittest.TestCase):
         self.assertEqual(set(manifest["conditions"]), {"tray_env", "power_online"})
 
 
+def stat_line(pid: int, comm: str, ppid: int, rss_pages: int) -> str:
+    """Dòng /proc/<pid>/stat đủ trường: sau `)` là state, ppid, 19 số 0 rồi RSS ở chỉ số 21."""
+    return f"{pid} ({comm}) S {ppid} " + " ".join(["0"] * 19) + f" {rss_pages} 0 0\n"
+
+
+class TreeTests(unittest.TestCase):
+    def test_proc_table_parses_comm_with_spaces_and_parens(self) -> None:
+        read = fake_reader(
+            {"/proc/10/stat": stat_line(10, "a b) c", 1, 7), "/proc/11/stat": stat_line(11, "py", 10, 9)}
+        )
+        rows = rb.proc_table(read, lambda _: ["10", "self", "11", "12", "13"])
+        self.assertEqual(rows, {10: (1, "a b) c", 7), 11: (10, "py", 9)})
+
+    def test_proc_table_skips_malformed_and_survives_listing_error(self) -> None:
+        read = fake_reader({"/proc/5/stat": "5 (x) S 1\n", "/proc/6/stat": "6 (y) S notnum " + "0 " * 30})
+        self.assertEqual(rb.proc_table(read, lambda _: ["5", "6"]), {})
+
+        def boom(_: str) -> list[str]:
+            raise OSError
+
+        self.assertEqual(rb.proc_table(read, boom), {})
+
+    def test_tree_snapshot_sums_descendants_and_labels_direct_children(self) -> None:
+        rows = {
+            10: (1, "sh", 100),
+            11: (10, "python", 200),
+            12: (10, "ruff", 300),
+            13: (11, "x", 50),
+            99: (1, "o", 999),
+        }
+        procs, rss, label = rb.tree_snapshot(rows, 10) or (0, 0.0, "")
+        self.assertEqual((procs, label), (4, "python,ruff"))
+        self.assertAlmostEqual(rss, 650 * rb.PAGE_BYTES / 1048576)
+
+    def test_tree_snapshot_edge_cases(self) -> None:
+        self.assertIsNone(rb.tree_snapshot({}, 10))
+        self.assertEqual((rb.tree_snapshot({10: (1, "sh", 1)}, 10) or (0, 0.0, ""))[2], "-")
+        cyc = rb.tree_snapshot({1: (2, "a", 1), 2: (1, "b", 1)}, 1)  # pid tái dùng tạo vòng: không treo
+        self.assertEqual((cyc or (0,))[0], 2)
+
+    def test_watch_collects_points_until_exit(self) -> None:
+        proc = mock.Mock(pid=5)
+        proc.wait.side_effect = [subprocess.TimeoutExpired("x", 1), subprocess.TimeoutExpired("x", 1), None]
+        tables = [{5: (1, "sh", 10)}, {}]  # lần chụp thứ hai: gốc đã biến mất, bỏ điểm
+        with (
+            mock.patch.object(rb, "proc_table", side_effect=tables),
+            mock.patch.object(time, "monotonic", return_value=12.0),
+        ):
+            points = rb.watch(proc, 10.0, 1.0, fake_reader({}), lambda _: [])
+        self.assertEqual([p[:2] for p in points], [(2.0, 1)])
+
+    def test_phases_merge_consecutive_labels(self) -> None:
+        pts: list[rb.Point] = [(1.0, 2, 5.0, "a"), (2.0, 2, 6.0, "a"), (3.0, 3, 9.0, "b")]
+        self.assertEqual(
+            rb.phases_of(pts),
+            [{"label": "a", "start_s": 1.0, "end_s": 2.0}, {"label": "b", "start_s": 3.0, "end_s": 3.0}],
+        )
+
+    def test_metrics_unknown_without_points_and_peaks_with(self) -> None:
+        self.assertEqual(
+            rb.tree_metrics([]), {"peak_tree_rss_mib": rb.UNKNOWN, "peak_procs": rb.UNKNOWN, "phases": rb.UNKNOWN}
+        )
+        got = rb.tree_metrics([(1.0, 2, 5.04, "a"), (2.0, 7, 9.26, "b")])
+        self.assertEqual((got["peak_tree_rss_mib"], got["peak_procs"]), (9.3, 7))
+
+    def test_real_run_samples_tree_and_manifest_records_scope(self) -> None:
+        manifest = rb.build_manifest("t", [sys.executable, "-c", "import time; time.sleep(0.5)"], 1, interval=0.05)
+        sample = manifest["samples"][0]
+        self.assertIsInstance(sample["peak_tree_rss_mib"], float)
+        self.assertGreaterEqual(sample["peak_procs"], 1)
+        self.assertIsInstance(sample["phases"], list)
+        self.assertEqual(manifest["peak_tree_scope"], "process_tree_sampled")
+        self.assertEqual(manifest["sampling_interval_s"], 0.05)
+        self.assertEqual(rb.validate_manifest(manifest), [])
+
+    def test_main_rejects_non_positive_interval(self) -> None:
+        with self.assertRaises(SystemExit), mock.patch.object(sys, "stderr"):
+            rb.main(["--label", "x", "--interval", "0", "--out", "/dev/null", "--", "true"])
+
+
 class SampleTests(unittest.TestCase):
     def test_sample_has_all_keys(self) -> None:
         sample = rb.run_sample([sys.executable, "-c", "pass"], 1.0, fake_reader({}))
-        self.assertEqual(set(sample), set(rb.SAMPLE_KEYS))
+        self.assertEqual(set(sample), set(rb.SAMPLE_KEYS) | {"peak_tree_rss_mib", "peak_procs", "phases"})
         self.assertEqual(sample["exit_code"], 0)
         self.assertEqual(sample["psi_delta_us"]["cpu"], rb.UNKNOWN)
 
