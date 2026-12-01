@@ -126,6 +126,7 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(rb.validate_manifest(manifest), [])
         self.assertEqual(len(manifest["samples"]), 2)
         self.assertEqual(manifest["formulas"], rb.FORMULAS)
+        self.assertEqual(manifest["peak_scope"], "single_process")
 
     def test_validate_reports_problems(self) -> None:
         manifest = self.build()

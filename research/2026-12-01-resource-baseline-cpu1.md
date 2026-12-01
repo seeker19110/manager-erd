@@ -16,7 +16,7 @@
 | Đỉnh RSS (MiB) | 183,0 | 183,0 | 183,0 |
 | PSI `some` cpu, độ lệch (µs) | 1 296 307 | 1 459 148 | 1 943 154 |
 
-PSI memory = 0 và io ≈ 0–28 ms: nút thắt là CPU, không phải RAM/IO. Công thức ở `formulas` trong manifest. Đỉnh RSS là đỉnh luỹ kế của mọi tiến trình con trong phiên đo. Chưa tách chờ mạng/setup và chưa có trace queue/pha (phần còn lại của T-5241).
+PSI memory = 0 và io ≈ 0–14 ms: nút thắt là CPU, không phải RAM/IO. Công thức ở `formulas` trong manifest. Đỉnh RSS (`peak_scope: single_process`) là RSS lớn nhất của **một** tiến trình con, luỹ kế qua các mẫu; không phải đỉnh RAM cả việc (SPEC-resource-budget: không dùng làm đỉnh cả việc). Chưa tách chờ mạng/setup và chưa có trace queue/pha (phần còn lại của T-5241).
 
 - Lượt đo `gate-fast` ở 4 CPU (3 mẫu) chạy ~50 phút rồi bị hủy: máy đang bật **chế độ tiết kiệm pin** nên số không đáng tin (dùng CPU ~70 % trên 4 lõi, tải trung bình ~2,4), không có tệp kết quả. Đo lại sau khi cắm sạc và đặt chế độ hiệu năng; manifest chưa ghi nguồn điện/xung nhịp CPU (nên bổ sung).
 
@@ -29,12 +29,14 @@ PSI memory = 0 và io ≈ 0–28 ms: nút thắt là CPU, không phải RAM/IO. 
 
 | Mức | Mẫu | Wall (giây) | CPU-time (giây) | Dùng CPU / affinity | Đỉnh RSS (MiB) |
 |---|---|---|---|---|---|
-| 4 CPU | 2 (mỗi tệp 1) | 922,0–927,5 | không có trong bản tóm | 0,899–0,900 | 2873,0–2873,6 |
+| 4 CPU | 2 (mỗi tệp 1) | 922,0–927,5 | 3319–3336 | 0,899–0,900 | 2873,0–2873,6 (một tiến trình) |
 | 20 CPU | 3 | 572,7–610,4 (trung vị 596,3) | 5473–5917 | 0,478–0,485 | 2872,8–2873,9 |
 
-- Từ 4 lên 20 CPU `gate` chỉ nhanh ~1,55 lần; CPU-time tăng (≈ 3300 → ≈ 5700 giây, số 4 CPU ước từ 0,90 × 4 × 925). Đỉnh RSS không đổi (~2,87 GiB), PSI memory gần 0: nút thắt là độ song song/phần tuần tự, không phải RAM.
+- Từ 4 lên 20 CPU `gate` chỉ nhanh ~1,55 lần; CPU-time tăng (3319–3336 → 5473–5917 giây). Đỉnh RSS một tiến trình giữ ~2,81 GiB (2873 MiB) ở cả hai mức; đây là số của tiến trình lớn nhất nên **không** cho biết RAM tổng của các worker song song, và chưa có số đo đỉnh RAM cả việc (còn lại của T-5241: cgroup `memory.peak` hoặc tổng cây tiến trình). Kết luận "không phải RAM" chỉ dựa trên PSI memory gần 0; nút thắt là độ song song/phần tuần tự.
 - Khay CPU ở 20 CPU: `reserve = ceil(20/8) = 3`, `usable = 17`, `slots = 5` (`xt_cpu_share.shape`, đã chạy). Tỷ lệ dùng CPU ở trên chia cho affinity (20), không cho 17; chia cho 17 ≈ 0,56. `.wslconfig` ghi "18 worker, dự phòng 2" là sai so với công thức.
 - Chưa rõ: tệp 4 CPU đặt tên `trayoff` nhưng manifest không ghi biến môi trường/khay bật hay tắt ở cả hai mức, nên so sánh có thể chưa cùng điều kiện (`unknown`). Mức 4 CPU chỉ có 2 mẫu (mỗi tệp 1); chưa đủ để nói về độ dao động.
+
+Trạng thái: SPEC-resource-budget §2.6 chưa được người duyệt chốt/đóng băng lúc đo (đang Draft); các số trên là baseline tham chiếu, không phải đo nghiệm thu.
 
 ## Còn lại của T-5241
 Ghi khay bật/tắt, nguồn điện và xung nhịp vào manifest; thêm mẫu 4 CPU; trace queue/pha; PSI/RAM trần WSL 20 GB; thời hạn giữ dữ liệu thô.

@@ -24,8 +24,9 @@ FORMULAS: Final = {
     "cpu_seconds": "children_user + children_system (os.times, mỗi mẫu)",
     "cpu_utilization": "cpu_seconds / (wall_seconds * applied_cpus)",
     "psi_delta_us": "total sau - total trước, dòng `some` của /proc/pressure/{cpu,memory,io}",
-    "peak_rss_mib": "ru_maxrss(RUSAGE_CHILDREN)/1024; là đỉnh luỹ kế của mọi tiến trình con đã chờ trong phiên đo",
+    "peak_rss_mib": "ru_maxrss(RUSAGE_CHILDREN)/1024; RSS lớn nhất của MỘT tiến trình con, luỹ kế qua các mẫu; không cộng các tiến trình song song",
 }
+PEAK_SCOPE: Final = "single_process"
 PSI_RE: Final = re.compile(r"^some .*\btotal=(\d+)", re.M)
 SAMPLE_KEYS: Final = ("exit_code", "wall_seconds", "cpu_seconds", "cpu_utilization", "peak_rss_mib", "psi_delta_us")
 Reader = Callable[[str], str]
@@ -130,6 +131,7 @@ def build_manifest(label: str, argv: Sequence[str], repeat: int, read: Reader = 
         "applied_grant": grant,
         "command": list(argv),
         "formulas": dict(FORMULAS),
+        "peak_scope": PEAK_SCOPE,
         "samples": samples,
     }
 

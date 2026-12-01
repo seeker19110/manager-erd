@@ -6,7 +6,7 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
-- T-5241 (phần đầu): `scripts/xt_resource_baseline.py` đo baseline CPU/RAM của một lệnh (manifest schema 1: SHA, host, toolchain, công thức, grant applied, wall/CPU-time/đỉnh RSS/PSI; số không quan sát được ghi `unknown`; từ chối mẫu thoát khác 0), kèm [báo cáo mức 1 CPU](research/2026-12-01-resource-baseline-cpu1.md). Chủ dự án đặt mức thấp nhất là 4 CPU (bỏ 1/2/3: khó xảy ra, đo quá chậm); đã đo `gate` ở 4 CPU (2 mẫu) và 20 CPU (3 mẫu, nhanh ~1,55 lần, RSS ~2,87 GiB; khay dùng 17/20 core). Công cụ của khung, không cài sang dự án đích.
+- T-5241 (phần đầu): `scripts/xt_resource_baseline.py` đo baseline CPU/RAM của một lệnh (manifest schema 1: SHA, host, toolchain, công thức, grant applied, wall/CPU-time/PSI và đỉnh RSS một tiến trình `peak_scope: single_process`, không phải đỉnh RAM cả việc; số không quan sát được ghi `unknown`; mẫu thoát khác 0 làm công cụ trả lỗi), kèm [báo cáo mức 1 CPU](research/2026-12-01-resource-baseline-cpu1.md). Chủ dự án đặt mức thấp nhất là 4 CPU (bỏ 1/2/3: khó xảy ra, đo quá chậm); đã đo `gate` ở 4 CPU (2 mẫu) và 20 CPU (3 mẫu, nhanh ~1,55 lần, RSS một tiến trình ~2,81 GiB; khay dùng 17/20 core). Công cụ của khung, không cài sang dự án đích.
 
 ## [3.39.0] - 2026-12-01
 
