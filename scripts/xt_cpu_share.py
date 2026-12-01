@@ -764,7 +764,8 @@ def note(env: Mapping[str, str], event: str, **data: object) -> None:
         return
     line = json.dumps({"event": event, "at": time.time(), **data}, ensure_ascii=False) + "\n"
     with suppress(OSError):
-        fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+        # O_NONBLOCK: FIFO không người đọc → ENXIO (bỏ qua), không treo `run`/`checkpoint`.
+        fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
         with os.fdopen(fd, "a", encoding="utf-8") as f:
             info = os.fstat(f.fileno())
             if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid():
@@ -794,15 +795,19 @@ def leader(e: Mapping[str, Any], pid: int, proc: Path = PROC) -> bool:
 def adapt(env: Mapping[str, str], phase: str, capability: str, pid: int) -> str:
     """`checkpoint`: số worker cho pha kế của lệnh `pid` (con trực tiếp của chủ lease). Chỉ `fair` mới ack/nâng target và
     ghim lại affinity; `baseline` (mặc định) giữ `XT_JOBS`. Lease không xác minh được (không phải hậu duệ, sai dấu, giao
-    thức 1), `pid` không phải lệnh của lease hay sổ lỗi → giữ `XT_JOBS` (không bao giờ tăng)."""
+    thức 1), `pid` không phải lệnh của lease hay sổ lỗi → giữ `XT_JOBS` (không bao giờ tăng).
+
+    Tập CPU của miền lấy từ lease (`domain_cpus`, ghi lúc cấp), không từ affinity: tiến trình gọi là hậu duệ của lease đã
+    bị `limit`/`pin` ghim vào CPU của lease, nên `cpu_ids()` ở đây chỉ thấy phần đó (không nâng lại được; lease dưới 6
+    CPU còn làm `probe` coi là máy nhỏ của D-683 và bỏ điểm dừng — review #985)."""
     jobs_now = user_jobs(env)
     current = str(jobs_now or "")
     tray = tray_dir(env)
-    e = owned(env, tray) if probe(env) else None
+    e = None if off(env) else owned(env, tray)
     if e is None or not isinstance(e.get("nonce"), str) or not leader(e, pid):
         return current
     try:
-        sh = replace(shape(env, cores=quota()), fair=fair_policy(env))
+        sh = replace(shape(env, ids=domain_cpus(e), cores=quota()), fair=fair_policy(env))
         new = checkpoint(tray, sh, e["pid"], e["nonce"], PROC, ram_reserve(env)) if sh.fair else None
     except (OSError, ValueError) as err:
         log(f"điểm dừng không áp được ({type(err).__name__}: {err}); giữ XT_JOBS={current}")
@@ -810,6 +815,14 @@ def adapt(env: Mapping[str, str], phase: str, capability: str, pid: int) -> str:
     jobs, pinned = (new["jobs"], pin(pid, new["cpus"][: new["jobs"]])) if new else (jobs_now, False)
     note(env, "checkpoint", phase=phase, capability=capability, pid=e["pid"], jobs=jobs, pinned=pinned)
     return str(jobs or "")
+
+
+def domain_cpus(e: Mapping[str, Any]) -> list[int] | None:
+    """CPU của miền lúc lease được cấp (`domain_cpus`); lease thiếu hay hỏng trường này → None (đọc affinity như cũ)."""
+    ids = e.get("domain_cpus")
+    if not isinstance(ids, list) or not ids or not all(type(c) is int and c >= 0 for c in ids):
+        return None
+    return ids
 
 
 def fair_lease(sh: Shape, jobs: Sequence[dict[str, Any]], entry: Mapping[str, Any], k: int) -> dict[str, int]:
@@ -855,7 +868,8 @@ def grant(
     ensure_admission_time(deadline)
     k = len(cpus)
     epoch = reg.next_epoch(hdr, jobs)
-    data = reg.lease({**entry, "cpus": list(cpus), "usable": sh.usable}, k, epoch, cost)
+    base = {**entry, "cpus": list(cpus), "usable": sh.usable, "domain_cpus": list(sh.cpus)}
+    data = reg.lease(base, k, epoch, cost)
     put(d, f"{JOB}{me}.json", {**data, **fair_lease(sh, jobs, entry, k)})
     reg.commit_epoch(d, hdr, epoch)
     (d / f"{WAIT}{me}.json").unlink(missing_ok=True)

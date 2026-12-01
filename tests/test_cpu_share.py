@@ -47,11 +47,16 @@ FAKE_SHIM = (  # thay `xt_cpu_share.py` cạnh dev-task.sh trong thư mục tạ
     "import os\nimport xt_cpu_share as cs\nn = int(os.environ['FAKE_CPUS'])\n"
     "cs.cpu_ids = lambda: list(range(n))\ncs.quota = lambda *_a: None\nsys.exit(cs.main())\n"
 )
-WAIT_PENDING = (  # lint: chờ lease có cập nhật chờ ack; test: chờ phiên kia đã chạy; rồi ghi XT_JOBS
+# lint: báo sẵn sàng (mọi điểm dừng trước lint đã chạy — phiên B chỉ tới sau dấu này, không thì điểm dừng của build/
+# typecheck có thể ack cập nhật trước khi lint chờ: lỗi CI #985), rồi chờ lease có cập nhật chờ ack; test: chờ phiên kia
+# đã chạy; rồi ghi XT_JOBS.
+WAIT_PENDING = (
     "import json, os, sys, time\nfrom pathlib import Path\n"
     "tray, out, me = Path(os.environ['TRAY']), Path(os.environ['OUT']), os.environ['XT_CPU_SHARE_ID']\n"
     "def other():\n"
     "    return (out / 'b.json').exists() or any(f.name != f'job-{me}.json' for f in tray.glob('job-*.json'))\n"
+    "if sys.argv[1] == 'lint':\n"
+    "    (out / 'ready').write_text('1')\n"
     "for _ in range(2400):\n"
     "    if sys.argv[1] == 'lint' and json.loads((tray / f'job-{me}.json').read_text()).get('pending'):\n"
     "        break\n"
@@ -1250,7 +1255,9 @@ class DevTaskIntegrationTest(unittest.TestCase):
             stderr=subprocess.PIPE,
             text=True,
         )
-        LiveCliTest.poll_until(lambda: any(tray.glob("job-*.json")) or a.poll() is not None)
+        # B tới sau khi A đã vào lint (mọi điểm dừng trước lint đã chạy): tới sớm hơn thì điểm dừng của build/typecheck
+        # ack cập nhật trước khi lint chờ nó — lint chờ mãi (lỗi CI #985 trên runner tải cao).
+        LiveCliTest.poll_until(lambda: (self.out / "ready").exists() or a.poll() is not None)
         b = subprocess.run(
             [sys.executable, str(shim), "run", "--", sys.executable, str(self.tmp / "rec.py"), "b"],
             capture_output=True,
@@ -1861,6 +1868,15 @@ class FairPolicyTest(unittest.TestCase):
         self.assertEqual((path.stat().st_mode & 0o777, len(path.read_text(encoding="utf-8").splitlines())), (0o600, 3))
         with mock.patch.object(cs.os, "getuid", return_value=os.getuid() + 1):  # tệp không thuộc user → không ghi
             cs.note({cs.MANIFEST: str(path)}, "checkpoint", pid=1)
+        fifo = self.tmp / "fifo"
+        os.mkfifo(fifo)
+        cs.note({cs.MANIFEST: str(fifo)}, "checkpoint", pid=1)  # FIFO không người đọc: ENXIO, không treo
+        reader = os.open(fifo, os.O_RDONLY | os.O_NONBLOCK)
+        try:
+            cs.note({cs.MANIFEST: str(fifo)}, "checkpoint", pid=1)  # có người đọc: không phải tệp thường → không ghi
+            self.assertEqual(os.read(reader, 1), b"")  # bên ghi đã đóng mà không ghi gì
+        finally:
+            os.close(reader)
         self.assertEqual(len(path.read_text(encoding="utf-8").splitlines()), 3)
         env = cs.child_env({cs.LAUNCHER: "x", cs.CAPABILITY: "phase", "KEEP": "1"}, cs.Job((0,), 1, tag="a" * 16))
         self.assertEqual((cs.LAUNCHER in env, cs.CAPABILITY in env, env["KEEP"]), (False, False, "1"))
@@ -1873,9 +1889,11 @@ class FairPolicyTest(unittest.TestCase):
         path = str(self.tmp / "m.jsonl")
         return {**FAIR, "XT_CPU_RESERVE": "0", "XT_CPU_SLOTS": "5", "XT_JOBS": "20", cs.MANIFEST: path, **extra}
 
-    def adapt(self, env: dict[str, str], entry: dict[str, object] | None, is_leader: bool = True) -> str:
+    def adapt(
+        self, env: dict[str, str], entry: dict[str, object] | None, is_leader: bool = True, affinity: int = 20
+    ) -> str:
         with (
-            mock.patch.object(cs, "cpu_ids", return_value=list(range(20))),
+            mock.patch.object(cs, "cpu_ids", return_value=list(range(affinity))),
             mock.patch.object(cs, "quota", return_value=None),
             mock.patch.object(cs, "tray_dir", return_value=self.d),
             mock.patch.object(cs, "owned", return_value=entry),
@@ -1906,6 +1924,31 @@ class FairPolicyTest(unittest.TestCase):
         )
         self.assertEqual(self.adapt(self.adapt_env(), {**entry, "nonce": "f" * 16}), "20")  # sổ từ chối
         self.assertIn("điểm dừng không áp được", self.err.getvalue())
+
+    def test_adapt_uses_domain_cpus_of_the_lease_not_pinned_affinity(self):
+        # Review #985 (lỗi CI): lệnh của lease bị ghim vào 5 CPU của nó; `adapt` vẫn ack/ghi checkpoint và nâng lại
+        # được vì tập CPU của miền lấy từ lease (`domain_cpus`), không từ affinity (trước: probe coi là máy < 6 CPU).
+        a = self.lease(os.getppid(), "A", 10, list(range(10)), want=20, domain_cpus=list(range(20)))
+        self.lease(1, "B", 10, list(range(10, 20)), tag="b" * 16)
+        self.assertEqual(self.attempt("C"), "hết ngân sách CPU")  # C tới: A hạ về phần công bằng
+        (self.d / f"{cs.WAIT}{os.getpid()}.json").unlink()
+        entry = self.read(a)
+        self.assertEqual(self.adapt(self.adapt_env(XT_JOBS="10"), entry, affinity=5), str(self.read(a)["target"]))
+        rows = [json.loads(x) for x in (self.tmp / "m.jsonl").read_text(encoding="utf-8").splitlines()]
+        self.assertEqual(len(rows), 1)  # điểm dừng có ghi, dù affinity chỉ còn 5 CPU
+        (self.d / f"{cs.JOB}1.json").unlink()  # B bỏ đi: nâng lại tới 20 trên CPU của miền
+        self.assertEqual(self.adapt(self.adapt_env(), self.read(a), affinity=5), "20")
+        for bad in (None, [], ["x"], [-1], "0-19"):
+            with self.subTest(bad=bad):
+                self.assertIsNone(cs.domain_cpus({"domain_cpus": bad}))
+
+    def test_new_lease_records_domain_cpus(self):
+        self.lease(os.getppid(), "A", 20, list(range(20)))
+        got = cs.attempt(self.d, self.sh, False, (0.85, 0.70), self.proc, lambda _n: None, 1, tags={"session": "Z"})
+        self.assertIsInstance(got, str)  # khay đầy: không ghi lease
+        (self.d / f"{cs.JOB}{os.getppid()}.json").unlink()
+        cs.attempt(self.d, self.sh, False, (0.85, 0.70), self.proc, lambda _n: None, 1, tags={"session": "Z"})
+        self.assertEqual(self.own()["domain_cpus"], list(range(20)))  # lease mới ghi CPU của miền
 
     def test_checkpoint_cli_and_paths(self):
         out = io.StringIO()
