@@ -96,9 +96,26 @@ CPU_SHARE="$(dirname "$0")/xt_cpu_share.py"
 cpu_share_wrap() { # $@=đối số của script → exec lại trong khay, hoặc trả về để chạy như cũ
   [ -z "${XT_CPU_SHARE_ID:-}" ] && [ "${XT_CPU_SHARE:-}" != off ] && [ -f "$CPU_SHARE" ] || return 0
   [ "$("$FRAMEWORK_PYTHON" -I "$CPU_SHARE" probe 2>/dev/null)" = xt-cpu-share-ok ] || return 0
-  exec "$FRAMEWORK_PYTHON" -I "$CPU_SHARE" run -- bash "$0" "$@"
+  # Hồ sơ của launcher (T-5243): khay ghi vào manifest đường chạy (XT_RESOURCE_MANIFEST); `phase` = co giãn ở ranh giới task.
+  XT_RESOURCE_LAUNCHER="dev-task.sh:$TASK" XT_RESOURCE_CAPABILITY=phase \
+    exec "$FRAMEWORK_PYTHON" -I "$CPU_SHARE" run -- bash "$0" "$@"
 }
-case "$TASK" in gate|gate-fast|gate-par|test|test-shard|test-combine|test-weights|lint|typecheck|build|e2e) cpu_share_wrap "$@" ;; esac
+# setup/bootstrap (T-5243): `pip install` khi cache lạnh là việc nặng — lease trước khi chạy; probe hỏng → như cũ.
+case "$TASK" in gate|gate-fast|gate-par|test|test-shard|test-combine|test-weights|lint|typecheck|build|e2e|setup|bootstrap) cpu_share_wrap "$@" ;; esac
+# Điểm dừng của adapter (T-5243, nợ ADR-0121): trước mỗi task của lượt, lệnh do khay chạy (con trực tiếp của chủ lease)
+# hỏi `checkpoint` — `fair` ack phần trả/nâng lại target và ghim lại affinity; `baseline` giữ XT_JOBS, chỉ ghi manifest.
+# Chỉ gọi khi bật `fair` hoặc manifest (mặc định không thêm tiến trình nào); nhóm của gate-par giữ sublease (SUBLEASE=1).
+SUBLEASE=0
+cpu_checkpoint() { # $1=task → export XT_JOBS mới khi khay trả số hợp lệ
+  local j cap=unknown
+  [ "$SUBLEASE" = 0 ] && [ -n "${XT_CPU_SHARE_ID:-}" ] && [ -f "$CPU_SHARE" ] || return 0
+  # Trong khay XT_CPU_POLICY chỉ còn rỗng/baseline/fair (giá trị khác đã làm `run` dừng); bash 3.2 không có ${v,,}.
+  case "${XT_CPU_POLICY:-}" in *[Ff][Aa][Ii][Rr]*) ;; *) [ -n "${XT_RESOURCE_MANIFEST:-}" ] || return 0 ;; esac
+  case "$(declared_cmd "$1")" in *XT_JOBS*) cap=xt_jobs ;; esac
+  j="$("$FRAMEWORK_PYTHON" -I "$CPU_SHARE" checkpoint "$$" "$1" "$cap")"
+  if [[ "$j" =~ ^[1-9][0-9]{0,5}$ ]]; then export XT_JOBS="$j"; fi
+  return 0
+}
 
 # --- 1) Lệnh KHAI BÁO (escape hatch cho mọi dự án đặc thù) --------------------
 yaml_has() { [ -f "$YAML" ] && grep -Eq "^$1:" "$YAML"; }
@@ -385,7 +402,8 @@ run_counted() { # $@=lệnh như sau `bash -o pipefail -c` → exit của lệnh
 
 RAN=0
 run_task() { # $1=task -> chạy; 0 nếu ok hoặc no-op, khác 0 nếu lệnh fail hoặc no-op trong autopilot
-  local cmd; cmd="$(DT_HINT=1 resolve "$1")" # gợi ý của lệnh tự dò in ở lần phân giải này (guard_turn không in)
+  local cmd; cpu_checkpoint "$1"
+  cmd="$(DT_HINT=1 resolve "$1")" # gợi ý của lệnh tự dò in ở lần phân giải này (guard_turn không in)
   if loop_noop "$1" "$cmd"; then return 3; fi
   if [ -z "$cmd" ]; then log "skip: chưa cấu hình/dò được '$1'"; return 0; fi
   RAN=$((RAN + 1))
@@ -441,6 +459,7 @@ gate_par() { # → exit qua gate_report (rc = exit code nhóm đỏ đầu tiên
   # shellcheck disable=SC2086 # $floor rỗng hoặc một tên task
   guard_turn build typecheck lint test $floor || exit 126
   groups=("typecheck" "lint" "build test$floor")
+  SUBLEASE=1 # nhóm chạy cùng lúc: phần của mỗi nhóm cố định tới hết lượt, không điểm dừng
   local budget="${XT_JOBS:-}" managed=0
   if [ -n "${XT_CPU_SHARE_ID:-}" ] && [[ "$budget" =~ ^[1-9][0-9]{0,5}$ ]]; then managed=1; fi
   d="$(mktemp -d)" || exit 2

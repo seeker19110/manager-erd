@@ -335,6 +335,119 @@ def view(e: Mapping[str, Any]) -> dict[str, object]:
     return {**{k: e.get(k) for k in keys}, "target": target, "applied": applied, "pending_reclaim": reclaim}
 
 
+# Danh mục đường chạy máy đọc (SPEC-resource-budget §2.4, T-5243): (đường chạy, launcher, lớp, adapter, trạng thái, ghi
+# chú). `managed` = qua khay, có test; `boundary` = ranh giới công bố, khay không quản lý (lý do ở ghi chú). Lớp: H đăng
+# ký bắt buộc · C đường nhẹ khi chứng minh giới hạn nhỏ · L điều khiển hữu hạn.
+MANAGED = "managed"
+BOUNDARY = "boundary"
+WRAPPED_TASKS = (
+    "gate gate-fast gate-par test test-shard test-combine test-weights lint typecheck build e2e setup bootstrap"
+)
+PATHS: tuple[tuple[str, str, str, str, str, str], ...] = (
+    (
+        "dev-task.sh " + WRAPPED_TASKS,
+        "cpu_share_wrap → xt_cpu_share.py run",
+        "H",
+        "phase",
+        MANAGED,
+        "gate/gate-fast: điểm dừng giữa các task (`checkpoint`); lệnh khai báo có XT_JOBS → xt_jobs, không thì unknown",
+    ),
+    (
+        "dev-task.sh gate-par",
+        "cpu_share_wrap",
+        "H",
+        "sublease",
+        MANAGED,
+        "lint 1 + typecheck 1 + build/test phần còn lại ≤ lease cha; dưới 3 worker chạy lần lượt; không co giãn giữa nhóm",
+    ),
+    (
+        "bỏ bọc: XT_CPU_SHARE_ID có sẵn, XT_CPU_SHARE=off, CI",
+        "cpu_share_wrap; off()",
+        "-",
+        "-",
+        MANAGED,
+        "XT_CPU_SHARE_ID chỉ được tin khi trỏ lease sống của tổ tiên (owned); CI tắt khay (SPEC §6 câu 6)",
+    ),
+    ("dev-task.sh setup", "cpu_share_wrap", "H", "unknown", MANAGED, "lease trước khi lệnh setup (pip install) chạy"),
+    (
+        "dev-task.sh bootstrap",
+        "cpu_share_wrap",
+        "H",
+        "unknown",
+        MANAGED,
+        "python3 chưa đạt CPython 3.13 → probe hỏng, chạy như cũ (fail-open)",
+    ),
+    (
+        "xt.py run_gate_shell (loop record, Gate PLAN, release/stage)",
+        "xt.py",
+        "H",
+        "unknown",
+        BOUNDARY,
+        "chưa bọc: xt.py ở trần dòng và timeout dừng cả nhóm cần thiết kế cùng nhóm của khay; Gate gọi dev-task.sh thì đã"
+        " được bọc gián tiếp",
+    ),
+    (
+        "xt.py mutate-guard",
+        "ThreadPoolExecutor(--jobs = os.cpu_count())",
+        "H",
+        "unknown",
+        BOUNDARY,
+        "chưa nhận grant (xt.py ở trần dòng); --list là L",
+    ),
+    (
+        "xt.py test-weights gọi trực tiếp",
+        "measure_test_weights (tuần tự)",
+        "H",
+        "none",
+        BOUNDARY,
+        "đường dev-task.sh test-weights đã bọc; gọi thẳng chưa qua khay",
+    ),
+    (
+        "xt.py perf field-export",
+        "xt_field.export → subprocess.run",
+        "C",
+        "unknown",
+        BOUNDARY,
+        "chưa đo; timeout 120 s giết tiến trình con trực tiếp — bọc cần dừng cả nhóm",
+    ),
+    ("xt.py perf sample/trial", "xt.py", "H", "unknown", BOUNDARY, "thí nghiệm; chưa qua khay"),
+    ("xt.py autonomy-bench", "xt.py", "C", "none", BOUNDARY, "duyệt corpus fixture; chưa có hồ sơ"),
+    (
+        "build của core = xt.py stats",
+        "dev-task.sh build",
+        "L",
+        "none",
+        MANAGED,
+        "thống kê metadata, không áp hồ sơ biên dịch",
+    ),
+    ("git commit (hook → gate-fast)", "hook → dev-task.sh", "L", "phase", MANAGED, "phần gate là gate-fast"),
+    ("pack/install/upgrade core", "install.py, xt_pack.py", "C", "none", BOUNDARY, "chưa kiểm hồ sơ"),
+    (
+        "pack web-api-ts (Vitest), preview/Docker Compose",
+        "lệnh của pack",
+        "H",
+        "unknown",
+        BOUNDARY,
+        "service ngoài cây (builder, container) — ngoài khay",
+    ),
+    (
+        "app serve, DB, watch, daemon",
+        "lệnh dự án đích",
+        "C",
+        "unknown",
+        BOUNDARY,
+        "RAM thường trú tính riêng; service ngoài cây",
+    ),
+    ("loop run, pr next, merge-watch", "xt.py", "L", "none", BOUNDARY, "compute ở remote; client chỉ chờ"),
+    ("CI hosted", "runner GitHub", "H", "-", BOUNDARY, "khay tắt khi CI; runner tự host dùng chung chưa có hợp đồng"),
+)
+
+
+def paths() -> list[dict[str, str]]:
+    keys = ("path", "launcher", "class", "adapter", "status", "note")
+    return [dict(zip(keys, row, strict=True)) for row in PATHS]
+
+
 def fence(d: Path, hdr: Mapping[str, Any], epoch: int, minimum: int) -> dict[str, Any]:
     """Chuyển epoch kèm yêu cầu giao thức tối thiểu; client thấp hơn (kể cả client giao thức 1 khởi chạy về sau) bị từ
     chối có lý do."""
