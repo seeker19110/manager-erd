@@ -24,5 +24,17 @@ PSI memory = 0 và io ≈ 0–28 ms: nút thắt là CPU, không phải RAM/IO. 
 1. **Hai test đỏ ở 1 CPU** — `tests.test_resource_registry`: `test_verified_owner_runs_nested_and_jobs_trusts_it` và `test_umask_002_keeps_tray_usable` kỳ vọng `jobs` = `"2"` nhưng máy 1 CPU trả `"1"` (giả định ≥ 2 CPU trong test). Không ảnh hưởng CI nhiều lõi; vì 1 CPU đã loại khỏi ma trận nên chỉ ghi nợ 🟢, không sửa trong lát này.
 2. Công cụ từ chối manifest có mẫu thoát khác 0 (suýt ghi baseline của lệnh hỏng ở lần đo đầu).
 
+## Số đo `gate` ở 4 CPU và máy lớn (20 CPU)
+> Ngày đo: 2026-12-01 · SHA `ce1eca91` · máy cắm sạc · lệnh `scripts/dev-task.sh gate` (exit 0 mọi mẫu) · dữ liệu thô: [`cpu4-gate-trayoff-s1.json`](data/resource-baseline/cpu4-gate-trayoff-s1.json), [`s2`](data/resource-baseline/cpu4-gate-trayoff-s2.json), [`cpu20-gate.json`](data/resource-baseline/cpu20-gate.json)
+
+| Mức | Mẫu | Wall (giây) | CPU-time (giây) | Dùng CPU / affinity | Đỉnh RSS (MiB) |
+|---|---|---|---|---|---|
+| 4 CPU | 2 (mỗi tệp 1) | 922,0–927,5 | không có trong bản tóm | 0,899–0,900 | 2873,0–2873,6 |
+| 20 CPU | 3 | 572,7–610,4 (trung vị 596,3) | 5473–5917 | 0,478–0,485 | 2872,8–2873,9 |
+
+- Từ 4 lên 20 CPU `gate` chỉ nhanh ~1,55 lần; CPU-time tăng (≈ 3300 → ≈ 5700 giây, số 4 CPU ước từ 0,90 × 4 × 925). Đỉnh RSS không đổi (~2,87 GiB), PSI memory gần 0: nút thắt là độ song song/phần tuần tự, không phải RAM.
+- Khay CPU ở 20 CPU: `reserve = ceil(20/8) = 3`, `usable = 17`, `slots = 5` (`xt_cpu_share.shape`, đã chạy). Tỷ lệ dùng CPU ở trên chia cho affinity (20), không cho 17; chia cho 17 ≈ 0,56. `.wslconfig` ghi "18 worker, dự phòng 2" là sai so với công thức.
+- Chưa rõ: tệp 4 CPU đặt tên `trayoff` nhưng manifest không ghi biến môi trường/khay bật hay tắt ở cả hai mức, nên so sánh có thể chưa cùng điều kiện (`unknown`). Mức 4 CPU chỉ có 2 mẫu (mỗi tệp 1); chưa đủ để nói về độ dao động.
+
 ## Còn lại của T-5241
-Đo 4 CPU và máy lớn (chủ máy đổi `.wslconfig`, báo lại); trace queue/pha; PSI/RAM trần WSL 20 GB; thời hạn giữ dữ liệu thô.
+Ghi khay bật/tắt, nguồn điện và xung nhịp vào manifest; thêm mẫu 4 CPU; trace queue/pha; PSI/RAM trần WSL 20 GB; thời hạn giữ dữ liệu thô.

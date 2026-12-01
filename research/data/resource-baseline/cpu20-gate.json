@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "label": "cpu20-gate",
+  "sha": "ce1eca91b38904c34babd6457fb83e99141cb2d9",
+  "host": {
+    "kernel": "6.18.33.1-microsoft-standard-WSL2",
+    "boot_id": "4c6ff900-0e1c-478e-b94d-82881cdc90d1",
+    "mem_total_mib": 19998
+  },
+  "toolchain": {
+    "python": "3.15.2"
+  },
+  "applied_grant": {
+    "cpus_affinity": 20,
+    "cgroup_cpus": "unknown"
+  },
+  "command": [
+    "scripts/dev-task.sh",
+    "gate"
+  ],
+  "formulas": {
+    "cpu_seconds": "children_user + children_system (os.times, mỗi mẫu)",
+    "cpu_utilization": "cpu_seconds / (wall_seconds * applied_cpus)",
+    "psi_delta_us": "total sau - total trước, dòng `some` của /proc/pressure/{cpu,memory,io}",
+    "peak_rss_mib": "ru_maxrss(RUSAGE_CHILDREN)/1024; là đỉnh luỹ kế của mọi tiến trình con đã chờ trong phiên đo"
+  },
+  "samples": [
+    {
+      "exit_code": 0,
+      "wall_seconds": 596.338,
+      "cpu_seconds": 5724.91,
+      "cpu_utilization": 0.48,
+      "peak_rss_mib": 2872.8,
+      "psi_delta_us": {
+        "cpu": 56583096,
+        "memory": 32968,
+        "io": 1039837
+      }
+    },
+    {
+      "exit_code": 0,
+      "wall_seconds": 610.387,
+      "cpu_seconds": 5917.31,
+      "cpu_utilization": 0.485,
+      "peak_rss_mib": 2873.9,
+      "psi_delta_us": {
+        "cpu": 56425476,
+        "memory": 128043,
+        "io": 3590767
+      }
+    },
+    {
+      "exit_code": 0,
+      "wall_seconds": 572.688,
+      "cpu_seconds": 5473.04,
+      "cpu_utilization": 0.478,
+      "peak_rss_mib": 2873.9,
+      "psi_delta_us": {
+        "cpu": 53306631,
+        "memory": 156084,
+        "io": 2425488
+      }
+    }
+  ]
+}
