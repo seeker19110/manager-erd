@@ -340,9 +340,8 @@ def view(e: Mapping[str, Any]) -> dict[str, object]:
 # ký bắt buộc · C đường nhẹ khi chứng minh giới hạn nhỏ · L điều khiển hữu hạn.
 MANAGED = "managed"
 BOUNDARY = "boundary"
-WRAPPED_TASKS = (
-    "gate gate-fast gate-par test test-shard test-combine test-weights lint typecheck build e2e setup bootstrap"
-)
+WRAPPED_TASKS = "gate gate-fast gate-par test test-shard test-combine test-weights lint typecheck build e2e"
+OPT_IN_TASKS = "setup bootstrap"  # chỉ bọc khi bật adapter (`XT_CPU_POLICY=fair` hoặc `XT_RESOURCE_MANIFEST`)
 PATHS: tuple[tuple[str, str, str, str, str, str], ...] = (
     (
         "dev-task.sh " + WRAPPED_TASKS,
@@ -368,14 +367,21 @@ PATHS: tuple[tuple[str, str, str, str, str, str], ...] = (
         MANAGED,
         "XT_CPU_SHARE_ID chỉ được tin khi trỏ lease sống của tổ tiên (owned); CI tắt khay (SPEC §6 câu 6)",
     ),
-    ("dev-task.sh setup", "cpu_share_wrap", "H", "unknown", MANAGED, "lease trước khi lệnh setup (pip install) chạy"),
     (
-        "dev-task.sh bootstrap",
-        "cpu_share_wrap",
+        "dev-task.sh setup",
+        "cpu_share_wrap (opt-in)",
         "H",
         "unknown",
         MANAGED,
-        "python3 chưa đạt CPython 3.13 → probe hỏng, chạy như cũ (fail-open)",
+        "bật adapter: lease trước khi lệnh setup (pip install) chạy; mặc định baseline chạy ngoài khay như cũ",
+    ),
+    (
+        "dev-task.sh bootstrap",
+        "cpu_share_wrap (opt-in)",
+        "H",
+        "unknown",
+        MANAGED,
+        "như setup; python3 chưa đạt CPython 3.13 → probe hỏng, chạy như cũ (fail-open)",
     ),
     (
         "xt.py run_gate_shell (loop record, Gate PLAN, release/stage)",

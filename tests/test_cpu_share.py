@@ -1067,6 +1067,7 @@ class DevTaskIntegrationTest(unittest.TestCase):
         shutil.copy(ROOT / "scripts" / "dev-task.sh", self.tmp / "scripts" / "dev-task.sh")
         shutil.copy(SCRIPT, self.tmp / "scripts" / "xt_cpu_share.py")
         shutil.copy(REGISTRY, self.tmp / "scripts" / "xt_resource_registry.py")
+        shutil.copy(ROOT / "scripts" / "xt_resource_policy.py", self.tmp / "scripts")  # `fair` cần (install.py có cài)
         (self.tmp / "rec.py").write_text(REC, encoding="utf-8")
         self.out = self.tmp / "out"
         self.out.mkdir()
@@ -1168,12 +1169,22 @@ class DevTaskIntegrationTest(unittest.TestCase):
         return [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines()]
 
     def test_setup_and_bootstrap_take_a_lease_before_installing(self):
-        # SPEC §3 (T-5243): `setup` với cache lạnh đăng ký lease trước khi `pip install` chạy; bootstrap cũng vậy.
+        # SPEC §3 (T-5243): `setup` với cache lạnh đăng ký lease trước khi `pip install` chạy; bootstrap cũng vậy — chỉ khi
+        # bật adapter (`fair` hoặc manifest); mặc định baseline giữ đường chạy cũ (opt-in tới T-5244).
         (self.tmp / "xt.yaml").write_text("setup: python3 rec.py setup\n", encoding="utf-8")
-        r = self.dt("setup")
+        on = {"XT_RESOURCE_MANIFEST": str(self.tmp / "m.jsonl")}
+        r = self.dt("setup", **on)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertTrue(self.rec("setup")["id"], r.stderr)
         self.assertIn("[xt-cpu] việc nặng:", r.stderr)
+        for extra in ({}, {"XT_CPU_POLICY": "baseline"}, {"XT_CPU_POLICY": "unfair"}):
+            with self.subTest(extra=extra):
+                r = self.dt("setup", **extra)
+                self.assertEqual((r.returncode, self.rec("setup")["id"]), (0, None), r.stderr)
+                self.assertNotIn("[xt-cpu]", r.stderr)
+        r = self.dt("setup", XT_CPU_POLICY=" Fair ")
+        managed = self.sh.n >= rp.MANAGED_MIN_CPU  # D-683: dưới 6 CPU `fair` không điều phối
+        self.assertEqual((r.returncode, bool(self.rec("setup")["id"])), (0, managed), r.stderr)
         fake = self.tmp / "fakepy"
         fake.write_text(
             '#!/bin/sh\ncase "$*" in *pip*) printf \'{"id": "%s"}\' "${XT_CPU_SHARE_ID:-}" > "$OUT/pip.json" ;; esac\n',
@@ -1183,10 +1194,12 @@ class DevTaskIntegrationTest(unittest.TestCase):
         (self.tmp / ".venv" / "bin").mkdir(parents=True)
         shutil.copy(fake, self.tmp / ".venv" / "bin" / "python3")
         (self.tmp / "requirements-dev.txt").write_text("", encoding="utf-8")
-        r = self.dt("bootstrap", XT_PYTHON=str(fake))
+        r = self.dt("bootstrap", XT_PYTHON=str(fake), **on)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertTrue(self.rec("pip")["id"], r.stderr)
-        r = self.dt("bootstrap", XT_PYTHON=str(fake), XT_CPU_SHARE="off")  # đường lùi: như cũ
+        r = self.dt("bootstrap", XT_PYTHON=str(fake))  # mặc định: như cũ
+        self.assertEqual((r.returncode, self.rec("pip")["id"]), (0, ""), r.stderr)
+        r = self.dt("bootstrap", XT_PYTHON=str(fake), XT_CPU_SHARE="off", **on)  # đường lùi: như cũ
         self.assertEqual((r.returncode, self.rec("pip")["id"]), (0, ""), r.stderr)
 
     def test_manifest_proves_launcher_lease_descendants_release(self):
@@ -1884,6 +1897,9 @@ class FairPolicyTest(unittest.TestCase):
         wrapped = re.search(r'^case "\$TASK" in ([a-z0-9|-]+)\) cpu_share_wrap', text, re.M)
         assert wrapped is not None
         self.assertEqual(wrapped[1].split("|"), cs.reg.WRAPPED_TASKS.split())
+        opt_in = re.search(r'^case "\$TASK" in ([a-z|]+)\) if adapter_on; then cpu_share_wrap', text, re.M)
+        assert opt_in is not None
+        self.assertEqual(opt_in[1].split("|"), cs.reg.OPT_IN_TASKS.split())
         build = next(r for r in rows if r["path"].startswith("build"))
         self.assertEqual((build["adapter"], build["status"]), ("none", cs.reg.MANAGED))
 

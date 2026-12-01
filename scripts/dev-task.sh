@@ -100,17 +100,20 @@ cpu_share_wrap() { # $@=đối số của script → exec lại trong khay, ho�
   XT_RESOURCE_LAUNCHER="dev-task.sh:$TASK" XT_RESOURCE_CAPABILITY=phase \
     exec "$FRAMEWORK_PYTHON" -I "$CPU_SHARE" run -- bash "$0" "$@"
 }
-# setup/bootstrap (T-5243): `pip install` khi cache lạnh là việc nặng — lease trước khi chạy; probe hỏng → như cũ.
-case "$TASK" in gate|gate-fast|gate-par|test|test-shard|test-combine|test-weights|lint|typecheck|build|e2e|setup|bootstrap) cpu_share_wrap "$@" ;; esac
+adapter_on() { # 0 khi bật adapter T-5243: XT_CPU_POLICY=fair (không phân biệt hoa thường, bỏ khoảng trắng) hoặc manifest
+  [[ "${XT_CPU_POLICY:-}" =~ ^[[:space:]]*[Ff][Aa][Ii][Rr][[:space:]]*$ ]] || [ -n "${XT_RESOURCE_MANIFEST:-}" ]
+}
+case "$TASK" in gate|gate-fast|gate-par|test|test-shard|test-combine|test-weights|lint|typecheck|build|e2e) cpu_share_wrap "$@" ;; esac
+# setup/bootstrap (T-5243): `pip install` khi cache lạnh là việc nặng — lease trước khi chạy, chỉ khi bật adapter (opt-in
+# tới khi T-5244 kết luận; mặc định baseline giữ đường chạy cũ); probe hỏng → như cũ.
+case "$TASK" in setup|bootstrap) if adapter_on; then cpu_share_wrap "$@"; fi ;; esac
 # Điểm dừng của adapter (T-5243, nợ ADR-0121): trước mỗi task của lượt, lệnh do khay chạy (con trực tiếp của chủ lease)
 # hỏi `checkpoint` — `fair` ack phần trả/nâng lại target và ghim lại affinity; `baseline` giữ XT_JOBS, chỉ ghi manifest.
-# Chỉ gọi khi bật `fair` hoặc manifest (mặc định không thêm tiến trình nào); nhóm của gate-par giữ sublease (SUBLEASE=1).
+# Chỉ gọi khi bật adapter (mặc định không thêm tiến trình nào); nhóm của gate-par giữ sublease (SUBLEASE=1).
 SUBLEASE=0
 cpu_checkpoint() { # $1=task → export XT_JOBS mới khi khay trả số hợp lệ
   local j cap=unknown
-  [ "$SUBLEASE" = 0 ] && [ -n "${XT_CPU_SHARE_ID:-}" ] && [ -f "$CPU_SHARE" ] || return 0
-  # Trong khay XT_CPU_POLICY chỉ còn rỗng/baseline/fair (giá trị khác đã làm `run` dừng); bash 3.2 không có ${v,,}.
-  case "${XT_CPU_POLICY:-}" in *[Ff][Aa][Ii][Rr]*) ;; *) [ -n "${XT_RESOURCE_MANIFEST:-}" ] || return 0 ;; esac
+  [ "$SUBLEASE" = 0 ] && [ -n "${XT_CPU_SHARE_ID:-}" ] && [ -f "$CPU_SHARE" ] && adapter_on || return 0
   case "$(declared_cmd "$1")" in *XT_JOBS*) cap=xt_jobs ;; esac
   j="$("$FRAMEWORK_PYTHON" -I "$CPU_SHARE" checkpoint "$$" "$1" "$cap")"
   if [[ "$j" =~ ^[1-9][0-9]{0,5}$ ]]; then export XT_JOBS="$j"; fi
