@@ -3,7 +3,7 @@ title: Tài liệu cho AI agent: AGENTS.md, CLAUDE.md, llms.txt, runtime.yaml, S
 kind: module
 prefix: XC-DOCAI
 applies_to: [all]
-updated: 2026-11-21
+updated: 2026-12-01
 ---
 
 # Tài liệu cho AI agent: AGENTS.md, CLAUDE.md, llms.txt, runtime.yaml, SCOPE.md
@@ -97,7 +97,7 @@ updated: 2026-11-21
 | Trùng luật | jscpd 5.4.1 (MIT) | `jscpd AGENTS.md CLAUDE.md GEMINI.md .cursor .github/copilot-instructions.md` | CI | 0 khối trùng |
 | Drift | sha256 so với `docs/agents/` | `check:agents-drift` | CI + hook `ask` khi sửa | 0 lệch ngoài PR |
 | Bí mật/lệnh nguy hiểm | gitleaks v8.30.1 (MIT) · grep `curl \| sh` | `gitleaks detect --no-git --source=.claude` | CI | 0 |
-| SKILL.md hợp lệ | `skills-ref validate` (agentskills, Apache-2.0) | `skills-ref validate .claude/skills/*` | CI | 0 lỗi |
+| SKILL.md hợp lệ | `skills-ref validate` (agentskills, Apache-2.0; bản **minh hoạ**, không phải cổng của khung) · repo khung: `tests/test_skills_spec.py` (stdlib) | `skills-ref validate .claude/skills/*` · `python3 -m unittest tests.test_skills_spec` | CI | 0 lỗi |
 | Vendor lock | script `verify-vendor` | so sha256 từng file với lock | CI | 0 lệch |
 | llms.txt | lychee v0.24.2 + curl | `curl -f /llms.txt`; `lychee llms.txt` | cron | 200; 0 link chết |
 | Markdown sạch | markdownlint-cli2 (MIT) | `markdownlint-cli2 "AGENTS.md" ".claude/**/*.md"` | CI | 0 |
