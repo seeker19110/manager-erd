@@ -1611,3 +1611,31 @@
 - Chọn: Không điều phối dưới 6 CPU (chạy như thường)
 - Lý do (tiêu chí chất lượng cuối): Chủ dự án chốt 2026-12-01: máy dưới 6 CPU khó xảy ra, đo quá chậm (gate 1 CPU ~36 phút); cùng mạch D-680/D-682; đơn giản hơn, ít bề mặt lỗi
 - Đường lùi: Đổi ngưỡng ở T-5242/T-5244 và đo lại ma trận thấp hơn
+
+### D-684 · 2026-12-01T11:42:08+00:00 · T-5242: trần slots ở chế độ fair trên máy 6–7 CPU
+
+- Phương án: (1) Giữ slots như ADR-0113 (phiên thứ hai chờ khay) · (2) Bỏ hoặc nâng slots khi bật fair
+- Chọn: Giữ slots như ADR-0113 (phiên thứ hai chờ khay)
+- Lý do (tiêu chí chất lượng cuối): Opt-in, giữ đường lùi, không đổi hành vi khi chưa có số đo; T-5244 đo ma trận 6 CPU rồi mới quyết
+- Đường lùi: Đổi ở T-5244 sau số đo
+
+### D-685 · 2026-12-01T11:42:09+00:00 · T-5242: việc mới khi phần trống ít hơn phần chia của nó
+
+- Phương án: (1) Nhận ngay phần trống, không nở thêm sau · (2) Chờ tới khi đủ phần
+- Chọn: Nhận ngay phần trống, không nở thêm sau
+- Lý do (tiêu chí chất lượng cuối): Không chặn việc, đơn giản; phần mượn trả qua propose/ack
+- Đường lùi: Đổi sang chờ nếu T-5244 thấy thiệt
+
+### D-686 · 2026-12-01T11:42:11+00:00 · T-5242: ngân sách chia trên máy lớn (reserve ceil(n/8))
+
+- Phương án: (1) Giữ reserve ADR-0113; 10/10 cần XT_CPU_RESERVE=0 · (2) Bỏ reserve khi fair
+- Chọn: Giữ reserve ADR-0113; 10/10 cần XT_CPU_RESERVE=0
+- Lý do (tiêu chí chất lượng cuối): Giữ dự phòng cho hệ thống và lệnh điều khiển, an toàn hơn; hành vi mặc định không đổi
+- Đường lùi: Đổi mặc định reserve ở T-5244
+
+### D-687 · 2026-12-01T11:42:12+00:00 · T-5242: chế độ fair đặt theo tiến trình hay theo khay
+
+- Phương án: (1) Theo tiến trình; ADR ghi mọi client cùng khay đặt cùng giá trị · (2) Ghi chế độ vào header sổ khay
+- Chọn: Theo tiến trình; ADR ghi mọi client cùng khay đặt cùng giá trị
+- Lý do (tiêu chí chất lượng cuối): Nhỏ, đảo ngược được, không đổi định dạng sổ; adapter T-5243 xử lý đồng nhất
+- Đường lùi: Thêm trường header ở T-5243 nếu lệch thật

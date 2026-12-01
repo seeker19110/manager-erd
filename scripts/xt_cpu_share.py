@@ -17,7 +17,13 @@ khi lệnh đã chạy, khay giữ mã thoát của lệnh.
 
 Giao thức sổ (T-5239, `xt_resource_registry.py`): lease mang nonce/boot/epoch/phiên/chuỗi/pha và target/applied; lease chỉ
 rời sổ khi không còn hậu duệ mang dấu lease (supervisor bị SIGKILL, `setsid`, TTY, leader thoát trước) — còn thì
-`RECOVERY_REQUIRED`; `XT_CPU_SHARE_ID` chỉ được tin khi trỏ lease sống của một tổ tiên."""
+`RECOVERY_REQUIRED`; `XT_CPU_SHARE_ID` chỉ được tin khi trỏ lease sống của một tổ tiên.
+
+Chính sách (ADR-0121): mặc định `baseline` = ADR-0113 ở trên. `XT_CPU_POLICY=fair` (opt-in tới khi T-5244 kết luận):
+máy dưới 6 CPU hiệu dụng không điều phối (D-683, như khay tắt); từ 6 CPU, mỗi phiên (lease không khai phiên: mỗi lease)
+nhận phần max-min theo nhu cầu `XT_JOBS` (`xt_resource_policy.fair_split`), chạy một mình được dùng cả `usable`; việc mới
+chưa đủ phần thì hạ target lease đơn của phiên khác (cập nhật chờ ack, phần trả rời sổ khi ack hoặc lệnh kết thúc); PR
+đầu hàng chỉ được nhường khi phiên của nó còn dưới phần công bằng."""
 
 from __future__ import annotations
 
@@ -34,7 +40,7 @@ import sys
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, suppress
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from fractions import Fraction
 from pathlib import Path
 from types import FrameType
@@ -75,6 +81,7 @@ FRESH = 2.0  # giây: mẫu CPU lấy ngoài khoá cũ hơn mức này thì lấ
 SAMPLE_TRIES = 3  # số lần lấy mẫu ngoài khoá trước khi đo trong khoá như cũ
 WAKE_POLL = 0.25  # giây giữa hai lần waiter xem có lease vừa được trả
 RELEASED = "released"
+POLICY = "XT_CPU_POLICY"
 
 
 class AdmissionExpired(ValueError):
@@ -101,6 +108,7 @@ class Shape:
     slots: int
     usable: int
     cpus: tuple[int, ...]
+    fair: bool = False  # ADR-0121: chế độ `fair_shared` (opt-in)
 
 
 @dataclass(frozen=True)
@@ -147,6 +155,17 @@ def off(env: Mapping[str, str]) -> bool:
     if mode in ("off", "on"):
         return mode == "off"
     return env.get("CI", "").strip().lower() not in ("", "false", "0")
+
+
+def fair_policy(env: Mapping[str, str]) -> bool:
+    """`XT_CPU_POLICY`: rỗng hoặc `baseline` → ADR-0113 (mặc định); `fair` → chia công bằng có mượn (ADR-0121); giá trị
+    khác → lỗi cấu hình, không âm thầm chọn một chính sách."""
+    raw = env.get(POLICY, "").strip().lower()
+    if raw in ("", "baseline"):
+        return False
+    if raw == "fair":
+        return True
+    raise ValueError(f"{POLICY} không hợp lệ ({raw[:32]!r}): cần `baseline` hoặc `fair`")
 
 
 def env_int(env: Mapping[str, str], key: str, low: int) -> int | None:
@@ -322,17 +341,60 @@ def units(live: Sequence[Mapping[str, Any]]) -> int:
     return len(named) + sum(1 for s in sessions if not isinstance(s, str) or s == reg.UNKNOWN)
 
 
+def domain_usable(sh: Shape, live: Sequence[Mapping[str, Any]]) -> int:
+    low: int = min([sh.usable, *(e.get("usable", sh.usable) for e in live)])
+    return low
+
+
+def unit_key(e: Mapping[str, Any]) -> tuple[str, str]:
+    """Đơn vị chia công bằng: phiên đã khai, không thì từng lease (như `units`)."""
+    s = e.get("session", reg.UNKNOWN)
+    return ("s", s) if isinstance(s, str) and s != reg.UNKNOWN else ("p", str(e["pid"]))
+
+
+def want(e: Mapping[str, Any]) -> int:
+    """Nhu cầu của lease (`want` = `XT_JOBS` hoặc `usable` lúc xin); lease không ghi → phần đang giữ (không nở thêm)."""
+    w = e.get("want")
+    return w if reg.count(w, 1) else int(e["jobs"])
+
+
+Units = list[tuple[list[dict[str, Any]], int]]
+
+
+def fair_targets(
+    usable: int, live: Sequence[dict[str, Any]], requested: int | None, session: str
+) -> tuple[int, Units, int]:
+    """`fair_shared` (ADR-0121): (phần còn được nhận của phiên xin, [(lease của mỗi phiên khác, target)], phần công bằng
+    ngang quyền `usable // số phiên`)."""
+    groups: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for e in live:
+        groups.setdefault(unit_key(e), []).append(e)
+    mine = groups.pop(("s", session), []) if session != reg.UNKNOWN else []
+    others = list(groups.values())
+    wants = [sum(want(e) for e in g) for g in others]
+    import xt_resource_policy as rp  # chỉ chế độ `fair` cần; `baseline` không phụ thuộc module này
+
+    targets = rp.fair_split([*wants, sum(want(e) for e in mine) + (requested or usable)], usable)
+    own = targets[-1] - sum(e["jobs"] for e in mine)
+    return own, list(zip(others, targets[:-1], strict=True)), usable // (len(others) + 1)
+
+
 def worker_budget(
     sh: Shape, live: Sequence[dict[str, Any]], requested: int | None, session: str = reg.UNKNOWN
 ) -> tuple[int, ...]:
     """Phần còn trống tính theo số worker đã cấp và các CPU khả dụng của lượt này. Chuỗi thêm của cùng phiên dùng chung
-    phần của phiên, không thành suất mới (SPEC-resource-budget §2.5 mục 2)."""
-    usable = min([sh.usable, *(e.get("usable", sh.usable) for e in live)])
+    phần của phiên, không thành suất mới (SPEC-resource-budget §2.5 mục 2). `fair`: trần là phần max-min của phiên."""
+    usable = domain_usable(sh, live)
     remaining = usable - sum(e["jobs"] for e in live)
-    mine = [e for e in live if session != reg.UNKNOWN and e.get("session") == session]
-    cap = share(sh.usable, units(live) + (0 if mine else 1)) - sum(e["jobs"] for e in mine)
+    if sh.fair:
+        cap = fair_targets(usable, live, requested, session)[0]
+    else:
+        mine = [e for e in live if session != reg.UNKNOWN and e.get("session") == session]
+        cap = share(sh.usable, units(live) + (0 if mine else 1)) - sum(e["jobs"] for e in mine)
     count = max(0, min(remaining, cap, requested or cap))
-    return pick(sh.cpus, sh.reserve, [e["cpus"] for e in live], count)
+    # `fair`: lease đã ack trả phần mượn chỉ còn giữ `jobs` CPU đầu danh sách của nó; phần sau cấp lại được.
+    taken = [e["cpus"][: e["jobs"]] if sh.fair else e["cpus"] for e in live]
+    return pick(sh.cpus, sh.reserve, taken, count)
 
 
 def memory_workers(
@@ -517,6 +579,17 @@ def gated(active: int, slots: int, head: bool, head_waiting: bool) -> bool:
     return 0 < active < slots and not head and not head_waiting
 
 
+def underserved(sh: Shape, jobs: Sequence[dict[str, Any]], waiter: Mapping[str, Any], asker: Mapping[str, Any]) -> bool:
+    """Việc `asker` phải nhường PR đầu hàng `waiter` đang chờ? `baseline`: luôn. `fair` (ưu tiên có chặn, ADR-0121): chỉ
+    khi phiên của PR đầu hàng đang giữ dưới phần công bằng ngang quyền giữa các phiên đang giữ, nó và người xin."""
+    if not sh.fair:
+        return True
+    key = unit_key(waiter)
+    held: int = sum(e["jobs"] for e in jobs if unit_key(e) == key)
+    sessions = {unit_key(e) for e in jobs} | {key, unit_key(asker)}
+    return held < domain_usable(sh, jobs) // len(sessions)
+
+
 def generation(jobs: Sequence[dict[str, Any]], head_waiting: bool) -> tuple[str, ...]:
     """Dấu trạng thái khay mà mẫu CPU phụ thuộc: các lease đang chạy và có PR đầu hàng đang chờ."""
     return (str(head_waiting), *sorted(f"{e['pid']}:{e.get('start')}:{e['jobs']}" for e in jobs))
@@ -531,6 +604,50 @@ def gate_pressure(
     if probe is None or probe.generation != gen or time.monotonic() - probe.at > FRESH:
         return Stale(gen)
     return probe.pressure
+
+
+def shrinkable(group: Sequence[dict[str, Any]], target: int) -> dict[str, Any] | None:
+    """Lease đơn giao thức 2 đang chạy của một phiên, target hiện tại lớn hơn `target` mới (≥ 1); khác → None."""
+    e = group[0]
+    current = e.get("target")
+    if len(group) != 1 or "nonce" not in e or e.get("state") == reg.RECOVERY or not reg.count(current, 1):
+        return None
+    return e if 1 <= target < current else None
+
+
+def reclaim(
+    d: Path,
+    sh: Shape,
+    jobs: Sequence[dict[str, Any]],
+    entry: Mapping[str, Any],
+    requested: int | None,
+    granted: int,
+    hdr: Mapping[str, Any],
+) -> Mapping[str, Any]:
+    """`fair` (dưới khoá): việc mới nhận ít hơn phần max-min → hạ target lease đơn của phiên khác về phần của chúng.
+    Phần trả vẫn giữ tới khi workload ack hoặc lệnh kết thúc (`reg.reserve`, SPEC §2.5 mục 8). Trả header sau ghi."""
+    session = entry.get("session", reg.UNKNOWN)
+    own, others, base = fair_targets(domain_usable(sh, jobs), jobs, requested, session)
+    if granted >= own:
+        return hdr
+    epoch, changed = reg.next_epoch(hdr, jobs), False
+    for group, target in others:
+        e = shrinkable(group, target)
+        if e is None:
+            continue
+        with suppress(reg.Refused):  # lease sai kiểu `applied`: không hạ được, phần nó giữ vẫn bị trừ
+            put(d, f"{JOB}{e['pid']}.json", reg.propose(e, epoch, target, max(0, target - base)))
+            changed = True
+            log(f"thu hồi phần mượn: PID {e['pid']} target {e['target']} → {target} (chờ ack hoặc lệnh kết thúc)")
+    return reg.commit_epoch(d, hdr, epoch) if changed else hdr
+
+
+def fair_lease(sh: Shape, jobs: Sequence[dict[str, Any]], entry: Mapping[str, Any], k: int) -> dict[str, int]:
+    """`fair`: phần vượt phần công bằng ngang quyền là phần mượn (công bố trên lease, trả khi nhu cầu đổi)."""
+    if not sh.fair:
+        return {}
+    base = fair_targets(domain_usable(sh, jobs), jobs, None, entry.get("session", reg.UNKNOWN))[2]
+    return {"borrowed": max(0, k - base)}
 
 
 def grant(
@@ -548,6 +665,7 @@ def grant(
     """Sau quyết định cổng (dưới khoá): ngân sách CPU/RAM tính trên trạng thái vừa đọc; ghi lease (rồi epoch của sổ) hoặc
     bản ghi chờ."""
     me = os.getpid()
+    gate_ok = not why
     cpus = () if why else worker_budget(sh, jobs, requested, entry.get("session", reg.UNKNOWN))
     if not cpus:
         why = why or "hết ngân sách CPU"
@@ -559,13 +677,16 @@ def grant(
         cpus = cpus[:cap]
         if not cpus:
             why = "thiếu RAM khả dụng"
+    if sh.fair and gate_ok:
+        hdr = reclaim(d, sh, jobs, entry, requested, len(cpus), hdr)
     if not cpus:
         put(d, f"{WAIT}{me}.json", entry)
         return why
     ensure_admission_time(deadline)
     k = len(cpus)
     epoch = reg.next_epoch(hdr, jobs)
-    put(d, f"{JOB}{me}.json", reg.lease({**entry, "cpus": list(cpus), "usable": sh.usable}, k, epoch, cost))
+    data = reg.lease({**entry, "cpus": list(cpus), "usable": sh.usable}, k, epoch, cost)
+    put(d, f"{JOB}{me}.json", {**data, **fair_lease(sh, jobs, entry, k)})
     reg.commit_epoch(d, hdr, epoch)
     (d / f"{WAIT}{me}.json").unlink(missing_ok=True)
     log(f"việc nặng: {k} tiến trình trên {len(cpus)}/{sh.n} nhân (dành {sh.reserve}; {len(jobs) + 1}/{sh.slots} việc)")
@@ -597,7 +718,8 @@ def commit(
             k = min(active["jobs"], requested or active["jobs"])
             return Job((), k, nested=True, owner=active["pid"], tag=str(active.get("nonce", "")))
         waits = [e for e in load(d, WAIT, proc) if e["pid"] != me]
-        head_waiting = any(e.get("head") is True for e in waits)
+        asker = {"pid": me, "session": tags.get("session", reg.UNKNOWN)}
+        head_waiting = any(e.get("head") is True and underserved(sh, jobs, e, asker) for e in waits)
         p: float | None = None
         if gated(len(jobs), sh.slots, head, head_waiting):
             got = gate_pressure(probe, generation(jobs, head_waiting), sh.n, inside)
@@ -611,6 +733,8 @@ def commit(
             (d / CLOSED).unlink(missing_ok=True)
         entry: dict[str, Any] = {"pid": me, "start": started(me, proc), "head": head, "nonce": reg.nonce()}
         entry.update({**dict.fromkeys(reg.LABELS, reg.UNKNOWN), **tags, "boot": ident.boot})
+        if sh.fair:
+            entry["want"] = requested or sh.usable
         return grant(d, sh, jobs, entry, "" if ok else why, proc, requested, memory, deadline, hdr)
 
 
@@ -906,7 +1030,7 @@ def run(cmd: Sequence[str], env: Mapping[str, str], head: bool) -> int:
             return plain(cmd, env)
         env = unverified(env)
     try:
-        sh = shape(env, cores=quota())
+        sh = replace(shape(env, cores=quota()), fair=fair_policy(env))
         job = admit(env, sh, head, tray)
         mark_phase(env, "start")
     except (OSError, ValueError) as e:
@@ -930,7 +1054,7 @@ def jobs(env: Mapping[str, str], fallback: str) -> str:
     if not probe(env):
         return fallback
     try:
-        sh = shape(env, cores=quota())
+        sh = replace(shape(env, cores=quota()), fair=fair_policy(env))
         user = user_jobs(env)
         tray = tray_dir(env)
         if env.get("XT_CPU_SHARE_ID") and owned(env, tray) is not None:
@@ -1011,6 +1135,20 @@ def resource_info(env: Mapping[str, str]) -> dict[str, object]:
     }
 
 
+def small(env: Mapping[str, str]) -> bool:
+    """D-683: `fair` trên máy dưới `MANAGED_MIN_CPU` CPU hiệu dụng không điều phối (chạy như khay tắt). Cấu hình
+    `XT_CPU_POLICY` hỏng → không coi là nhỏ: `run` báo lỗi (mã 2), không âm thầm chạy ngoài khay."""
+    try:
+        fair = fair_policy(env)
+    except ValueError:
+        return False
+    if not fair:
+        return False
+    import xt_resource_policy as rp
+
+    return shape(env, cores=quota()).n < rp.MANAGED_MIN_CPU
+
+
 def probe(env: Mapping[str, str]) -> bool:
     if off(env):
         return False
@@ -1018,7 +1156,7 @@ def probe(env: Mapping[str, str]) -> bool:
         importlib.import_module("fcntl")
     except ImportError:
         return False
-    return True
+    return not small(env)
 
 
 USAGE = (

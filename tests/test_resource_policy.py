@@ -434,5 +434,45 @@ class ResourcePolicyTest(unittest.TestCase):
             rp.Demand("a", F(1), F(2), 0, 1, 0, workers_held=-(10**5000))  # thông báo không in giá trị
 
 
+class FairSplitTest(unittest.TestCase):
+    """T-5242 (ADR-0121): phần nguyên của `fair_shared` mà khay dùng; D-683 đặt ngưỡng điều phối ở 6 CPU."""
+
+    def test_spec_examples_and_integer_remainder(self) -> None:
+        cases = [
+            ("20 → 10/10", [20, 20], 20, [10, 10]),
+            ("18 → 9/9", [99, 99], 18, [9, 9]),
+            ("2/18", [2, 25], 20, [2, 18]),
+            ("6/8 bão hoà, không tạo worker vô ích", [6, 8], 20, [6, 8]),
+            ("12 → 4/4/4", [12, 12, 12], 12, [4, 4, 4]),
+            ("một mình dùng cả ngân sách", [20], 20, [20]),
+            ("nhu cầu vượt ngân sách bị kẹp", [50], 17, [17]),
+            ("17 lẻ: phần dư cho đơn vị vào trước", [20, 20], 17, [9, 8]),
+            ("phần dư theo phần lẻ lớn nhất", [3, 20, 20], 12, [3, 5, 4]),
+            ("rỗng", [], 20, []),
+        ]
+        for label, wants, total, want in cases:
+            with self.subTest(label):
+                self.assertEqual(rp.fair_split(wants, total), want)
+
+    def test_never_exceeds_total_or_demand_and_is_work_conserving(self) -> None:
+        rng = random.Random(5242)
+        for _ in range(300):
+            total = rng.randint(1, 64)
+            wants = [rng.randint(1, 80) for _ in range(rng.randint(1, 6))]
+            got = rp.fair_split(wants, total)
+            self.assertLessEqual(sum(got), total)
+            self.assertTrue(all(0 <= g <= min(w, total) for g, w in zip(got, wants, strict=True)), (wants, total))
+            self.assertEqual(sum(got), min(total, sum(min(w, total) for w in wants)), (wants, total))
+            # max-min: đơn vị chưa đủ nhu cầu lệch nhau tối đa 1 worker; đơn vị đã đủ không nhận hơn đơn vị chưa đủ.
+            short = [g for g, w in zip(got, wants, strict=True) if g < w]
+            full = [g for g, w in zip(got, wants, strict=True) if g >= w]
+            low = min(short, default=max(got))
+            self.assertLessEqual(max(short, default=low) - low, 1, (wants, total))
+            self.assertTrue(all(g <= low + 1 for g in full), (wants, total))  # +1: phần dư làm tròn
+
+    def test_managed_floor_is_six_cpus(self) -> None:
+        self.assertEqual(rp.MANAGED_MIN_CPU, 6)  # D-683
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,8 +1,10 @@
 """Chính sách cấp CPU/RAM dạng hàm thuần (T-5240, RM2-02; SPEC-resource-budget §2.2–§2.3). Chỉ stdlib, không I/O.
 
 `allocate(budget, demands)` nhận **toàn bộ** nhu cầu đang chạy/sẵn sàng (mỗi phiên một nhu cầu: chuỗi cùng phiên chia
-phần của phiên, không thành suất mới) và trả vector cấp phát theo đúng thứ tự vào, mỗi phần tử kèm mã lý do. Chưa nối
-vào đường chạy: `xt_cpu_share.py` vẫn quyết theo ADR-0113 tới khi T-5242 có ADR nối tiếp.
+phần của phiên, không thành suất mới) và trả vector cấp phát theo đúng thứ tự vào, mỗi phần tử kèm mã lý do. Đường chạy
+chỉ dùng phần CPU (`fair_split`) cho chế độ opt-in `XT_CPU_POLICY=fair` của `xt_cpu_share.py` trên máy từ
+`MANAGED_MIN_CPU` CPU (ADR-0121, D-683); mặc định vẫn là ADR-0113. `serialized_full` (C ≤ 4) và `transition_drain` chỉ
+là thiết kế tham khảo, chưa nối vào đường chạy (D-683: máy dưới 6 CPU không điều phối).
 
 Mọi ngưỡng là **đề xuất chưa đo**, lấy từ SPEC: ranh giới chế độ C ≤ 4 (§2.3); hồ sơ `high` cần ≥ 5 mẫu, tuổi ≤ 14 ngày,
 sai số ≤ 20 % (§2.6). Ngưỡng aging chưa chốt nên là trường bắt buộc của `Budget`, không có mặc định.
@@ -28,6 +30,7 @@ from typing import Final, Literal
 Unknown = Literal["unknown"]
 UNKNOWN: Final[Unknown] = "unknown"
 SERIALIZED_MAX_CPU: Final = Fraction(4)  # SPEC §2.3, chưa đo
+MANAGED_MIN_CPU: Final = 6  # D-683: máy dưới 6 CPU hiệu dụng không điều phối
 HIGH_MIN_SAMPLES: Final = 5  # SPEC §2.6, chưa đo
 HIGH_MAX_AGE_DAYS: Final = Fraction(14)
 HIGH_MAX_ERROR: Final = Fraction(1, 5)
@@ -227,6 +230,18 @@ def parse_demand(raw: Mapping[str, object]) -> Demand:
         age_days=_number(raw, "age_days", UNKNOWN),
         error_ratio=_number(raw, "error_ratio", UNKNOWN),
     )
+
+
+def fair_split(wants: Sequence[int], total: int) -> list[int]:
+    """Phần nguyên của mỗi đơn vị trong `fair_shared` (ADR-0121): max-min ngang quyền theo nhu cầu (`water_fill`, mỗi
+    đơn vị không quá `total`), làm tròn xuống rồi chia phần dư từng worker cho đơn vị có phần lẻ lớn nhất (hoà → thứ tự
+    vào). Tổng ≤ `total`; không đơn vị nào vượt nhu cầu: 20 → 10/10, 18 → 9/9, nhu cầu 2 và 18 trên 20 → 2/18."""
+    exact = water_fill([(Fraction(0), Fraction(min(w, total)), 1) for w in wants], Fraction(total))
+    out = [math.floor(x) for x in exact]
+    spare = total - sum(out) if sum(exact) == total else 0
+    for i in sorted(range(len(out)), key=lambda i: (out[i] - exact[i], i))[:spare]:
+        out[i] += 1
+    return out
 
 
 def water_fill(bounds: Sequence[tuple[Fraction, Fraction, int]], total: Fraction) -> list[Fraction]:
