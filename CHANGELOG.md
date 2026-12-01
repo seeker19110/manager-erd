@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- T-5241 (phần đầu): `scripts/xt_resource_baseline.py` đo baseline CPU/RAM của một lệnh (manifest schema 1: SHA, host, toolchain, công thức, grant applied, wall/CPU-time/đỉnh RSS/PSI; số không quan sát được ghi `unknown`; từ chối mẫu thoát khác 0), kèm [báo cáo mức 1 CPU](research/2026-12-01-resource-baseline-cpu1.md). Chủ dự án đặt mức thấp nhất là 4 CPU (bỏ 1/2/3: khó xảy ra, đo quá chậm); còn 4 CPU và máy lớn. Công cụ của khung, không cài sang dự án đích.
+
 ## [3.39.0] - 2026-12-01
 
 Gồm 21 commit kể từ v3.38.0 (#950–#971): `loop wait` cho Stop hook (ADR-0120), khay CPU có sổ phiên bản và hàm chính sách thuần CPU/RAM theo phiên, chuỗi, pha (T-5237…T-5240), sổ lát đủ chín nguồn (T-5009), cổng commit so đường dẫn vật lý (T-5219) và bản sửa rà lô. Rà delta `41f26d83..7c9d2d62` bốn lô: 0 🔴; 🟠 AUD-HAR-639/640/641/645 đã sửa và review sạch ở #971, AUD-HAR-642 chấp nhận có hạn 2027-01-21 (D-678). Dự án đích cần cài lại khung để có `loop wait` và mô-đun khay mới (`xt_loop_wait.py`, `xt_resource_policy.py`, `xt_resource_registry.py`).

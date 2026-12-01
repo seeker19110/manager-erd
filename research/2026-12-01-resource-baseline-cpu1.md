@@ -1,0 +1,28 @@
+# Baseline CPU/RAM — mức 1 CPU (T-5241, phần đầu)
+
+> Ngày đo: 2026-12-01 · SHA nền `c8a149c8` · CPython 3.15.2 · WSL2 kernel 6.18.33.1, RAM 20003 MiB · Công cụ: `scripts/xt_resource_baseline.py` (schema 1) · Dữ liệu thô: [`data/resource-baseline/cpu1-unit.json`](data/resource-baseline/cpu1-unit.json)
+
+## Phạm vi và quyết định
+- Chủ dự án đã đặt `.wslconfig` còn 1 CPU; grant applied đo được: `sched_getaffinity` = 1, cgroup `unknown` (không có `cpu.max`).
+- **Mức thấp nhất của ma trận là 4 CPU; bỏ 1/2/3** (chủ dự án, 2026-12-01: máy ≤ 3 CPU khó xảy ra và đo quá chậm — `gate-fast` ở 1 CPU lượt đầu ~36 phút). Ma trận còn **4 CPU và máy lớn**; T-5241 chưa đóng cho tới khi có hai mức đó. Số 1 CPU dưới đây giữ làm tham chiếu, không dùng làm mốc nghiệm thu. Đổi ma trận so với SPEC-resource-budget §4 (1/2/3/4) là quyết định của chủ dự án; cần ghi D-NNN khi đóng T-5241.
+- Lượt đo `gate-fast` ở 1 CPU bị dừng sớm theo yêu cầu (chạy ~44 phút, lượt đầu ~36 phút, chưa ghi tệp) nên **không có số `gate-fast`**; ghi `unknown`, không ước lượng.
+
+## Số đo (tập unit: `tests.test_cpu_share tests.test_resource_policy`, 5 mẫu, exit 0)
+| Chỉ số | Nhỏ nhất | Trung vị | Lớn nhất |
+|---|---|---|---|
+| Wall (giây) | 8,339 | 8,589 | 8,922 |
+| CPU-time con (giây) | 7,16 | 7,33 | 7,71 |
+| Dùng CPU (CPU-time / wall / grant) | 0,849 | 0,859 | 0,864 |
+| Đỉnh RSS (MiB) | 183,0 | 183,0 | 183,0 |
+| PSI `some` cpu, độ lệch (µs) | 1 296 307 | 1 459 148 | 1 943 154 |
+
+PSI memory = 0 và io ≈ 0–28 ms: nút thắt là CPU, không phải RAM/IO. Công thức ở `formulas` trong manifest. Đỉnh RSS là đỉnh luỹ kế của mọi tiến trình con trong phiên đo. Chưa tách chờ mạng/setup và chưa có trace queue/pha (phần còn lại của T-5241).
+
+- Lượt đo `gate-fast` ở 4 CPU (3 mẫu) chạy ~50 phút rồi bị hủy: máy đang bật **chế độ tiết kiệm pin** nên số không đáng tin (dùng CPU ~70 % trên 4 lõi, tải trung bình ~2,4), không có tệp kết quả. Đo lại sau khi cắm sạc và đặt chế độ hiệu năng; manifest chưa ghi nguồn điện/xung nhịp CPU (nên bổ sung).
+
+## Phát hiện
+1. **Hai test đỏ ở 1 CPU** — `tests.test_resource_registry`: `test_verified_owner_runs_nested_and_jobs_trusts_it` và `test_umask_002_keeps_tray_usable` kỳ vọng `jobs` = `"2"` nhưng máy 1 CPU trả `"1"` (giả định ≥ 2 CPU trong test). Không ảnh hưởng CI nhiều lõi; vì 1 CPU đã loại khỏi ma trận nên chỉ ghi nợ 🟢, không sửa trong lát này.
+2. Công cụ từ chối manifest có mẫu thoát khác 0 (suýt ghi baseline của lệnh hỏng ở lần đo đầu).
+
+## Còn lại của T-5241
+Đo 4 CPU và máy lớn (chủ máy đổi `.wslconfig`, báo lại); trace queue/pha; PSI/RAM trần WSL 20 GB; thời hạn giữ dữ liệu thô.
