@@ -2246,6 +2246,8 @@ class XtPathsTest(unittest.TestCase):
 
     def test_xt_held_leases_for_this_process_and_restores_env(self):
         limit = self.enterContext(mock.patch.object(cs, "limit"))
+        # Phần lease cấp phụ thuộc cỡ máy (runner 4 CPU cấp 2, máy 20 CPU cấp 20): cố định pool để `XT_JOBS=3` là trần.
+        self.enterContext(mock.patch.object(cs, "cpu_ids", return_value=list(range(20))))
         self.environ({**self.on, "XT_JOBS": "3"})
         seen: dict[str, object] = {}
 
