@@ -196,11 +196,13 @@ Không kết luận chỉ từ CPU bận hơn. Lợi ích nằm trong nhiễu �
 - (T-5241) Given đo baseline trên 6 CPU và máy lớn (D-680 bỏ 1/2/3, D-682 đặt mức thấp nhất là 6; chủ dự án 2026-12-01), Then manifest ghi `schema`, SHA, host, toolchain, công thức và grant applied
   thật; số không quan sát được ghi `unknown`.
 - (T-5241) Given lượt có chờ mạng trong setup, Then thời gian chờ mạng tách riêng khỏi compute.
-- (T-5242) Given C = 4 và hai phiên có chuỗi nặng READY, Then đúng một chuỗi chạy với entitlement 4; chuỗi kia QUEUED.
-- (T-5242) Given C = 4 và PR-head tới khi một chuỗi đang chạy, Then không mở slot thứ hai.
+- (Ngừng dùng — D-683: máy dưới 6 CPU không điều phối; chỉ còn thiết kế tham khảo, không phải ca nghiệm thu T-5242) Given
+  C = 4 và hai phiên có chuỗi nặng READY, Then đúng một chuỗi chạy với entitlement 4; chuỗi kia QUEUED.
+- (Ngừng dùng — D-683, như trên) Given C = 4 và PR-head tới khi một chuỗi đang chạy, Then không mở slot thứ hai.
 - (T-5242) Given A chạy một mình dùng 20 trên B_CPU = 20, When B READY nhu cầu ≥ 10, Then target 10/10; A trả phần mượn ở
-  checkpoint kế; applied của B chỉ tăng sau ack giảm của A.
-- (T-5242) Given C đổi từ 5 xuống 4 khi hai chuỗi đang sống, Then `TRANSITION_DRAIN`, không nhận chuỗi mới, không ghi
+  checkpoint kế; applied của B chỉ tăng sau ack giảm của A. Cổng tải đóng khi B xin cũng vậy: target A vẫn hạ về 10,
+  B chỉ chưa được cấp (ADR-0121 mục 4).
+- (Ngừng dùng — D-683, như trên) Given C đổi từ 5 xuống 4 khi hai chuỗi đang sống, Then `TRANSITION_DRAIN`, không nhận chuỗi mới, không ghi
   "tuần tự" khi còn hai chuỗi.
 - (T-5242) Given phiên có weight ưu tiên cao gửi việc liên tục, Then phiên thường vẫn được phục vụ trong ngưỡng chờ lâu
   nhất §2.6.
