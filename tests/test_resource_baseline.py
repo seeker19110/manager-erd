@@ -8,6 +8,7 @@ import runpy
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from typing import Any
@@ -16,6 +17,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
+import xt
 import xt_resource_baseline as rb
 
 PSI_TEXT = "some avg10=0.00 avg60=0.00 avg300=0.00 total=1500\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=7\n"
@@ -50,6 +52,21 @@ class PsiTests(unittest.TestCase):
 class GrantTests(unittest.TestCase):
     def test_cgroup_quota(self) -> None:
         self.assertEqual(rb.cgroup_cpus(fake_reader({"/sys/fs/cgroup/cpu.max": "200000 100000\n"})), 2.0)
+
+    def test_cgroup_follows_own_path_and_takes_smallest_quota(self) -> None:
+        read = fake_reader(
+            {
+                "/proc/self/cgroup": "0::/user.slice/app.scope\n",
+                "/sys/fs/cgroup/user.slice/app.scope/cpu.max": "max 100000\n",
+                "/sys/fs/cgroup/user.slice/cpu.max": "300000 100000\n",
+                "/sys/fs/cgroup/cpu.max": "800000 100000\n",
+            }
+        )
+        self.assertEqual(rb.cgroup_cpus(read), 3.0)
+
+    def test_cgroup_without_unified_line_falls_back_to_root(self) -> None:
+        read = fake_reader({"/proc/self/cgroup": "1:cpu:/x\n", "/sys/fs/cgroup/cpu.max": "100000 100000\n"})
+        self.assertEqual(rb.cgroup_cpus(read), 1.0)
 
     def test_cgroup_max_or_missing_is_unknown(self) -> None:
         self.assertEqual(rb.cgroup_cpus(fake_reader({"/sys/fs/cgroup/cpu.max": "max 100000\n"})), rb.UNKNOWN)
@@ -90,6 +107,25 @@ class HostTests(unittest.TestCase):
         self.assertEqual(rb.git_sha(mock.Mock(side_effect=err)), rb.UNKNOWN)
 
 
+class ConditionTests(unittest.TestCase):
+    def test_power_online_reads_first_present_supply(self) -> None:
+        self.assertIs(rb.power_online(fake_reader({"/sys/class/power_supply/AC1/online": "1\n"})), True)
+        self.assertIs(rb.power_online(fake_reader({"/sys/class/power_supply/AC/online": "0\n"})), False)
+
+    def test_power_online_unknown_without_supply(self) -> None:
+        self.assertEqual(rb.power_online(fake_reader({})), rb.UNKNOWN)
+
+    def test_conditions_mark_unset_tray_env(self) -> None:
+        got = rb.conditions({"XT_CPU_SHARE": "off"}, fake_reader({}))
+        self.assertEqual(got["tray_env"]["XT_CPU_SHARE"], "off")
+        self.assertEqual(got["tray_env"]["XT_JOBS"], "unset")
+        self.assertEqual(got["power_online"], rb.UNKNOWN)
+
+    def test_manifest_records_conditions(self) -> None:
+        manifest = rb.build_manifest("t", [sys.executable, "-c", "pass"], 1, fake_reader({}))
+        self.assertEqual(set(manifest["conditions"]), {"tray_env", "power_online"})
+
+
 class SampleTests(unittest.TestCase):
     def test_sample_has_all_keys(self) -> None:
         sample = rb.run_sample([sys.executable, "-c", "pass"], 1.0, fake_reader({}))
@@ -109,7 +145,7 @@ class SampleTests(unittest.TestCase):
         times = [mock.Mock(children_user=0.0, children_system=0.0), mock.Mock(children_user=1.0, children_system=0.5)]
         with (
             mock.patch.object(os, "times", side_effect=times),
-            mock.patch.object(rb.time, "monotonic", side_effect=[10.0, 13.0]),
+            mock.patch.object(time, "monotonic", side_effect=[10.0, 13.0]),
         ):
             sample = rb.run_sample([sys.executable, "-c", "pass"], 1.0, fake_reader({}))
         self.assertEqual(sample["wall_seconds"], 3.0)
@@ -151,6 +187,16 @@ class ManifestTests(unittest.TestCase):
         )
         self.assertNotIn("ghp_FAKEexample000", json.dumps(manifest["command"]))
 
+    def test_flag_and_value_in_separate_argv_items_are_redacted(self) -> None:
+        got = rb.redacted_command(["true", "--password", "hunter2secret", "-u", "bob:pw12345"])
+        self.assertNotIn("hunter2secret", json.dumps(got))
+        self.assertNotIn("pw12345", json.dumps(got))
+        self.assertEqual(got[0], "true")
+
+    def test_unsplittable_redaction_keeps_one_masked_item(self) -> None:
+        with mock.patch.object(xt, "redact", return_value='echo "unbalanced ***'):
+            self.assertEqual(rb.redacted_command(["echo", "x"]), ['echo "unbalanced ***'])
+
     def test_committed_manifests_are_valid(self) -> None:
         for path in sorted((ROOT / "research/data/resource-baseline").glob("*.json")):
             with self.subTest(path.name):
@@ -176,9 +222,55 @@ class CliTests(unittest.TestCase):
     def test_main_reports_invalid_manifest(self) -> None:
         bad = {"schema": rb.SCHEMA, "samples": []}
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(rb, "build_manifest", return_value=bad):
+            out = Path(tmp) / "m.json"
             with mock.patch.object(sys, "stderr"):
-                code = rb.main(["--label", "x", "--out", str(Path(tmp) / "m.json"), "cmd"])
+                code = rb.main(["--label", "x", "--out", str(out), "cmd"])
+            self.assertFalse(out.exists())
         self.assertEqual(code, 1)
+
+    def test_failing_command_writes_no_manifest(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "m.json"
+            with mock.patch.object(sys, "stderr"):
+                code = rb.main(
+                    [
+                        "--label",
+                        "x",
+                        "--repeat",
+                        "1",
+                        "--out",
+                        str(out),
+                        "--",
+                        sys.executable,
+                        "-c",
+                        "raise SystemExit(3)",
+                    ]
+                )
+            self.assertEqual(code, 1)
+            self.assertFalse(out.exists())
+
+    def test_script_runs_under_isolated_mode(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "m.json"
+            script = str(ROOT / "scripts" / "xt_resource_baseline.py")
+            cmd = [
+                sys.executable,
+                "-I",
+                script,
+                "--label",
+                "i",
+                "--repeat",
+                "1",
+                "--out",
+                str(out),
+                "--",
+                sys.executable,
+                "-c",
+                "pass",
+            ]
+            done = subprocess.run(cmd, capture_output=True, text=True, check=False)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertTrue(out.exists())
 
     def test_script_entry(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

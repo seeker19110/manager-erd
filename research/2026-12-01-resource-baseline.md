@@ -21,8 +21,8 @@ PSI memory = 0 và io ≈ 0–14 ms: nút thắt là CPU, không phải RAM/IO. 
 - Lượt đo `gate-fast` ở 4 CPU (3 mẫu) chạy ~50 phút rồi bị hủy: máy đang bật **chế độ tiết kiệm pin** nên số không đáng tin (dùng CPU ~70 % trên 4 lõi, tải trung bình ~2,4), không có tệp kết quả. Đo lại sau khi cắm sạc và đặt chế độ hiệu năng; manifest chưa ghi nguồn điện/xung nhịp CPU (nên bổ sung).
 
 ## Phát hiện
-1. **Hai test đỏ ở 1 CPU** — `tests.test_resource_registry`: `test_verified_owner_runs_nested_and_jobs_trusts_it` và `test_umask_002_keeps_tray_usable` kỳ vọng `jobs` = `"2"` nhưng máy 1 CPU trả `"1"` (giả định ≥ 2 CPU trong test). Không ảnh hưởng CI nhiều lõi; vì 1 CPU đã loại khỏi ma trận nên chỉ ghi nợ 🟢, không sửa trong lát này.
-2. Công cụ từ chối manifest có mẫu thoát khác 0 (suýt ghi baseline của lệnh hỏng ở lần đo đầu).
+1. **Hai test đỏ ở 1 CPU** — `tests.test_resource_registry`: `test_verified_owner_runs_nested_and_jobs_trusts_it` và `test_umask_002_keeps_tray_usable` kỳ vọng `jobs` = `"2"` nhưng máy 1 CPU trả `"1"` (giả định ≥ 2 CPU trong test). **Đã sửa** (ghim `sched_getaffinity` bằng mock). Chạy lại dưới `taskset -c 0` còn lộ thêm `HoldersTest.test_real_descendant_carries_marker` đỏ do race: trên 1 CPU cha đọc `environ` ngay sau `exec`, trước khi con dựng xong; test nay chờ bằng `poll_until`. Hai module `test_resource_registry` và `test_resource_baseline` xanh ở 1 CPU (80 test); chưa chạy toàn bộ bộ test ở 1 CPU.
+2. Công cụ từ chối manifest có mẫu thoát khác 0 (suýt ghi baseline của lệnh hỏng ở lần đo đầu); nay không ghi tệp khi manifest không hợp lệ.
 
 ## Số đo `gate` ở 4 CPU và máy lớn (20 CPU)
 > Ngày đo: 2026-12-01 · SHA `ce1eca91` · máy cắm sạc · lệnh `scripts/dev-task.sh gate` (exit 0 mọi mẫu) · dữ liệu thô: [`cpu4-gate-trayoff-s1.json`](data/resource-baseline/cpu4-gate-trayoff-s1.json), [`s2`](data/resource-baseline/cpu4-gate-trayoff-s2.json), [`cpu20-gate.json`](data/resource-baseline/cpu20-gate.json)
@@ -41,4 +41,4 @@ Hiệu đính: mô tả công thức `peak_rss_mib` và trường `peak_scope` t
 Trạng thái: SPEC-resource-budget §2.6 chưa được người duyệt chốt/đóng băng lúc đo (đang Draft); các số trên là baseline tham chiếu, không phải đo nghiệm thu.
 
 ## Còn lại của T-5241
-Ghi khay bật/tắt, nguồn điện và xung nhịp vào manifest; thêm mẫu 4 CPU; trace queue/pha; PSI/RAM trần WSL 20 GB; thời hạn giữ dữ liệu thô.
+Khay bật/tắt và nguồn điện đã ghi vào manifest (`conditions`); xung nhịp CPU không đọc được ở WSL2 (`unknown`). Thêm mẫu 4 CPU (cần đổi `.wslconfig`); trace queue/pha; đỉnh RAM cả việc (cgroup `memory.peak` hoặc tổng cây tiến trình); PSI/RAM trần WSL 20 GB; thời hạn giữ dữ liệu thô.

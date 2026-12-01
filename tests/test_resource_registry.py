@@ -339,6 +339,8 @@ class HoldersTest(unittest.TestCase):
         with subprocess.Popen(
             [sys.executable, "-c", "import sys; sys.stdin.read()"], env=env, stdin=subprocess.PIPE
         ) as p:
+            # 1 CPU: cha có thể đọc `environ` ngay sau exec, trước khi con dựng xong bộ nhớ — chờ tới khi thấy dấu
+            poll_until(lambda: p.pid in reg.holders(os.getpid(), tag, Path("/proc")))
             self.assertIn(p.pid, reg.holders(os.getpid(), tag, Path("/proc")))
             p.communicate(b"", timeout=60)
         self.assertNotIn(p.pid, reg.holders(os.getpid(), tag, Path("/proc")))
@@ -594,7 +596,8 @@ class OwnerTest(unittest.TestCase):
         with mock.patch.object(cs, "PROC", self.proc.root), mock.patch.object(cs, "plain", return_value=0) as plain:
             self.assertEqual(cs.run(["true"], env, False), 0)
             plain.assert_called_once_with(["true"], env)
-            self.assertEqual(cs.jobs({**env, "XT_JOBS": "2"}, "fb"), "2")
+            with mock.patch.object(os, "sched_getaffinity", return_value={0, 1, 2, 3}):  # không phụ thuộc số lõi máy
+                self.assertEqual(cs.jobs({**env, "XT_JOBS": "2"}, "fb"), "2")
 
     def test_nested_job_passes_owner_and_marker_to_children(self):
         job = cs.Job((), 2, nested=True, owner=self.parent, tag=TAG)
@@ -623,7 +626,8 @@ class RegistryCliTest(unittest.TestCase):
             rc, out, err = self.main("registry", "status")
             self.assertEqual(rc, 0, err)
         self.assertEqual((self.tray / reg.HEADER).stat().st_mode & 0o777, 0o600)
-        self.assertEqual(cs.jobs({**self.env, "XT_JOBS": "2"}, "fb"), "2")
+        with mock.patch.object(os, "sched_getaffinity", return_value={0, 1, 2, 3}):  # không phụ thuộc số lõi máy
+            self.assertEqual(cs.jobs({**self.env, "XT_JOBS": "2"}, "fb"), "2")
 
     def test_status_fence_unfence_and_corrupt(self):
         rc, out, _ = self.main("registry")

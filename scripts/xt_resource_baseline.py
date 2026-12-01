@@ -11,12 +11,19 @@ import json
 import os
 import re
 import resource
+import shlex
 import subprocess
 import sys
 import time
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, Final
+
+if __name__ == "__main__":
+    sys.dont_write_bytecode = True
+    script_dir = str(Path(__file__).resolve().parent)
+    if script_dir not in sys.path:
+        sys.path.insert(0, script_dir)
 
 import xt
 
@@ -60,13 +67,32 @@ def psi_delta(before: Mapping[str, int | str], after: Mapping[str, int | str]) -
     return out
 
 
-def cgroup_cpus(read: Reader = read_text) -> float | str:
-    """Hạn mức cgroup v2 tính bằng số CPU (`quota/period`); `max` hoặc không đọc được → `unknown`."""
+def cgroup_quota(path: str, read: Reader) -> float | None:
+    """Hạn mức `quota/period` của một cgroup; `max`, không có tệp hoặc sai định dạng → `None`."""
     try:
-        quota, period = read("/sys/fs/cgroup/cpu.max").split()
+        quota, period = read(f"/sys/fs/cgroup{path}/cpu.max").split()
         return int(quota) / int(period)
     except (OSError, ValueError):
-        return UNKNOWN
+        return None
+
+
+def cgroup_cpus(read: Reader = read_text) -> float | str:
+    """Hạn mức cgroup v2 tính bằng số CPU: nhỏ nhất của `quota/period` trên đường từ cgroup của tiến trình
+    (`/proc/self/cgroup`) lên gốc; không có hạn mức hữu hạn nào hoặc không đọc được → `unknown`."""
+    try:
+        line = next(ln for ln in read("/proc/self/cgroup").splitlines() if ln.startswith("0::"))
+        path = line[3:].strip().rstrip("/")
+    except (OSError, StopIteration):
+        path = ""
+    quotas: list[float] = []
+    while True:
+        quota = cgroup_quota(path, read)
+        if quota is not None:
+            quotas.append(quota)
+        if not path:
+            break
+        path = path.rpartition("/")[0]
+    return min(quotas) if quotas else UNKNOWN
 
 
 def applied_grant(read: Reader = read_text) -> dict[str, Any]:
@@ -88,6 +114,7 @@ def mem_total_mib(read: Reader = read_text) -> int | str:
 
 
 def git_sha(run: Callable[..., Any] = subprocess.run) -> str:
+    """SHA `HEAD` của repo ở thư mục làm việc hiện tại (mã đang đo, không phải repo của công cụ); ngoài repo → `unknown`."""
     try:
         done = run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True)
     except (OSError, subprocess.CalledProcessError):
@@ -101,6 +128,35 @@ def host_info(read: Reader = read_text) -> dict[str, Any]:
     except OSError:
         boot = UNKNOWN
     return {"kernel": os.uname().release, "boot_id": boot, "mem_total_mib": mem_total_mib(read)}
+
+
+TRAY_ENV: Final = ("XT_CPU_SHARE", "XT_CPU_RESERVE", "XT_CPU_SLOTS", "XT_JOBS", "CI")
+POWER_NAMES: Final = ("AC", "AC0", "AC1", "ACAD", "ADP1")
+
+
+def power_online(read: Reader = read_text) -> bool | str:
+    """Có cắm nguồn ngoài không (`/sys/class/power_supply/<AC>/online`); không đọc được → `unknown`."""
+    for name in POWER_NAMES:
+        try:
+            return read(f"/sys/class/power_supply/{name}/online").strip() == "1"
+        except OSError:
+            continue
+    return UNKNOWN
+
+
+def conditions(env: Mapping[str, str], read: Reader = read_text) -> dict[str, Any]:
+    """Điều kiện đo ảnh hưởng số: biến khay CPU (`unset` nếu không đặt) và nguồn điện; xung nhịp không có ở WSL2."""
+    return {"tray_env": {k: env.get(k, "unset") for k in TRAY_ENV}, "power_online": power_online(read)}
+
+
+def redacted_command(argv: Sequence[str]) -> list[str]:
+    """argv đã che bí mật. Che trên chuỗi đã nối để cờ và giá trị đứng ở hai phần tử (`--password x`) cũng khớp mẫu;
+    chuỗi che không tách lại được thì ghi nguyên chuỗi che làm một phần tử."""
+    joined = xt.redact(shlex.join(argv))
+    try:
+        return shlex.split(joined)
+    except ValueError:
+        return [joined]
 
 
 def run_sample(argv: Sequence[str], applied: float, read: Reader = read_text) -> dict[str, Any]:
@@ -131,7 +187,8 @@ def build_manifest(label: str, argv: Sequence[str], repeat: int, read: Reader = 
         "host": host_info(read),
         "toolchain": {"python": sys.version.split()[0]},
         "applied_grant": grant,
-        "command": [xt.redact(arg) for arg in argv],
+        "conditions": conditions(os.environ, read),
+        "command": redacted_command(argv),
         "formulas": dict(FORMULAS),
         "peak_scope": PEAK_SCOPE,
         "samples": samples,
@@ -170,11 +227,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         ap.error("cần lệnh sau `--` và --repeat ≥ 1")
     manifest = build_manifest(args.label, cmd, args.repeat)
     errors = validate_manifest(manifest)
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     for err in errors:
         print(f"LỖI: {err}", file=sys.stderr)
-    return 1 if errors else 0
+    if errors:
+        return 1  # không ghi tệp: manifest không hợp lệ không được thành baseline
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return 0
 
 
 if __name__ == "__main__":
