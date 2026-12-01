@@ -36,6 +36,7 @@ FORMULAS: Final = {
     "peak_rss_mib": "ru_maxrss(RUSAGE_CHILDREN)/1024; RSS lớn nhất của MỘT tiến trình con, luỹ kế qua các mẫu; không cộng các tiến trình song song",
     "peak_tree_rss_mib": "max theo lần lấy mẫu của tổng RSS (trang × cỡ trang) cả cây tiến trình con từ /proc/<pid>/stat; "
     "lấy mẫu mỗi `sampling_interval_s` giây nên có thể hụt đỉnh ngắn hơn khoảng đó; không đo được → unknown",
+    "tool_cpu_seconds": "user + system của chính công cụ đo trong mẫu (quét /proc); lớn so với cpu_seconds nghĩa là --interval quá nhỏ",
     "peak_procs": "max theo lần lấy mẫu của số tiến trình trong cây (gồm gốc)",
     "phases": "dạng gần đúng: đoạn liên tiếp có cùng tập tên tiến trình con trực tiếp của lệnh đo; `-` là không có con; "
     "không tách được chờ mạng/setup (cần nhãn pha từ launcher)",
@@ -44,9 +45,15 @@ PEAK_SCOPE: Final = "single_process"
 PEAK_TREE_SCOPE: Final = "process_tree_sampled"
 INTERVAL: Final = 0.5
 PAGE_BYTES: Final = os.sysconf("SC_PAGE_SIZE")
+# Cờ đứng riêng mà giá trị ở phần tử kế là bí mật; từ khoá lấy từ `xt.SECRET_WORDS` (một nhà), thêm `auth`, và
+# `pass`/`pw`/`pwd` đúng nguyên tên (tránh `--passthrough`). `-u`/`--user` và `-p` xử lý riêng ở `hides_next`.
 SECRET_FLAG_RE: Final = re.compile(
-    r"--?(?:[\w-]*(?:password|passwd|token|secret|api-?key|key)[\w-]*|u|user)", re.IGNORECASE
-)  # cờ đứng riêng, giá trị ở phần tử kế
+    rf"--?(?:[\w-]*(?:{xt.SECRET_WORDS}|auth)[\w-]*|pass|passphrase|pw|pwd)", re.IGNORECASE
+)
+# Tên header/khoá có gạch nối (`X-Api-Key: v`) mà `xt.redact` không bắt vì `SECRET_KEY` dùng `\w`.
+SECRET_HEADER_RE: Final = re.compile(rf"\s*[\w-]*(?:{xt.SECRET_WORDS}|auth|pass|pw)[\w-]*\s*:\s*", re.IGNORECASE)
+PORT_RE: Final = re.compile(r"\d+(?::\d+)?")
+MIN_INTERVAL: Final = 0.05  # dưới mức này mỗi lần quét /proc (~10 µs/tiến trình) lấn CPU của lệnh đo
 PSI_RE: Final = re.compile(r"^some .*\btotal=(\d+)", re.M)
 SAMPLE_KEYS: Final = ("exit_code", "wall_seconds", "cpu_seconds", "cpu_utilization", "peak_rss_mib", "psi_delta_us")
 Reader = Callable[[str], str]
@@ -56,8 +63,9 @@ Point = tuple[float, int, float, str]  # giây từ lúc bắt đầu, số ti�
 
 
 def read_text(path: str) -> str:
-    """Đọc tệp văn bản; lỗi hệ thống ném `OSError` cho người gọi quyết."""
-    return Path(path).read_text(encoding="utf-8")
+    """Đọc tệp văn bản; lỗi hệ thống ném `OSError` cho người gọi quyết. Byte không phải UTF-8 thành ký tự thay thế (U+FFFD):kernel cắt
+    `comm` ở 15 byte, có thể giữa một ký tự nhiều byte, và không được để mất cả nhánh cây vì thế."""
+    return Path(path).read_text(encoding="utf-8", errors="replace")
 
 
 def psi_total(kind: str, read: Reader = read_text) -> int | str:
@@ -151,8 +159,8 @@ POWER_DIR: Final = "/sys/class/power_supply"
 
 
 def power_online(read: Reader = read_text, ls: Listing = os.listdir) -> bool | str:
-    """Có nguồn ngoài nào đang cắm không: nguồn `type` = `Mains` (kể cả USB-C) nào `online` = 1; không có nguồn
-    Mains đọc được → `unknown`."""
+    """Có nguồn ngoài nào đang cắm không: nguồn `type` là `Mains` hoặc `USB*` (bộ sạc USB-C báo `USB`) nào `online`
+    = 1; không có nguồn nào thuộc hai loại đó đọc được → `unknown`."""
     try:
         names = sorted(ls(POWER_DIR))
     except OSError:
@@ -160,7 +168,8 @@ def power_online(read: Reader = read_text, ls: Listing = os.listdir) -> bool | s
     online: list[bool] = []
     for name in names:
         try:
-            if read(f"{POWER_DIR}/{name}/type").strip() == "Mains":
+            kind = read(f"{POWER_DIR}/{name}/type").strip()
+            if kind == "Mains" or kind.startswith("USB"):
                 online.append(read(f"{POWER_DIR}/{name}/online").strip() == "1")
         except OSError:
             continue
@@ -172,15 +181,31 @@ def conditions(env: Mapping[str, str], read: Reader = read_text, ls: Listing = o
     return {"tray_env": {k: env.get(k, "unset") for k in TRAY_ENV}, "power_online": power_online(read, ls)}
 
 
+def hides_next(flag: str, value: str) -> bool:
+    """Phần tử `value` đứng sau `flag` là bí mật không. `-u`/`--user` chỉ khi có dạng `user:mật-khẩu` (`python3 -u x.py`
+    không bị che); `-p` trừ khi là cổng (`-p 22`, `-p 80:80`); cờ tên bí mật thì che trừ khi kế đó lại là một cờ."""
+    if value.startswith("-"):
+        return False
+    if flag in ("-u", "--user"):
+        return ":" in value
+    if flag == "-p":
+        return PORT_RE.fullmatch(value) is None
+    return SECRET_FLAG_RE.fullmatch(flag) is not None
+
+
+def redact_item(prev: str, arg: str) -> str:
+    """Một phần tử argv đã che, biết phần tử đứng trước (`prev`, rỗng nếu là phần tử đầu)."""
+    if hides_next(prev, arg):
+        return "***"
+    header = SECRET_HEADER_RE.match(arg)
+    return arg[: header.end()] + "***" if header else xt.redact(arg)
+
+
 def redacted_command(argv: Sequence[str]) -> list[str]:
-    """argv đã che bí mật, ba bước: (1) từng phần tử, và che trọn phần tử đứng sau một cờ bí mật đứng riêng
-    (`--token x`); (2) chuỗi đã nối để các mẫu cờ + giá trị của `xt.redact` khớp; (3) tách lại — không tách được thì
-    trả danh sách đã che ở bước 1 (giữ cấu trúc argv), không gộp thành một phần tử."""
-    items: list[str] = []
-    mask_next = False
-    for arg in argv:
-        items.append("***" if mask_next else xt.redact(arg))
-        mask_next = SECRET_FLAG_RE.fullmatch(arg) is not None
+    """argv đã che bí mật, ba bước: (1) từng phần tử (cả `Tên-Header: giá-trị`), và che trọn phần tử đứng sau một cờ
+    bí mật đứng riêng (`--token x`, `-p x`); (2) chuỗi đã nối để các mẫu cờ + giá trị của `xt.redact` khớp; (3) tách
+    lại — không tách được thì trả danh sách đã che ở bước 1 (giữ cấu trúc argv), không gộp thành một phần tử."""
+    items = [redact_item(prev, arg) for prev, arg in zip(["", *argv], argv, strict=False)]
     try:
         return shlex.split(xt.redact(shlex.join(items)))
     except ValueError:
@@ -268,15 +293,21 @@ def run_sample(
     """Chạy `argv` một lần, trả một mẫu đủ `SAMPLE_KEYS`; đầu ra của lệnh bị bỏ (chỉ đo)."""
     before_psi, before_t, start = psi_snapshot(read), os.times(), time.monotonic()
     with subprocess.Popen(list(argv), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as proc:
-        points = watch(proc, start, interval, read, ls)
+        try:
+            points = watch(proc, start, interval, read, ls)
+        except BaseException:  # Ctrl-C/ngoại lệ: không để lệnh đo mồ côi (`Popen.__exit__` không kill, khác `run`)
+            proc.kill()
+            raise
     code = proc.returncode
     wall, after_t = time.monotonic() - start, os.times()
     cpu = (after_t.children_user - before_t.children_user) + (after_t.children_system - before_t.children_system)
+    own = (after_t.user - before_t.user) + (after_t.system - before_t.system)
     rss = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss / 1024
     return {
         "exit_code": code,
         "wall_seconds": round(wall, 3),
         "cpu_seconds": round(cpu, 3),
+        "tool_cpu_seconds": round(own, 3),
         "cpu_utilization": round(cpu / (wall * applied), 3) if wall > 0 and applied > 0 else UNKNOWN,
         "peak_rss_mib": round(rss, 1),
         **tree_metrics(points),
@@ -336,8 +367,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("command", nargs=argparse.REMAINDER, help="sau `--`")
     args = ap.parse_args(argv)
     cmd = args.command[1:] if args.command[:1] == ["--"] else args.command
-    if not cmd or args.repeat < 1 or args.interval <= 0:
-        ap.error("cần lệnh sau `--`, --repeat ≥ 1 và --interval > 0")
+    if not cmd or args.repeat < 1 or not MIN_INTERVAL <= args.interval < float("inf"):
+        ap.error(f"cần lệnh sau `--`, --repeat ≥ 1 và --interval từ {MIN_INTERVAL} giây (hữu hạn)")
     manifest = build_manifest(args.label, cmd, args.repeat, interval=args.interval)
     errors = validate_manifest(manifest)
     for err in errors:

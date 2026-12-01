@@ -35,6 +35,6 @@
 
 ## Bàn giao phiên
 - 2026-12-01: **3.39.0 đã phát hành** (tag `v3.39.0` ở `943ba624`, #972–#974, D-679; `release-tag.yml` tự chạy sau merge chữ ký). Audit delta bốn lô: 0 🔴, 🟠 639/640/641/645 sửa ở #971, 642 và 🟢 634/635/637/643 chấp nhận hạn 2027-01-21 (D-678). Kế: T-5241…T-5244 (D-680/681). `loop` BLOCKED: người `unblock`/`resolve`.
-- Mốc `main` `31a14952` (#977). Mở: AUD-HAR-541, 567/568, 581.
+- Mốc `main` `e9e9a927` (#978). Mở: AUD-HAR-541, 567/568, 581.
 - Cắt bản: CPython 3.15.2 (`dev-task.sh bootstrap`, `XT_PYTHON`); ký bằng `python3 scripts/xt.py release-sign --note …`. "Tiếp tục": đọc [sổ audit](docs/ops/AUDIT-STATUS.md) và CHANGELOG.
 - Container mới: `scripts/dev-task.sh setup`; trước khi đẩy `gate-fast`, CI là cổng đầy đủ. Gate cục bộ: `coverage` và `pip` phải ở site-packages của `python3` (hook chạy `python3 -I`) — venv đầu PATH; G7 cần `fetch --unshallow --tags`; `release-check` chạy ở worktree sạch.

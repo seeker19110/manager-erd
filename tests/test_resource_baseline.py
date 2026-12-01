@@ -126,7 +126,7 @@ class ConditionTests(unittest.TestCase):
         files = {
             "/sys/class/power_supply/AC/type": "Mains\n",
             "/sys/class/power_supply/AC/online": "0\n",
-            "/sys/class/power_supply/ucsi-source-psy-1/type": "Mains\n",  # USB-C
+            "/sys/class/power_supply/ucsi-source-psy-1/type": "USB\n",  # bộ sạc USB-C báo `USB`, không phải `Mains`
             "/sys/class/power_supply/ucsi-source-psy-1/online": "1\n",
             "/sys/class/power_supply/BAT1/type": "Battery\n",
         }
@@ -229,15 +229,47 @@ class TreeTests(unittest.TestCase):
         self.assertEqual(manifest["sampling_interval_s"], 0.05)
         self.assertEqual(rb.validate_manifest(manifest), [])
 
-    def test_main_rejects_non_positive_interval(self) -> None:
-        with self.assertRaises(SystemExit), mock.patch.object(sys, "stderr"):
-            rb.main(["--label", "x", "--interval", "0", "--out", "/dev/null", "--", "true"])
+    def test_main_rejects_bad_interval(self) -> None:
+        for bad in ("0", "0.01", "-1", "nan", "inf"):
+            with self.subTest(interval=bad), self.assertRaises(SystemExit), mock.patch.object(sys, "stderr"):
+                rb.main(["--label", "x", "--interval", bad, "--out", "/dev/null", "--", "true"])
+
+    def test_read_text_replaces_invalid_utf8_and_proc_table_keeps_the_branch(self) -> None:
+        # comm bị kernel cắt giữa ký tự nhiều byte: không được làm mất cả tiến trình (và các con của nó)
+        comm = "bộ-kiểm-thử".encode()[:15]
+        with tempfile.TemporaryDirectory() as tmp:
+            stat = Path(tmp) / "stat"
+            stat.write_bytes(b"11 (" + comm + b") S 10 " + b" ".join([b"0"] * 19) + b" 90000 0 0\n")
+            text = rb.read_text(str(stat))
+        self.assertIn(chr(0xFFFD), text)
+        rows = rb.proc_table(
+            fake_reader({"/proc/11/stat": text, "/proc/10/stat": stat_line(10, "bash", 1, 1)}), lambda _: ["10", "11"]
+        )
+        self.assertEqual(rows[11][0], 10)
+        self.assertEqual(rows[11][2], 90000)
+        self.assertEqual((rb.tree_snapshot(rows, 10) or (0,))[0], 2)
+
+    def test_interrupt_kills_the_measured_command(self) -> None:
+        seen: list[subprocess.Popen[bytes]] = []
+
+        def boom(proc: subprocess.Popen[bytes], *_: object) -> list[rb.Point]:
+            seen.append(proc)
+            raise KeyboardInterrupt
+
+        with mock.patch.object(rb, "watch", side_effect=boom), self.assertRaises(KeyboardInterrupt):
+            rb.run_sample([sys.executable, "-c", "import time; time.sleep(60)"], 1.0, fake_reader({}))
+        seen[0].wait(timeout=10)
+        self.assertIsNotNone(seen[0].returncode)
+        self.assertNotEqual(seen[0].returncode, 0)  # bị kill, không chờ đủ 60 giây
 
 
 class SampleTests(unittest.TestCase):
     def test_sample_has_all_keys(self) -> None:
         sample = rb.run_sample([sys.executable, "-c", "pass"], 1.0, fake_reader({}))
-        self.assertEqual(set(sample), set(rb.SAMPLE_KEYS) | {"peak_tree_rss_mib", "peak_procs", "phases"})
+        self.assertEqual(
+            set(sample), set(rb.SAMPLE_KEYS) | {"peak_tree_rss_mib", "peak_procs", "phases", "tool_cpu_seconds"}
+        )
+        self.assertGreaterEqual(sample["tool_cpu_seconds"], 0)
         self.assertEqual(sample["exit_code"], 0)
         self.assertEqual(sample["psi_delta_us"]["cpu"], rb.UNKNOWN)
 
@@ -250,7 +282,10 @@ class SampleTests(unittest.TestCase):
         self.assertEqual(sample["cpu_utilization"], rb.UNKNOWN)
 
     def test_utilization_from_fake_clock(self) -> None:
-        times = [mock.Mock(children_user=0.0, children_system=0.0), mock.Mock(children_user=1.0, children_system=0.5)]
+        times = [
+            mock.Mock(user=0.0, system=0.0, children_user=0.0, children_system=0.0),
+            mock.Mock(user=0.2, system=0.1, children_user=1.0, children_system=0.5),
+        ]
         with (
             mock.patch.object(os, "times", side_effect=times),
             mock.patch.object(time, "monotonic", side_effect=[10.0, 13.0]),
@@ -318,6 +353,34 @@ class ManifestTests(unittest.TestCase):
         self.assertNotIn("bcdefgh", json.dumps(got))
         self.assertNotIn("zzTopSecret", json.dumps(got))
         self.assertEqual(got[-2:], ["--name", "ok"])
+
+    def test_common_secret_flag_forms_are_redacted(self) -> None:
+        cases = [
+            ["docker", "login", "-p", "hunter22"],
+            ["sshpass", "-p", "hunter22", "ssh", "host"],
+            ["cmd", "--pass", "hunter22"],
+            ["cmd", "--pw", "hunter22"],
+            ["cmd", "--auth", "hunter22"],
+            ["cmd", "--credentials", "hunter22"],
+            ["curl", "-H", "X-Api-Key: hunter22"],
+            ["cmd", "x-api-key:hunter22"],
+            ["curl", "-u", "bob:hunter22"],
+        ]
+        for argv in cases:
+            with self.subTest(argv=argv):
+                self.assertNotIn("hunter22", json.dumps(rb.redacted_command(argv)))
+
+    def test_harmless_argv_is_kept(self) -> None:
+        for argv in (
+            ["python3", "-u", "scripts/x.py"],
+            ["python3", "-u", "-m", "unittest"],
+            ["tool", "--sort-keys", "out.json"],
+            ["ssh", "-p", "22", "host"],
+            ["docker", "run", "-p", "80:80", "img"],
+            ["cmd", "--passthrough", "yes"],
+        ):
+            with self.subTest(argv=argv):
+                self.assertEqual(rb.redacted_command(argv), argv)
 
     def test_unsplittable_redaction_keeps_argv_structure(self) -> None:
         with mock.patch.object(xt, "redact", side_effect=lambda text: text.replace("S3CRET", "***")):
