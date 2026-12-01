@@ -1,0 +1,194 @@
+"""Kiểm công cụ đo baseline CPU/RAM (T-5241; SPEC-resource-budget §2.6)."""
+
+from __future__ import annotations
+
+import json
+import os
+import runpy
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from typing import Any
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import xt_resource_baseline as rb
+
+PSI_TEXT = "some avg10=0.00 avg60=0.00 avg300=0.00 total=1500\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=7\n"
+
+
+def fake_reader(files: dict[str, str]) -> rb.Reader:
+    def read(path: str) -> str:
+        if path in files:
+            return files[path]
+        raise FileNotFoundError(path)
+
+    return read
+
+
+class PsiTests(unittest.TestCase):
+    def test_total_reads_some_line(self) -> None:
+        read = fake_reader({"/proc/pressure/cpu": PSI_TEXT})
+        self.assertEqual(rb.psi_total("cpu", read), 1500)
+
+    def test_missing_or_malformed_is_unknown(self) -> None:
+        self.assertEqual(rb.psi_total("cpu", fake_reader({})), rb.UNKNOWN)
+        self.assertEqual(rb.psi_total("cpu", fake_reader({"/proc/pressure/cpu": "rác"})), rb.UNKNOWN)
+
+    def test_delta_unknown_propagates(self) -> None:
+        delta = rb.psi_delta({"cpu": 10, "memory": rb.UNKNOWN}, {"cpu": 25, "memory": 3})
+        self.assertEqual(delta, {"cpu": 15, "memory": rb.UNKNOWN})
+
+    def test_snapshot_has_three_kinds(self) -> None:
+        self.assertEqual(set(rb.psi_snapshot(fake_reader({}))), {"cpu", "memory", "io"})
+
+
+class GrantTests(unittest.TestCase):
+    def test_cgroup_quota(self) -> None:
+        self.assertEqual(rb.cgroup_cpus(fake_reader({"/sys/fs/cgroup/cpu.max": "200000 100000\n"})), 2.0)
+
+    def test_cgroup_max_or_missing_is_unknown(self) -> None:
+        self.assertEqual(rb.cgroup_cpus(fake_reader({"/sys/fs/cgroup/cpu.max": "max 100000\n"})), rb.UNKNOWN)
+        self.assertEqual(rb.cgroup_cpus(fake_reader({})), rb.UNKNOWN)
+
+    def test_applied_grant_counts_affinity(self) -> None:
+        with mock.patch.object(os, "sched_getaffinity", return_value={0, 1, 2}):
+            grant = rb.applied_grant(fake_reader({}))
+        self.assertEqual(grant, {"cpus_affinity": 3, "cgroup_cpus": rb.UNKNOWN})
+
+    def test_effective_takes_smaller(self) -> None:
+        self.assertEqual(rb.effective_cpus({"cpus_affinity": 4, "cgroup_cpus": 1.5}), 1.5)
+        self.assertEqual(rb.effective_cpus({"cpus_affinity": 4, "cgroup_cpus": 9.0}), 4.0)
+        self.assertEqual(rb.effective_cpus({"cpus_affinity": 4, "cgroup_cpus": rb.UNKNOWN}), 4.0)
+
+
+class HostTests(unittest.TestCase):
+    def test_mem_total(self) -> None:
+        read = fake_reader({"/proc/meminfo": "MemTotal:       2097152 kB\n"})
+        self.assertEqual(rb.mem_total_mib(read), 2048)
+
+    def test_mem_total_unknown(self) -> None:
+        self.assertEqual(rb.mem_total_mib(fake_reader({})), rb.UNKNOWN)
+        self.assertEqual(rb.mem_total_mib(fake_reader({"/proc/meminfo": "x"})), rb.UNKNOWN)
+
+    def test_host_info(self) -> None:
+        info = rb.host_info(fake_reader({"/proc/sys/kernel/random/boot_id": "abc\n"}))
+        self.assertEqual(info["boot_id"], "abc")
+        self.assertEqual(info["mem_total_mib"], rb.UNKNOWN)
+        self.assertEqual(rb.host_info(fake_reader({}))["boot_id"], rb.UNKNOWN)
+
+    def test_git_sha(self) -> None:
+        ok = mock.Mock(stdout="deadbeef\n")
+        self.assertEqual(rb.git_sha(mock.Mock(return_value=ok)), "deadbeef")
+        self.assertEqual(rb.git_sha(mock.Mock(return_value=mock.Mock(stdout="\n"))), rb.UNKNOWN)
+        self.assertEqual(rb.git_sha(mock.Mock(side_effect=OSError)), rb.UNKNOWN)
+        err = subprocess.CalledProcessError(1, "git")
+        self.assertEqual(rb.git_sha(mock.Mock(side_effect=err)), rb.UNKNOWN)
+
+
+class SampleTests(unittest.TestCase):
+    def test_sample_has_all_keys(self) -> None:
+        sample = rb.run_sample([sys.executable, "-c", "pass"], 1.0, fake_reader({}))
+        self.assertEqual(set(sample), set(rb.SAMPLE_KEYS))
+        self.assertEqual(sample["exit_code"], 0)
+        self.assertEqual(sample["psi_delta_us"]["cpu"], rb.UNKNOWN)
+
+    def test_failing_command_keeps_exit_code(self) -> None:
+        sample = rb.run_sample([sys.executable, "-c", "raise SystemExit(3)"], 1.0, fake_reader({}))
+        self.assertEqual(sample["exit_code"], 3)
+
+    def test_utilization_unknown_when_no_grant(self) -> None:
+        sample = rb.run_sample([sys.executable, "-c", "pass"], 0.0, fake_reader({}))
+        self.assertEqual(sample["cpu_utilization"], rb.UNKNOWN)
+
+    def test_utilization_from_fake_clock(self) -> None:
+        times = [mock.Mock(children_user=0.0, children_system=0.0), mock.Mock(children_user=1.0, children_system=0.5)]
+        with (
+            mock.patch.object(os, "times", side_effect=times),
+            mock.patch.object(rb.time, "monotonic", side_effect=[10.0, 13.0]),
+        ):
+            sample = rb.run_sample([sys.executable, "-c", "pass"], 1.0, fake_reader({}))
+        self.assertEqual(sample["wall_seconds"], 3.0)
+        self.assertEqual(sample["cpu_seconds"], 1.5)
+        self.assertEqual(sample["cpu_utilization"], 0.5)
+
+
+class ManifestTests(unittest.TestCase):
+    def build(self) -> dict[str, Any]:
+        return rb.build_manifest("t", [sys.executable, "-c", "pass"], 2, fake_reader({}))
+
+    def test_manifest_valid_and_complete(self) -> None:
+        manifest = self.build()
+        self.assertEqual(rb.validate_manifest(manifest), [])
+        self.assertEqual(len(manifest["samples"]), 2)
+        self.assertEqual(manifest["formulas"], rb.FORMULAS)
+        self.assertEqual(manifest["peak_scope"], "single_process")
+
+    def test_validate_reports_problems(self) -> None:
+        manifest = self.build()
+        del manifest["sha"]
+        manifest["schema"] = 99
+        manifest["samples"] = [{"exit_code": None}]
+        errors = rb.validate_manifest(manifest)
+        self.assertIn("thiếu khoá sha", errors)
+        self.assertIn("schema lạ: 99", errors)
+        self.assertIn("mẫu 0 thiếu exit_code", errors)
+        manifest["samples"] = [{**self.build()["samples"][0], "exit_code": 3}]
+        self.assertTrue(any("thoát 3" in e for e in rb.validate_manifest(manifest)))
+
+    def test_validate_requires_peak_scope(self) -> None:
+        manifest = self.build()
+        del manifest["peak_scope"]
+        self.assertIn("thiếu khoá peak_scope", rb.validate_manifest(manifest))
+
+    def test_command_argv_is_redacted(self) -> None:
+        manifest = rb.build_manifest(
+            "t", [sys.executable, "-c", "pass", "GH_TOKEN=ghp_FAKEexample000"], 1, fake_reader({})
+        )
+        self.assertNotIn("ghp_FAKEexample000", json.dumps(manifest["command"]))
+
+    def test_committed_manifests_are_valid(self) -> None:
+        for path in sorted((ROOT / "research/data/resource-baseline").glob("*.json")):
+            with self.subTest(path.name):
+                self.assertEqual(rb.validate_manifest(json.loads(path.read_text(encoding="utf-8"))), [])
+
+    def test_validate_empty_samples(self) -> None:
+        self.assertIn("samples rỗng", rb.validate_manifest({"schema": rb.SCHEMA, "samples": []}))
+
+
+class CliTests(unittest.TestCase):
+    def test_main_writes_manifest(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "sub" / "m.json"
+            code = rb.main(["--label", "x", "--repeat", "1", "--out", str(out), "--", sys.executable, "-c", "pass"])
+            data = json.loads(out.read_text(encoding="utf-8"))
+        self.assertEqual(code, 0)
+        self.assertEqual(data["label"], "x")
+
+    def test_main_rejects_empty_command(self) -> None:
+        with self.assertRaises(SystemExit), mock.patch.object(sys, "stderr"):
+            rb.main(["--label", "x", "--out", "/dev/null"])
+
+    def test_main_reports_invalid_manifest(self) -> None:
+        bad = {"schema": rb.SCHEMA, "samples": []}
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(rb, "build_manifest", return_value=bad):
+            with mock.patch.object(sys, "stderr"):
+                code = rb.main(["--label", "x", "--out", str(Path(tmp) / "m.json"), "cmd"])
+        self.assertEqual(code, 1)
+
+    def test_script_entry(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "m.json"
+            argv = ["x", "--label", "e", "--repeat", "1", "--out", str(out), "--", sys.executable, "-c", "pass"]
+            with mock.patch.object(sys, "argv", argv), self.assertRaises(SystemExit) as ctx:
+                runpy.run_path(str(ROOT / "scripts" / "xt_resource_baseline.py"), run_name="__main__")
+            self.assertTrue(out.exists())
+        self.assertEqual(ctx.exception.code, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

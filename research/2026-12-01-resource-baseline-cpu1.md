@@ -1,0 +1,44 @@
+# Baseline CPU/RAM — mức 1 CPU (T-5241, phần đầu)
+
+> Ngày đo: 2026-12-01 · SHA nền `c8a149c8` · CPython 3.15.2 · WSL2 kernel 6.18.33.1, RAM 20003 MiB · Công cụ: `scripts/xt_resource_baseline.py` (schema 1) · Dữ liệu thô: [`data/resource-baseline/cpu1-unit.json`](data/resource-baseline/cpu1-unit.json)
+
+## Phạm vi và quyết định
+- Chủ dự án đã đặt `.wslconfig` còn 1 CPU; grant applied đo được: `sched_getaffinity` = 1, cgroup `unknown` (không có `cpu.max`).
+- **Mức thấp nhất của ma trận là 4 CPU; bỏ 1/2/3** (chủ dự án, 2026-12-01: máy ≤ 3 CPU khó xảy ra và đo quá chậm — `gate-fast` ở 1 CPU lượt đầu ~36 phút). Ma trận còn **4 CPU và máy lớn**; T-5241 chưa đóng cho tới khi có hai mức đó. Số 1 CPU dưới đây giữ làm tham chiếu, không dùng làm mốc nghiệm thu. Đổi ma trận so với SPEC-resource-budget §4 (1/2/3/4) là quyết định của chủ dự án; cần ghi D-NNN khi đóng T-5241.
+- Lượt đo `gate-fast` ở 1 CPU bị dừng sớm theo yêu cầu (chạy ~44 phút, lượt đầu ~36 phút, chưa ghi tệp) nên **không có số `gate-fast`**; ghi `unknown`, không ước lượng.
+
+## Số đo (tập unit: `tests.test_cpu_share tests.test_resource_policy`, 5 mẫu, exit 0)
+| Chỉ số | Nhỏ nhất | Trung vị | Lớn nhất |
+|---|---|---|---|
+| Wall (giây) | 8,339 | 8,589 | 8,922 |
+| CPU-time con (giây) | 7,16 | 7,33 | 7,71 |
+| Dùng CPU (CPU-time / wall / grant) | 0,849 | 0,859 | 0,864 |
+| Đỉnh RSS (MiB) | 183,0 | 183,0 | 183,0 |
+| PSI `some` cpu, độ lệch (µs) | 1 296 307 | 1 459 148 | 1 943 154 |
+
+PSI memory = 0 và io ≈ 0–14 ms: nút thắt là CPU, không phải RAM/IO. Công thức ở `formulas` trong manifest. Đỉnh RSS (`peak_scope: single_process`) là RSS lớn nhất của **một** tiến trình con, luỹ kế qua các mẫu; không phải đỉnh RAM cả việc (SPEC-resource-budget: không dùng làm đỉnh cả việc). Chưa tách chờ mạng/setup và chưa có trace queue/pha (phần còn lại của T-5241).
+
+- Lượt đo `gate-fast` ở 4 CPU (3 mẫu) chạy ~50 phút rồi bị hủy: máy đang bật **chế độ tiết kiệm pin** nên số không đáng tin (dùng CPU ~70 % trên 4 lõi, tải trung bình ~2,4), không có tệp kết quả. Đo lại sau khi cắm sạc và đặt chế độ hiệu năng; manifest chưa ghi nguồn điện/xung nhịp CPU (nên bổ sung).
+
+## Phát hiện
+1. **Hai test đỏ ở 1 CPU** — `tests.test_resource_registry`: `test_verified_owner_runs_nested_and_jobs_trusts_it` và `test_umask_002_keeps_tray_usable` kỳ vọng `jobs` = `"2"` nhưng máy 1 CPU trả `"1"` (giả định ≥ 2 CPU trong test). Không ảnh hưởng CI nhiều lõi; vì 1 CPU đã loại khỏi ma trận nên chỉ ghi nợ 🟢, không sửa trong lát này.
+2. Công cụ từ chối manifest có mẫu thoát khác 0 (suýt ghi baseline của lệnh hỏng ở lần đo đầu).
+
+## Số đo `gate` ở 4 CPU và máy lớn (20 CPU)
+> Ngày đo: 2026-12-01 · SHA `ce1eca91` · máy cắm sạc · lệnh `scripts/dev-task.sh gate` (exit 0 mọi mẫu) · dữ liệu thô: [`cpu4-gate-trayoff-s1.json`](data/resource-baseline/cpu4-gate-trayoff-s1.json), [`s2`](data/resource-baseline/cpu4-gate-trayoff-s2.json), [`cpu20-gate.json`](data/resource-baseline/cpu20-gate.json)
+
+| Mức | Mẫu | Wall (giây) | CPU-time (giây) | Dùng CPU / affinity | Đỉnh RSS (MiB) |
+|---|---|---|---|---|---|
+| 4 CPU | 2 (mỗi tệp 1) | 922,0–927,5 | 3319–3336 | 0,899–0,900 | 2873,0–2873,6 (một tiến trình) |
+| 20 CPU | 3 | 572,7–610,4 (trung vị 596,3) | 5473–5917 | 0,478–0,485 | 2872,8–2873,9 |
+
+- Từ 4 lên 20 CPU `gate` chỉ nhanh ~1,55 lần; CPU-time tăng (3319–3336 → 5473–5917 giây). Đỉnh RSS một tiến trình giữ ~2,81 GiB (2873 MiB) ở cả hai mức; đây là số của tiến trình lớn nhất nên **không** cho biết RAM tổng của các worker song song, và chưa có số đo đỉnh RAM cả việc (còn lại của T-5241: cgroup `memory.peak` hoặc tổng cây tiến trình). Kết luận "không phải RAM" chỉ dựa trên PSI memory gần 0; nút thắt là độ song song/phần tuần tự.
+- Khay CPU ở 20 CPU: `reserve = ceil(20/8) = 3`, `usable = 17`, `slots = 5` (`xt_cpu_share.shape`, đã chạy). Tỷ lệ dùng CPU ở trên chia cho affinity (20), không cho 17; chia cho 17 ≈ 0,56. `.wslconfig` ghi "18 worker, dự phòng 2" là sai so với công thức.
+- Chưa rõ: tệp 4 CPU đặt tên `trayoff` nhưng manifest không ghi biến môi trường/khay bật hay tắt ở cả hai mức, nên so sánh có thể chưa cùng điều kiện (`unknown`). Mức 4 CPU chỉ có 2 mẫu (mỗi tệp 1); chưa đủ để nói về độ dao động.
+
+Hiệu đính: mô tả công thức `peak_rss_mib` và trường `peak_scope` trong bốn manifest đã sửa sau khi đo (theo review); số đo không đổi.
+
+Trạng thái: SPEC-resource-budget §2.6 chưa được người duyệt chốt/đóng băng lúc đo (đang Draft); các số trên là baseline tham chiếu, không phải đo nghiệm thu.
+
+## Còn lại của T-5241
+Ghi khay bật/tắt, nguồn điện và xung nhịp vào manifest; thêm mẫu 4 CPU; trace queue/pha; PSI/RAM trần WSL 20 GB; thời hạn giữ dữ liệu thô.

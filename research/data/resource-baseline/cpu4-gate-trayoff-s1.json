@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "label": "cpu4-gate-trayoff-s1",
+  "sha": "ce1eca91b38904c34babd6457fb83e99141cb2d9",
+  "host": {
+    "kernel": "6.18.33.1-microsoft-standard-WSL2",
+    "boot_id": "7cfaf1e6-2605-4ed6-a6dd-710329497d47",
+    "mem_total_mib": 20002
+  },
+  "toolchain": {
+    "python": "3.15.2"
+  },
+  "applied_grant": {
+    "cpus_affinity": 4,
+    "cgroup_cpus": "unknown"
+  },
+  "command": [
+    "scripts/dev-task.sh",
+    "gate"
+  ],
+  "formulas": {
+    "cpu_seconds": "children_user + children_system (os.times, mỗi mẫu)",
+    "cpu_utilization": "cpu_seconds / (wall_seconds * applied_cpus)",
+    "psi_delta_us": "total sau - total trước, dòng `some` của /proc/pressure/{cpu,memory,io}",
+    "peak_rss_mib": "ru_maxrss(RUSAGE_CHILDREN)/1024; RSS lớn nhất của MỘT tiến trình con, luỹ kế qua các mẫu; không cộng các tiến trình song song"
+  },
+  "peak_scope": "single_process",
+  "samples": [
+    {
+      "exit_code": 0,
+      "wall_seconds": 927.521,
+      "cpu_seconds": 3335.79,
+      "cpu_utilization": 0.899,
+      "peak_rss_mib": 2873.0,
+      "psi_delta_us": {
+        "cpu": 68717017,
+        "memory": 22475,
+        "io": 630697
+      }
+    }
+  ]
+}
