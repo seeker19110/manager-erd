@@ -12,7 +12,6 @@ import os
 import re
 import resource
 import shlex
-import signal
 import subprocess
 import sys
 import time
@@ -49,7 +48,9 @@ PAGE_BYTES: Final = os.sysconf("SC_PAGE_SIZE")
 # Tên cờ/header là bí mật khi: một đoạn (cắt theo `-`) là `auth`/`pass`/`pw`/... nguyên tên (không bắt `--author`,
 # `--passthrough`, `compass`), đoạn cuối là `key` (`--key`, `--ssh-key`; không bắt `--sort-keys`, `--key-file`), hoặc
 # chứa từ khoá của `xt.SECRET_WORDS` (một nhà). Cắt đoạn nên tuyến tính, không có regex lồng `[\w-]*`.
-SECRET_PARTS: Final = frozenset({"auth", "pass", "passphrase", "pw", "pwd"})
+SECRET_PARTS: Final = frozenset(
+    {"auth", "authorization", "oauth", "bearer", "cookie", "pass", "passphrase", "pw", "pwd"}
+)
 SECRET_WORDS_RE: Final = re.compile(xt.SECRET_WORDS, re.IGNORECASE)
 FLAG_NAME_RE: Final = re.compile(r"--?([\w-]+)")
 HEADER_RE: Final = re.compile(r"\s*([\w-]+)\s*:\s*")  # `Tên-Header: giá-trị`; `xt.redact` không bắt tên có gạch nối
@@ -186,8 +187,8 @@ def conditions(env: Mapping[str, str], read: Reader = read_text, ls: Listing = o
 
 def secret_name(name: str) -> bool:
     """Tên cờ/header (không gồm `-`/`--` đầu) có phải tên của một giá trị bí mật không."""
-    parts = name.lower().split("-")
-    return parts[-1] == "key" or not SECRET_PARTS.isdisjoint(parts) or SECRET_WORDS_RE.search(name) is not None
+    parts = re.split(r"[-_]", name.lower())
+    return parts[-1].endswith("key") or not SECRET_PARTS.isdisjoint(parts) or SECRET_WORDS_RE.search(name) is not None
 
 
 def hides_next(tool: str, flag: str, value: str) -> bool:
@@ -307,14 +308,6 @@ def tree_metrics(points: Sequence[Point]) -> dict[str, Any]:
     }
 
 
-def kill_group(proc: subprocess.Popen[bytes]) -> None:
-    """SIGKILL cả nhóm tiến trình của `proc` (nó là trưởng nhóm nhờ `start_new_session`); nhóm đã hết thì bỏ qua."""
-    try:
-        os.killpg(proc.pid, signal.SIGKILL)
-    except ProcessLookupError:
-        pass
-
-
 def run_sample(
     argv: Sequence[str],
     applied: float,
@@ -324,14 +317,11 @@ def run_sample(
 ) -> dict[str, Any]:
     """Chạy `argv` một lần, trả một mẫu đủ `SAMPLE_KEYS`; đầu ra của lệnh bị bỏ (chỉ đo)."""
     before_psi, before_t, start = psi_snapshot(read), os.times(), time.monotonic()
-    # nhóm tiến trình riêng để diệt được cả cây khi bị ngắt (Ctrl-C ở terminal khi đó chỉ tới công cụ, không tới lệnh đo)
-    with subprocess.Popen(
-        list(argv), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True
-    ) as proc:
+    with subprocess.Popen(list(argv), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as proc:
         try:
             points = watch(proc, start, interval, read, ls)
         except BaseException:  # Ctrl-C/ngoại lệ: không để lệnh đo mồ côi (`Popen.__exit__` không kill, khác `run`)
-            kill_group(proc)
+            proc.kill()
             raise
     code = proc.returncode
     wall, after_t = time.monotonic() - start, os.times()

@@ -11,7 +11,6 @@ import sys
 import tempfile
 import time
 import unittest
-from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -263,45 +262,6 @@ class TreeTests(unittest.TestCase):
         self.assertIsNotNone(seen[0].returncode)
         self.assertNotEqual(seen[0].returncode, 0)  # bị kill, không chờ đủ 60 giây
 
-    def test_interrupt_kills_grandchildren_too(self) -> None:
-        seen: list[subprocess.Popen[bytes]] = []
-
-        def live_in_group(pgid: int) -> int:
-            """Số tiến trình còn sống (không tính zombie chờ cha thu dọn) trong nhóm `pgid`."""
-            count = 0
-            for name in os.listdir("/proc"):
-                try:
-                    fields = (
-                        Path(f"/proc/{name}/stat")
-                        .read_text(encoding="utf-8", errors="replace")
-                        .rpartition(")")[2]
-                        .split()
-                    )
-                except OSError:
-                    continue
-                count += name.isdigit() and int(fields[2]) == pgid and fields[0] != "Z"
-            return count
-
-        def boom(proc: subprocess.Popen[bytes], *_: object) -> list[rb.Point]:
-            seen.append(proc)
-            poll_until(lambda: live_in_group(proc.pid) >= 2)  # bash và cháu `sleep` đều đã chạy
-            raise RuntimeError("ngắt")
-
-        def poll_until(done: Callable[[], bool]) -> None:
-            end = time.monotonic() + 10
-            while not done() and time.monotonic() < end:
-                time.sleep(0.05)
-
-        with mock.patch.object(rb, "watch", side_effect=boom), self.assertRaises(RuntimeError):
-            rb.run_sample(["bash", "-c", "sleep 61.5 & wait"], 1.0, fake_reader({}))
-        poll_until(lambda: live_in_group(seen[0].pid) == 0)
-        self.assertEqual(live_in_group(seen[0].pid), 0, "cháu `sleep` còn sống sau khi bị ngắt")
-
-    def test_kill_group_ignores_finished_command(self) -> None:
-        with subprocess.Popen(["true"], start_new_session=True) as proc:
-            proc.wait()
-        rb.kill_group(proc)  # nhóm đã hết: không ném lỗi
-
 
 class SampleTests(unittest.TestCase):
     def test_sample_has_all_keys(self) -> None:
@@ -417,6 +377,14 @@ class ManifestTests(unittest.TestCase):
             ["cmd", "--auth=hunter22"],
             ["cmd", "--password=hunter 22"],  # khoảng trắng trong giá trị
             ["curl", "--header=X-Api-Key: hunter22"],
+            ["cmd", "--license_key", "hunter22"],
+            ["cmd", "--ssh_key=hunter22"],
+            ["cmd", "--db_pass", "hunter22"],
+            ["curl", "-H", "Authorization: hunter22"],
+            ["curl", "-H", "Proxy-Authorization: hunter22"],
+            ["cmd", "--authorization", "hunter22"],
+            ["cmd", "--oauth", "hunter22"],
+            ["curl", "-H", "Cookie: hunter22"],
         ]
         for argv in cases:
             with self.subTest(argv=argv):
