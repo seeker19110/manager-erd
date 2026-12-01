@@ -17,6 +17,7 @@ import xt_release_ops as ops
 
 Doc = dict[str, Any]
 MAX = 1024 * 1024
+EXPORT_TIMEOUT = 120  # giây cho lệnh `field_export`; quá → dừng cả nhóm tiến trình
 FIELD_NAME = re.compile(r"FIELD-(\d{4}-\d{2}-\d{2})(?:-\d{6}(?:\d{6})?Z?)?\.json\Z")
 LABEL = re.compile(r"[\w][\w .:/@+-]{0,95}\Z")
 TEST_REF = re.compile(r"`([^`:\s]+)::([^`\n]+)`")
@@ -264,16 +265,24 @@ def export(core: ModuleType, args: argparse.Namespace) -> int:
         if core.gate_noop(command) or core.guard_block(command, base):
             raise ValueError
         with tempfile.TemporaryFile() as out:
-            job = subprocess.run(
-                ["bash", "-o", "pipefail", "-c", command],
+            # Nhóm tiến trình riêng: hết giờ dừng cả nhóm (cả hậu duệ), không chỉ tiến trình con trực tiếp; bật adapter
+            # khay CPU thì lệnh chạy qua `run --same-group` trong cùng nhóm đó (T-5245).
+            job = subprocess.Popen(
+                core._sibling_imports("xt_cpu_share", core.NO_TRAY).xt_argv(
+                    ["bash", "-o", "pipefail", "-c", command], "xt.field"
+                ),
                 cwd=base,
                 stdout=out,
                 stderr=subprocess.DEVNULL,
                 stdin=subprocess.DEVNULL,
-                check=False,
-                timeout=120,
+                start_new_session=True,
             )
-            if job.returncode:
+            try:
+                rc = job.wait(timeout=EXPORT_TIMEOUT)
+            except subprocess.TimeoutExpired:
+                core._stop_group(job)
+                raise
+            if rc:
                 raise ValueError
             out.seek(0)
             doc, _ = checked_output(core, base, out.read(MAX + 1))

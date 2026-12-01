@@ -795,7 +795,7 @@ class RunTest(unittest.TestCase):
         for env in envs:
             with self.subTest(env=env):
                 self.assertEqual(cs.run(["true", "a"], env, False), 9)
-        self.assertEqual(spawn.call_args_list, [mock.call(["true", "a"], env) for env in envs])
+        self.assertEqual(spawn.call_args_list, [mock.call(["true", "a"], env, relay=True) for env in envs])
         # T-5239: XT_CPU_SHARE_ID đặt tay không trỏ lease của tổ tiên → không bỏ qua khay, xin như việc mới.
         forged = {**self.env, "XT_CPU_SHARE_ID": "9", cs.reg.LEASE_ENV: "9:0123456789abcdef"}
         self.assertEqual(cs.run(["true", "a"], forged, False), 9)
@@ -2074,6 +2074,317 @@ class FairConcurrencyTest(unittest.TestCase):
         self.assertTrue(b.stdout.startswith(f"{u} "), b.stdout)  # A đã trả: B một mình nhận cả usable
         self.assertIn("thu hồi phần mượn", b.stderr)
         self.assertEqual(list(self.tray.glob("job-*.json")), [])
+
+
+GROUPED = (  # lệnh có cháu: ghi nhóm tiến trình và PID cháu, rồi chờ (người gọi hết giờ dừng cả nhóm)
+    "import os, subprocess, sys, time\nfrom pathlib import Path\n"
+    "kid = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+    "Path(sys.argv[1]).write_text(f'{os.getpgid(0)} {kid.pid}')\ntime.sleep(60)\n"
+)
+
+
+class XtPathsTest(unittest.TestCase):
+    """T-5245 (D-689): đường chạy của xt.py qua khay khi bật adapter — `run --same-group`, `xt_held`, `xt_threads`; báo
+    lỗi rõ khi thiếu `xt_resource_policy.py`."""
+
+    def setUp(self):
+        self.tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.tray = self.tmp / "xt-cpu"
+        self.manifest = self.tmp / "m.jsonl"
+        self.env = clean_env(XDG_CACHE_HOME=str(self.tmp), XT_CPU_HIGH="9999")
+        self.on = {**self.env, cs.MANIFEST: str(self.manifest)}
+        self.err = io.StringIO()
+        self.enterContext(redirect_stderr(self.err))
+
+    def environ(self, env: dict[str, str]) -> None:
+        self.enterContext(mock.patch.dict(os.environ, env, clear=True))
+
+    def rows(self) -> list[dict[str, object]]:
+        return [json.loads(x) for x in self.manifest.read_text(encoding="utf-8").splitlines()]
+
+    def test_adapter_switch_matches_dev_task(self):
+        for env, on in (({}, False), ({cs.POLICY: " Fair "}, True), ({cs.POLICY: "baseline"}, False), (FAIR, True)):
+            with self.subTest(env=env):
+                self.assertEqual(cs.adapter_on(env), on)
+        self.assertTrue(cs.adapter_on({cs.MANIFEST: "/x"}))
+        self.assertFalse(cs.adapter_on({cs.MANIFEST: ""}))
+
+    def test_xt_argv_wraps_only_when_wanted(self):
+        cmd = ["bash", "-c", "true"]
+        self.environ(self.env)
+        self.assertEqual(cs.xt_argv(cmd, "xt.gate"), cmd)  # mặc định baseline (D-688): như cũ
+        self.environ(self.on)
+        got = cs.xt_argv(cmd, "xt.gate")
+        self.assertEqual(got[0], shutil.which("env"))
+        self.assertEqual(got[1:3], [f"{cs.LAUNCHER}=xt.gate", f"{cs.CAPABILITY}=unknown"])
+        self.assertEqual(got[-7:], [str(SCRIPT), "run", "--same-group", "--", *cmd])
+        with mock.patch.object(cs, "probe", side_effect=cs.PolicyMissing("x")):
+            self.assertEqual(cs.xt_argv(cmd, "xt.gate")[-6:-3], ["run", "--same-group", "--"])  # `run` báo lỗi rõ
+        cases = (
+            mock.patch.object(cs, "probe", return_value=False),
+            mock.patch.object(cs.shutil, "which", return_value=None),
+            mock.patch.object(cs, "__file__", str(self.tmp / "absent.py")),  # bản `.pyz`: module không phải tệp
+        )
+        for patch in cases:
+            with self.subTest(patch=patch), patch:
+                self.assertEqual(cs.xt_argv(cmd, "xt.gate"), cmd)
+        os.environ["XT_CPU_SHARE_ID"] = "1"
+        with mock.patch.object(cs, "owned", return_value={"pid": 1}):
+            self.assertEqual(cs.xt_argv(cmd, "xt.gate"), cmd)  # đã ở trong lease của tổ tiên
+        self.assertNotEqual(cs.xt_argv(cmd, "xt.gate"), cmd)  # dấu giả: xin khay như việc mới
+
+    def test_same_group_keeps_caller_group_and_timeout_stops_tree(self):
+        ready = self.tmp / "ready"
+        self.environ(self.on)
+        argv = cs.xt_argv([sys.executable, "-c", GROUPED, str(ready)], "xt.gate")
+        with subprocess.Popen(argv, env=self.on, stderr=subprocess.PIPE, text=True, start_new_session=True) as p:
+            LiveCliTest.poll_until(lambda: (ready.exists() and ready.stat().st_size > 0) or p.poll() is not None)
+            group, kid = map(int, ready.read_text().split())
+            self.assertEqual(group, p.pid)  # lệnh ở nhóm của người gọi, không tách nhóm riêng
+            self.assertTrue((self.tray / f"job-{p.pid}.json").exists())
+            os.killpg(p.pid, signal.SIGTERM)  # như `_stop_group` của xt.py khi hết giờ: một lần cho cả nhóm
+            _, err = p.communicate(timeout=120)
+        self.assertEqual(p.returncode, -signal.SIGTERM, err)
+        # Đã thoát: biến mất, hoặc zombie chờ subreaper bên ngoài (khay của cổng đang chạy test) thu hồi.
+        LiveCliTest.poll_until(lambda: cs.proc_stat(kid)[:1] in ([], ["Z"]))
+        self.assertIn(cs.proc_stat(kid)[:1], ([], ["Z"]), "cháu cùng nhóm phải dừng theo")
+        self.assertEqual(list(self.tray.glob("job-*.json")), [])  # khay chờ lệnh thoát rồi trả lease
+        rows = self.rows()
+        self.assertEqual([r["event"] for r in rows], ["lease", "release"])
+        self.assertEqual((rows[0]["launcher"], rows[0]["capability"]), ("xt.gate", "unknown"))
+
+    def test_same_group_cli_and_exit_codes(self):
+        r = cli("run", "--same-group", "--", sys.executable, "-c", "raise SystemExit(7)", env=self.env)
+        self.assertEqual(r.returncode, 7, r.stderr)
+        r = cli("run", "--same-group", "--", "khong-co-lenh-nay-xt", env={**self.env, "XT_CPU_SHARE": "off"})
+        self.assertEqual(r.returncode, 127, r.stderr)
+        with mock.patch.object(cs, "run", return_value=0) as run:
+            self.assertEqual(cs.main(["run", "--same-group", "--head", "--", "a"]), 0)
+            self.assertEqual(cs.main(["run", "--", "a"]), 0)
+        self.assertEqual([c.args[2:] for c in run.call_args_list], [(True, True), (False, False)])
+
+    def test_spawn_without_relay_waits_for_group_signal(self):
+        child = mock.Mock(pid=5)
+
+        def wait() -> int:
+            os.kill(os.getpid(), signal.SIGTERM)  # tới khi lệnh đã chạy: nó nhận qua nhóm, khay không gửi lại
+            return -signal.SIGTERM
+
+        child.wait.side_effect = wait
+        with mock.patch.object(cs.subprocess, "Popen", return_value=child):
+            self.assertEqual(cs.spawn(["x"], {}, relay=False), -signal.SIGTERM)
+        child.send_signal.assert_not_called()
+        early = mock.Mock(wait=mock.Mock(return_value=-signal.SIGINT))
+
+        def popen(*_a: object, **_k: object) -> mock.Mock:
+            os.kill(os.getpid(), signal.SIGINT)  # tới trước khi lệnh khởi động: không ai khác nhận, khay chuyển
+            return early
+
+        with mock.patch.object(cs.subprocess, "Popen", side_effect=popen):
+            self.assertEqual(cs.spawn(["x"], {}, relay=False), -signal.SIGINT)
+        early.send_signal.assert_called_once_with(signal.SIGINT)
+
+    def test_concurrent_same_group_runs_see_each_other(self):
+        waiter = self.tmp / "wait_for.py"
+        waiter.write_text(WAIT_FOR, encoding="utf-8")
+        env = {**self.env, "XT_CPU_SLOTS": "2", "XT_CPU_RESERVE": "0", "XT_JOBS": "1"}
+        sh = cs.shape(env, cores=cs.quota())
+        want = min(2, sh.usable)
+        if want == 1:
+            (self.tmp / "go").touch()
+        procs = [
+            subprocess.Popen(
+                [sys.executable, str(SCRIPT), "run", "--same-group", "--", sys.executable, str(waiter)]
+                + [str(self.tray), str(w), str(self.tmp / "go")],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                env=env,
+                start_new_session=True,
+            )
+            for w in (1, want)
+        ]
+        outs = [p.communicate(timeout=120) for p in procs]
+        self.assertEqual([p.returncode for p in procs], [0, 0], outs)
+        self.assertEqual(max(json.loads(o)["seen"] for o, _ in outs), want)
+        self.assertEqual(list(self.tray.glob("job-*.json")), [])
+
+    def test_run_gate_shell_through_tray(self):
+        import xt
+
+        self.environ(self.on)
+        code, out = xt.run_gate_shell('echo "jobs=$XT_JOBS id=${XT_CPU_SHARE_ID:+set}"', self.tmp, 120)
+        self.assertEqual(code, 0, out)
+        self.assertIn("id=set", out)
+        self.assertIn("[xt-cpu]", out)  # khay ghi vào output của Gate (stderr gộp)
+        self.assertEqual(self.rows()[0]["launcher"], "xt.gate")
+        code, out = xt.run_gate_shell("sleep 60 & sleep 60; wait", self.tmp, 1)
+        self.assertEqual(code, 124, out)
+        self.assertIn("đã dừng cả nhóm tiến trình", out)
+        self.assertEqual(list(self.tray.glob("job-*.json")), [])
+        self.environ(self.env)
+        self.assertEqual(xt.run_gate_shell("echo ${XT_CPU_SHARE_ID:-none}", self.tmp, 120), (0, "none\n"))
+
+    def test_light_subcommands(self):
+        ns = SimpleNamespace
+        for args, is_light in (
+            (ns(list=True, run_one=None), True),
+            (ns(list=False, run_one=3), True),
+            (ns(list=False, run_one=None), False),
+            (ns(perf_cmd="compare"), True),
+            (ns(perf_cmd="guard"), True),
+            (ns(perf_cmd="sample"), False),
+            (ns(perf_cmd="trial", trial_cmd="status"), True),
+            (ns(perf_cmd="trial", trial_cmd="finish"), False),
+            (ns(unit="u"), False),
+        ):
+            with self.subTest(args=args):
+                self.assertEqual(cs.light(args), is_light)
+
+    def held(self, fn: Callable[[object], int], args: object = None, cap: str = "xt_jobs") -> int:
+        return cs.xt_held(fn, args or SimpleNamespace(), "xt.mutate", cap)
+
+    def test_xt_held_leases_for_this_process_and_restores_env(self):
+        limit = self.enterContext(mock.patch.object(cs, "limit"))
+        self.environ({**self.on, "XT_JOBS": "3"})
+        seen: dict[str, object] = {}
+
+        def body(_args: object) -> int:
+            seen.update({k: os.environ.get(k) for k in cs.LEASE_KEYS})
+            seen["lease"] = (self.tray / f"job-{os.getpid()}.json").exists()
+            seen["threads"] = cs.xt_threads(None)
+            return 7
+
+        self.assertEqual(self.held(body), 7)
+        self.assertEqual(seen["XT_JOBS"], "3")  # XT_JOBS của người dùng là trần yêu cầu
+        self.assertEqual(seen["XT_CPU_SHARE_ID"], str(os.getpid()))
+        self.assertTrue(str(seen[cs.reg.LEASE_ENV]).startswith(f"{os.getpid()}:"))
+        self.assertEqual((seen["lease"], seen["threads"]), (True, 3))
+        self.assertEqual(os.environ.get("XT_JOBS"), "3")  # môi trường trả lại như trước
+        self.assertNotIn("XT_CPU_SHARE_ID", os.environ)
+        self.assertNotIn(cs.reg.LEASE_ENV, os.environ)
+        self.assertEqual(list(self.tray.glob("job-*.json")), [])
+        limit.assert_called_once()
+        rows = self.rows()
+        self.assertEqual([r["event"] for r in rows], ["lease", "release"])
+        self.assertEqual(
+            (rows[0]["launcher"], rows[0]["capability"], rows[1]["state"]), ("xt.mutate", "xt_jobs", "RELEASED")
+        )
+
+    def test_xt_held_child_process_sees_lease_as_ancestor(self):
+        self.enterContext(mock.patch.object(cs, "limit"))
+        self.environ(self.on)
+        probe = "import os; print(os.environ.get('XT_JOBS'))"
+
+        def body(_args: object) -> int:
+            r = cli("run", "--", sys.executable, "-c", probe, env=dict(os.environ))
+            self.assertIn(f"job-{os.getpid()}.json", [f.name for f in self.tray.glob("job-*.json")])
+            return int(r.stdout.strip() == os.environ["XT_JOBS"]) + 10 * len(list(self.tray.glob("job-*.json")))
+
+        self.assertEqual(self.held(body), 11)  # lệnh con lồng: không xin lease thứ hai, nhận đúng XT_JOBS
+
+    def test_xt_held_skips_and_failures(self):
+        calls: list[object] = []
+
+        def body(args: object) -> int:
+            calls.append(args)
+            return 5
+
+        self.environ(self.env)
+        self.assertEqual(self.held(body), 5)  # không bật adapter: chạy như cũ
+        self.environ(self.on)
+        self.assertEqual(self.held(body, SimpleNamespace(list=True)), 5)  # lệnh nhẹ
+        self.assertFalse(self.tray.exists())
+        os.environ["XDG_CACHE_HOME"] = str(SCRIPT)  # khay hỏng: dừng trước khi chạy, mã 2 như `run`
+        self.assertEqual(self.held(body), 2)
+        self.assertIn("khay CPU không dùng được", self.err.getvalue())
+        self.environ(self.on)
+        with mock.patch.object(cs, "probe", side_effect=cs.PolicyMissing("thiếu xt_resource_policy.py")):
+            self.assertEqual(self.held(body), 2)
+        self.assertIn("PolicyMissing: thiếu xt_resource_policy.py", self.err.getvalue())
+        self.assertEqual(len(calls), 2)
+
+    def test_xt_held_nested_and_forged_id(self):
+        limit = self.enterContext(mock.patch.object(cs, "limit"))
+        self.environ({**self.on, "XT_CPU_SHARE_ID": "1", cs.reg.LEASE_ENV: "1:" + "0" * 16, "XT_JOBS": "2"})
+        nested = cs.Job((), 2, nested=True, owner=99, tag="a" * 16)
+        with mock.patch.object(cs, "admit", return_value=nested) as admit:
+            self.assertEqual(self.held(lambda _a: int(os.environ["XT_CPU_SHARE_ID"])), 99)
+        self.assertNotIn("XT_CPU_SHARE_ID", admit.call_args.args[0])  # dấu giả bị bỏ trước khi xin khay
+        self.assertIn("không trỏ lease sống của tổ tiên", self.err.getvalue())
+        limit.assert_not_called()
+        self.assertEqual(os.environ["XT_CPU_SHARE_ID"], "1")
+        self.assertEqual([r["event"] for r in self.rows()], ["lease"])  # lease của cha: không trả thay
+
+    def test_fit_sets_worker_count_for_xt_jobs(self):
+        self.environ({**self.env, "XT_JOBS": "3"})
+        args = SimpleNamespace(jobs=None)
+        self.assertEqual(self.held(lambda a: a.jobs, args), 3)  # không bật adapter: vẫn theo XT_JOBS, không cpu_count
+        self.assertEqual(cs.fit(SimpleNamespace(jobs=8), "unknown").jobs, 8)  # capability khác: giữ nguyên
+        self.assertFalse(hasattr(cs.fit(SimpleNamespace(), "xt_jobs"), "jobs"))
+        self.enterContext(mock.patch.object(cs, "limit"))
+        self.environ({**self.on, "XT_JOBS": "2"})
+        self.assertEqual(self.held(lambda a: a.jobs, SimpleNamespace(jobs=9)), 2)  # trong lease: grant chặn --jobs
+        self.assertEqual(self.rows()[0]["launcher"], "xt.mutate")
+        got = cs.xt_held(lambda a: 0, SimpleNamespace(perf_cmd="sample"), "xt.perf")
+        self.assertEqual((got, self.rows()[2]["launcher"]), (0, "xt.perf.sample"))
+
+    def test_xt_py_without_tray_module_runs_as_before(self):
+        import xt
+
+        self.assertIs(xt._sibling_imports("khong_co_module_nay", xt.NO_TRAY), xt.NO_TRAY)
+        self.assertIsNone(xt._sibling_imports())
+        self.assertEqual(xt.NO_TRAY.xt_argv(["a"], "xt.gate"), ["a"])
+        self.assertEqual(xt.NO_TRAY.xt_held(lambda a: a.v, SimpleNamespace(v=4), "xt.mutate", "xt_jobs"), 4)
+        self.assertIs(xt._sibling_imports("xt_cpu_share", xt.NO_TRAY), cs)
+
+    def test_xt_threads_follows_grant(self):
+        self.environ({**self.env, "XT_JOBS": "4"})
+        for asked, want in ((None, 4), (8, 4), (2, 2), (0, 1)):
+            with self.subTest(asked=asked):
+                self.assertEqual(cs.xt_threads(asked), want)
+        self.environ({**self.env, "XT_CPU_SHARE": "off"})
+        self.assertEqual((cs.xt_threads(3), cs.xt_threads(0)), (3, 1))
+        self.assertEqual(cs.xt_threads(None), len(cs.cpu_ids()))  # khay tắt: số CPU được phép chạy
+        self.environ(self.env)
+        with mock.patch.object(cs, "jobs", return_value="6") as jobs:
+            self.assertEqual(cs.xt_threads(None), 6)  # phần khay ước lượng, không phải os.cpu_count()
+        jobs.assert_called_once()
+
+    def test_missing_policy_module_is_reported(self):
+        fair = {**self.env, **FAIR}
+        self.enterContext(mock.patch.dict(sys.modules, {"xt_resource_policy": None}))
+        with self.assertRaisesRegex(cs.PolicyMissing, "xt_resource_policy.py"):
+            cs.probe(fair)
+        spawn = self.enterContext(mock.patch.object(cs, "spawn", return_value=0))
+        self.assertEqual(cs.run(["true"], fair, False), 2)
+        spawn.assert_not_called()
+        self.assertEqual(cs.jobs(fair, "fb"), "fb")
+        self.assertFalse(cs.resource_info(fair)["managed"])
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, fair, clear=True), redirect_stdout(out):
+            self.assertEqual(cs.main(["probe"]), 2)
+        self.assertEqual(out.getvalue(), "")
+        self.assertIn("XT_CPU_POLICY=baseline", self.err.getvalue())
+
+    def test_install_without_policy_module_cli(self):
+        lib = self.tmp / "lib"
+        lib.mkdir()
+        for name in ("xt_cpu_share.py", "xt_resource_registry.py"):
+            shutil.copy(ROOT / "scripts" / name, lib / name)
+        env = {**self.env, **FAIR}
+        r = subprocess.run(
+            [sys.executable, "-I", str(lib / "xt_cpu_share.py"), "probe"], capture_output=True, text=True, env=env
+        )
+        self.assertEqual((r.returncode, r.stdout), (2, ""), r.stderr)
+        self.assertIn("cần xt_resource_policy.py", r.stderr)
+        r = subprocess.run(
+            [sys.executable, "-I", str(lib / "xt_cpu_share.py"), "probe"],
+            capture_output=True,
+            text=True,
+            env={**env, cs.POLICY: "baseline"},
+        )
+        self.assertEqual(r.returncode, 0, r.stderr)  # baseline không cần module chính sách
 
 
 if __name__ == "__main__":

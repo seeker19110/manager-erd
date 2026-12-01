@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import time
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -100,6 +101,27 @@ class FieldTriggerTest(TmpRepoCase):
         self.assertEqual(run_main("perf", "field-export")[0], 2)
         cfg.write_text("field_export: true\n")
         self.assertEqual(run_main("perf", "field-export")[0], 2)
+
+    def test_export_timeout_stops_whole_group(self):
+        # T-5245: hết giờ dừng cả nhóm tiến trình (cả cháu chạy nền), không chỉ tiến trình con trực tiếp.
+        pid = self.repo / "kid.pid"
+        self.commit_files({"xt.yaml": "field_export: sleep 60 & echo $! > kid.pid; wait\n"}, 1)
+        with mock.patch.object(field, "EXPORT_TIMEOUT", 1):
+            rc, _, err = run_main("perf", "field-export")
+        self.assertEqual(rc, 2, err)
+        stat = Path(f"/proc/{int(pid.read_text())}/stat")
+
+        def gone() -> bool:  # đã thoát (zombie chờ thu hồi hay đã biến mất)
+            try:
+                return stat.read_text().split(")")[-1].split()[0] == "Z"
+            except OSError:
+                return True
+
+        for _ in range(1200):  # chống treo (~60 s): cháu đã nhận SIGTERM, chờ nó thoát
+            if gone():
+                break
+            time.sleep(0.05)
+        self.assertTrue(gone(), "cháu của field_export còn chạy sau khi hết giờ")
 
     def test_raw_metrics_bind_receipt_and_revalidate_before_publication(self):
         start = (self.now - dt.timedelta(hours=2)).isoformat()

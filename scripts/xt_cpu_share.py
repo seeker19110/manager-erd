@@ -37,6 +37,7 @@ import json
 import math
 import os
 import re
+import shutil
 import signal
 import stat
 import subprocess
@@ -96,6 +97,10 @@ CAPABILITIES = frozenset({"phase", "xt_jobs", "none"})
 
 class AdmissionExpired(ValueError):
     """Hết hạn chờ trước khi khay cấp lease."""
+
+
+class PolicyMissing(ValueError):
+    """`XT_CPU_POLICY=fair` mà thiếu `xt_resource_policy.py` cạnh module này (bản cài thiếu tệp)."""
 
 
 def remaining(deadline: float, why: str) -> float:
@@ -1056,9 +1061,9 @@ def admit(
         (d / f"{WAIT}{os.getpid()}.json").unlink(missing_ok=True)
 
 
-def plain(cmd: Sequence[str], env: Mapping[str, str]) -> int:
+def plain(cmd: Sequence[str], env: Mapping[str, str], relay: bool = True) -> int:
     """Chạy lệnh như không có khay (môi trường nguyên vẹn): cùng mã thoát và tín hiệu như chạy thẳng."""
-    return exit_code(spawn(cmd, env))
+    return exit_code(spawn(cmd, env, relay=relay))
 
 
 def limit(job: Job, head: bool) -> None:
@@ -1160,10 +1165,11 @@ def finish_child(children: list[subprocess.Popen[bytes]], group: bool, forwarded
     return rc
 
 
-def spawn(cmd: Sequence[str], env: Mapping[str, str], *, group: bool = False) -> int:
+def spawn(cmd: Sequence[str], env: Mapping[str, str], *, group: bool = False, relay: bool = True) -> int:
     """Chạy lệnh con (không shell; stdin/stdout/stderr kế thừa, không qua bộ đệm), chuyển SIGINT/SIGTERM/SIGHUP gửi tới
     tiến trình này cho nó — kể cả tín hiệu tới trước khi lệnh con kịp khởi động —, trả returncode (âm = chết vì tín
-    hiệu); lệnh không có → 127, không thực thi được → 126."""
+    hiệu); lệnh không có → 127, không thực thi được → 126. `relay=False` (cùng nhóm với người gọi): tín hiệu tới khi lệnh
+    con đã chạy không chuyển lại (nó đã nhận qua nhóm), khay chỉ chờ; tín hiệu tới trước khi lệnh khởi động vẫn chuyển."""
     children: list[subprocess.Popen[bytes]] = []
     pending: list[int] = []
     forwarded: list[int] = []
@@ -1179,7 +1185,7 @@ def spawn(cmd: Sequence[str], env: Mapping[str, str], *, group: bool = False) ->
             child.send_signal(sig)
 
     def forward(sig: int, _frame: FrameType | None) -> None:
-        for child in children:
+        for child in children if relay else ():
             send(child, sig)
         if not children:
             pending.append(sig)
@@ -1215,13 +1221,27 @@ def exit_code(rc: int, kill: Callable[[int, int], None] = os.kill) -> int:
     return 128 - rc
 
 
-def run(cmd: Sequence[str], env: Mapping[str, str], head: bool) -> int:
-    if not probe(env):
-        return plain(cmd, env)
+def managed(env: Mapping[str, str]) -> bool | None:
+    """`probe` cho `run`/`jobs`: thiếu module chính sách → báo rõ, trả None (lỗi cấu hình, không âm thầm bỏ khay)."""
+    try:
+        return probe(env)
+    except PolicyMissing as e:
+        log(str(e))
+        return None
+
+
+def run(cmd: Sequence[str], env: Mapping[str, str], head: bool, same_group: bool = False) -> int:
+    """`same_group` (`run --same-group`, T-5245): lệnh chạy trong nhóm tiến trình của người gọi, khay không chuyển tín
+    hiệu — người gọi hết giờ `killpg` một lần là tới cả lệnh lẫn hậu duệ (như `run_gate_shell` của xt.py); khay sống tới
+    khi lệnh thoát rồi trả lease. Mặc định: lệnh không có TTY chạy nhóm riêng và khay chuyển SIGINT/SIGTERM/SIGHUP."""
+    ok = managed(env)
+    if ok is None:
+        return 2
+    relay = not same_group
     tray = tray_dir(env)
+    if not ok or (env.get("XT_CPU_SHARE_ID") and owned(env, tray) is not None):
+        return plain(cmd, env, relay)
     if env.get("XT_CPU_SHARE_ID"):
-        if owned(env, tray) is not None:
-            return plain(cmd, env)
         env = unverified(env)
     prof = profile(env)
     if prof["capability"] == reg.UNKNOWN:
@@ -1237,13 +1257,13 @@ def run(cmd: Sequence[str], env: Mapping[str, str], head: bool) -> int:
     lease_info = {"pid": job.owner, "nonce": job.tag, "jobs": job.jobs, "cpus": list(job.cpus), "nested": job.nested}
     note(env, "lease", **prof, policy=policy, **lease_info)
     if job.nested:
-        return plain(cmd, child_env(env, job))
+        return plain(cmd, child_env(env, job), relay)
     limit(job, head)
     try:
-        # Giữ controlling TTY và job control khi chạy tương tác (tty_nr là trường 7).
-        group = sys.platform == "linux" and proc_stat(os.getpid())[4:5] == ["0"]
+        # Giữ controlling TTY và job control khi chạy tương tác (tty_nr là trường 7); `same_group`: nhóm của người gọi.
+        group = relay and sys.platform == "linux" and proc_stat(os.getpid())[4:5] == ["0"]
         with child_subreaper(group) as grouped:
-            rc = spawn(cmd, child_env(env, job), group=grouped)
+            rc = spawn(cmd, child_env(env, job), group=grouped, relay=relay)
     finally:
         note(env, "release", pid=job.owner, nonce=job.tag, state=release(tray))
     return exit_code(rc)
@@ -1251,7 +1271,7 @@ def run(cmd: Sequence[str], env: Mapping[str, str], head: bool) -> int:
 
 def jobs(env: Mapping[str, str], fallback: str) -> str:
     """Trả ngân sách đã cấp, hoặc ước lượng số worker khi chưa có lease."""
-    if not probe(env):
+    if not managed(env):
         return fallback
     try:
         sh = replace(shape(env, cores=quota()), fair=fair_policy(env))
@@ -1331,7 +1351,7 @@ def resource_info(env: Mapping[str, str]) -> dict[str, object]:
         "memory_available_mib": mem // 1024 if mem is not None else None,
         "memory_per_worker_mib": env_int(env, "XT_RESOURCE_RAM_PER_WORKER", 1),
         "registry": str(tray_dir(env)),
-        "managed": probe(env),
+        "managed": bool(managed(env)),
     }
 
 
@@ -1344,12 +1364,18 @@ def small(env: Mapping[str, str]) -> bool:
         return False
     if not fair:
         return False
-    import xt_resource_policy as rp
-
+    try:
+        import xt_resource_policy as rp
+    except ImportError as e:
+        raise PolicyMissing(
+            f"XT_CPU_POLICY=fair cần xt_resource_policy.py cạnh {Path(__file__).name} nhưng không nạp được ({e});"
+            " cài lại khung (install.py) hoặc đặt XT_CPU_POLICY=baseline"
+        ) from e
     return shape(env, cores=quota()).n < rp.MANAGED_MIN_CPU
 
 
 def probe(env: Mapping[str, str]) -> bool:
+    """Khay dùng được cho `env`; `fair` mà thiếu `xt_resource_policy.py` → PolicyMissing (người gọi báo lỗi rõ)."""
     if off(env):
         return False
     try:
@@ -1359,8 +1385,118 @@ def probe(env: Mapping[str, str]) -> bool:
     return not small(env)
 
 
+# Đường chạy của xt.py (T-5245, D-689: lời gọi nằm ở đây, xt.py chỉ gọi một dòng). Như setup/bootstrap (D-688): chỉ qua
+# khay khi bật adapter (`XT_CPU_POLICY=fair` hoặc `XT_RESOURCE_MANIFEST`); mặc định chạy như cũ tới khi T-5244 kết luận.
+LEASE_KEYS = ("XT_CPU_SHARE_ID", "XT_JOBS", reg.LEASE_ENV)
+LIGHT_TRIAL = frozenset({"start", "status", "abort", "log"})  # `perf trial` không chạy lệnh đo (lớp L)
+
+
+def adapter_on(env: Mapping[str, str]) -> bool:
+    """Như `adapter_on` của dev-task.sh: `XT_CPU_POLICY=fair` (bỏ khoảng trắng, không phân biệt hoa thường) hoặc manifest."""
+    return env.get(POLICY, "").strip().lower() == "fair" or bool(env.get(MANIFEST))
+
+
+def wanted(env: Mapping[str, str]) -> bool:
+    """Đường chạy của xt.py cần xin khay: bật adapter, khay dùng được (thiếu module chính sách → có: `run` báo lỗi rõ)
+    và chưa ở trong lease của tổ tiên."""
+    if not adapter_on(env):
+        return False
+    try:
+        if not probe(env):
+            return False
+    except PolicyMissing:
+        return True
+    return not (env.get("XT_CPU_SHARE_ID") and owned(env, tray_dir(env)) is not None)
+
+
+def xt_argv(cmd: list[str], launcher: str, capability: str = reg.UNKNOWN) -> list[str]:
+    """argv cho một lệnh xt.py chạy kèm hạn giờ trong nhóm riêng (`run_gate_shell`, `perf field-export`): qua
+    `run --same-group` (hết giờ người gọi `killpg` là dừng cả lệnh lẫn hậu duệ, khay trả lease khi lệnh thoát) khi
+    `wanted`; không thì `cmd` như cũ. Bản đóng gói (`.pyz`, module không phải tệp) hay không có `env` → như cũ."""
+    script, tool = Path(__file__), shutil.which("env")
+    if not script.is_file() or tool is None or not wanted(os.environ):
+        return cmd
+    head = [tool, f"{LAUNCHER}={launcher}", f"{CAPABILITY}={capability}", sys.executable, "-I", str(script)]
+    return [*head, "run", "--same-group", "--", *cmd]
+
+
+def light(args: Any) -> bool:
+    """Lệnh con nhẹ (lớp L) của các lệnh `xt_held`: `mutate-guard --list`/`--run-one` (mutant con đã ở trong lease của
+    cha), `perf compare`/`guard`, `perf trial` không đo."""
+    perf = getattr(args, "perf_cmd", "")
+    return (
+        bool(getattr(args, "list", False))
+        or getattr(args, "run_one", None) is not None
+        or perf in ("compare", "guard")
+        or (perf == "trial" and getattr(args, "trial_cmd", "") in LIGHT_TRIAL)
+    )
+
+
+def hold(env: Mapping[str, str]) -> Job:
+    """Xin lease cho chính tiến trình này (người gọi giữ suốt lệnh); lỗi khay → OSError/ValueError."""
+    base = unverified(env) if env.get("XT_CPU_SHARE_ID") else env
+    sh = replace(shape(base, cores=quota()), fair=fair_policy(base))
+    job = admit(base, sh, env.get("XT_CPU_HEAD") == "1", tray_dir(base))
+    info = {"pid": job.owner, "nonce": job.tag, "jobs": job.jobs, "cpus": list(job.cpus), "nested": job.nested}
+    note(env, "lease", **profile(env), policy="fair" if sh.fair else "baseline", **info)
+    return job
+
+
+def xt_held(fn: Callable[[Any], int], args: Any, launcher: str, capability: str = reg.UNKNOWN) -> int:
+    """Lệnh nặng một lần của xt.py (`mutate-guard`, `test-weights`, `perf sample`/`trial`): giữ lease cho chính tiến
+    trình xt.py suốt lệnh (không thêm tiến trình bọc: số đo của `perf` không cộng thời gian khởi động khay), đặt
+    `XT_JOBS`/`XT_CPU_SHARE_ID`/dấu lease vào `os.environ` để tiến trình con nhận như hậu duệ, ghim affinity và nice, trả
+    lease khi xong. Tiến trình con vẫn ở nhóm riêng của chúng: hết giờ xt.py dừng cả nhóm như cũ. Không `wanted` hay lệnh
+    con nhẹ → chạy như cũ; khay hỏng → báo, mã 2 (như `run`)."""
+    env = os.environ
+    if light(args):
+        return fn(args)
+    if not wanted(env):
+        return fn(fit(args, capability))
+    sub = getattr(args, "perf_cmd", "")  # `xt.perf` → `xt.perf.sample`/`xt.perf.trial` trong manifest
+    try:
+        probe(env)  # `fair` thiếu module chính sách → PolicyMissing, báo rõ thay vì ImportError giữa lúc xin khay
+        job = hold({**env, LAUNCHER: f"{launcher}.{sub}" if sub else launcher, CAPABILITY: capability})
+    except (OSError, ValueError) as e:
+        log(f"khay CPU không dùng được ({type(e).__name__}: {e}); đặt XT_CPU_SHARE=off để chạy không qua khay")
+        return 2
+    saved = {k: env.get(k) for k in LEASE_KEYS}
+    env.update({k: v for k, v in child_env({}, job).items() if k in LEASE_KEYS})
+    if not job.nested:
+        limit(job, env.get("XT_CPU_HEAD") == "1")
+    try:
+        return fn(fit(args, capability))
+    finally:
+        for k, v in saved.items():
+            if v is None:
+                env.pop(k, None)
+            else:
+                env[k] = v
+        if not job.nested:
+            note(env, "release", pid=job.owner, nonce=job.tag, state=release(tray_dir(env)))
+
+
+def fit(args: Any, capability: str) -> Any:
+    """`xt_jobs` (`mutate-guard`): số worker của lệnh nằm ở `args.jobs` — đặt theo grant (`xt_threads`) ngay trước khi
+    chạy, sau khi lease đã đặt `XT_JOBS`."""
+    if capability == "xt_jobs" and hasattr(args, "jobs"):
+        args.jobs = xt_threads(args.jobs)
+    return args
+
+
+def xt_threads(asked: int | None) -> int:
+    """Số luồng của `mutate-guard` (SPEC §3: theo grant, không theo `os.cpu_count()`): `XT_JOBS` (phần lease cấp, hoặc
+    trần người dùng đặt) chặn `--jobs`; không có thì `--jobs`, rồi phần khay ước lượng (`jobs`, khay tắt → số CPU)."""
+    cap = user_jobs(os.environ)
+    if cap is not None:
+        return max(1, min(cap if asked is None else asked, cap))
+    if asked is not None:
+        return max(1, asked)
+    return max(1, int(jobs(os.environ, str(len(cpu_ids())))))
+
+
 USAGE = (
-    "dùng: xt_cpu_share.py jobs [--fallback X] | run [--head] -- <lệnh> [đối số…] | info | probe"
+    "dùng: xt_cpu_share.py jobs [--fallback X] | run [--head] [--same-group] -- <lệnh> [đối số…] | info | probe"
     " | registry [status|fence|unfence] | checkpoint PID PHA CAPABILITY | paths"
 )
 
@@ -1390,16 +1526,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     if verb == "registry" and rest in ([], ["status"], ["fence"], ["unfence"]):
         return registry(env, rest[0] if rest else "status")
     if verb == "probe" and not rest:
-        if probe(env):
+        ok = managed(env)
+        if ok:
             print(MARK)
-        return 0
+        return 0 if ok is not None else 2
     if verb == "jobs" and (not rest or (len(rest) == 2 and rest[0] == "--fallback")):
         print(jobs(env, rest[1] if rest else str(len(cpu_ids()))))
         return 0
     if verb == "run" and "--" in rest:
         opts, cmd = rest[: rest.index("--")], rest[rest.index("--") + 1 :]
-        if cmd and set(opts) <= {"--head"}:
-            return run(cmd, env, "--head" in opts or env.get("XT_CPU_HEAD") == "1")
+        if cmd and set(opts) <= {"--head", "--same-group"}:
+            return run(cmd, env, "--head" in opts or env.get("XT_CPU_HEAD") == "1", "--same-group" in opts)
     print(USAGE, file=sys.stderr)
     return 2
 
