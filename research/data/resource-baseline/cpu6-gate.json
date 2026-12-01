@@ -1,0 +1,720 @@
+{
+  "schema": 1,
+  "label": "cpu6-gate",
+  "sha": "fc482beb12c2919fd69bab936f5b0de5f7918508",
+  "host": {
+    "kernel": "6.18.33.1-microsoft-standard-WSL2",
+    "boot_id": "53e13198-4070-4c72-b978-be0549a6f497",
+    "mem_total_mib": 20002
+  },
+  "toolchain": {
+    "python": "3.15.2"
+  },
+  "applied_grant": {
+    "cpus_affinity": 6,
+    "cgroup_cpus": "unknown"
+  },
+  "conditions": {
+    "tray_env": {
+      "XT_CPU_SHARE": "unset",
+      "XT_CPU_RESERVE": "unset",
+      "XT_CPU_SLOTS": "unset",
+      "XT_JOBS": "unset",
+      "CI": "unset"
+    },
+    "power_online": true
+  },
+  "command": [
+    "scripts/dev-task.sh",
+    "gate"
+  ],
+  "formulas": {
+    "cpu_seconds": "children_user + children_system (os.times, mỗi mẫu)",
+    "cpu_utilization": "cpu_seconds / (wall_seconds * applied_cpus)",
+    "psi_delta_us": "total sau - total trước, dòng `some` của /proc/pressure/{cpu,memory,io}",
+    "peak_rss_mib": "ru_maxrss(RUSAGE_CHILDREN)/1024; RSS lớn nhất của MỘT tiến trình con, luỹ kế qua các mẫu; không cộng các tiến trình song song",
+    "peak_tree_rss_mib": "max theo lần lấy mẫu của tổng RSS (trang × cỡ trang) cả cây tiến trình con từ /proc/<pid>/stat; lấy mẫu mỗi `sampling_interval_s` giây nên có thể hụt đỉnh ngắn hơn khoảng đó; không đo được → unknown",
+    "tool_cpu_seconds": "user + system của chính công cụ đo trong mẫu (quét /proc); lớn so với cpu_seconds nghĩa là --interval quá nhỏ",
+    "peak_procs": "max theo lần lấy mẫu của số tiến trình trong cây (gồm gốc)",
+    "phases": "dạng gần đúng: đoạn liên tiếp có cùng tập tên tiến trình con trực tiếp của lệnh đo; `-` là không có con; không tách được chờ mạng/setup (cần nhãn pha từ launcher)"
+  },
+  "peak_scope": "single_process",
+  "peak_tree_scope": "process_tree_sampled",
+  "sampling_interval_s": 1.0,
+  "samples": [
+    {
+      "exit_code": 0,
+      "wall_seconds": 993.558,
+      "cpu_seconds": 3386.17,
+      "tool_cpu_seconds": 12.53,
+      "cpu_utilization": 0.568,
+      "peak_rss_mib": 2873.4,
+      "peak_tree_rss_mib": 3633.2,
+      "peak_procs": 2919,
+      "phases": [
+        {
+          "label": "guard",
+          "start_s": 1.002,
+          "end_s": 1.002
+        },
+        {
+          "label": "lint",
+          "start_s": 2.004,
+          "end_s": 3.006
+        },
+        {
+          "label": "test",
+          "start_s": 4.008,
+          "end_s": 25.057
+        },
+        {
+          "label": "lint",
+          "start_s": 26.06,
+          "end_s": 26.06
+        },
+        {
+          "label": "guard",
+          "start_s": 27.062,
+          "end_s": 55.14
+        },
+        {
+          "label": "typecheck",
+          "start_s": 56.143,
+          "end_s": 56.143
+        },
+        {
+          "label": "guard",
+          "start_s": 57.147,
+          "end_s": 58.15
+        },
+        {
+          "label": "build",
+          "start_s": 59.153,
+          "end_s": 95.261
+        },
+        {
+          "label": "guard",
+          "start_s": 96.264,
+          "end_s": 104.289
+        },
+        {
+          "label": "test_fast",
+          "start_s": 105.293,
+          "end_s": 111.314
+        },
+        {
+          "label": "start",
+          "start_s": 112.317,
+          "end_s": 115.326
+        },
+        {
+          "label": "test",
+          "start_s": 116.33,
+          "end_s": 116.33
+        },
+        {
+          "label": "guard",
+          "start_s": 117.333,
+          "end_s": 117.333
+        },
+        {
+          "label": "build",
+          "start_s": 118.336,
+          "end_s": 118.336
+        },
+        {
+          "label": "lint",
+          "start_s": 119.339,
+          "end_s": 119.339
+        },
+        {
+          "label": "guard",
+          "start_s": 120.342,
+          "end_s": 120.342
+        },
+        {
+          "label": "lint",
+          "start_s": 121.345,
+          "end_s": 121.345
+        },
+        {
+          "label": "test",
+          "start_s": 122.352,
+          "end_s": 122.352
+        },
+        {
+          "label": "start",
+          "start_s": 123.355,
+          "end_s": 123.355
+        },
+        {
+          "label": "test",
+          "start_s": 124.358,
+          "end_s": 125.361
+        },
+        {
+          "label": "start",
+          "start_s": 126.364,
+          "end_s": 215.762
+        },
+        {
+          "label": "format",
+          "start_s": 216.767,
+          "end_s": 256.013
+        },
+        {
+          "label": "test",
+          "start_s": 257.019,
+          "end_s": 494.875
+        },
+        {
+          "label": "guard",
+          "start_s": 495.882,
+          "end_s": 495.882
+        },
+        {
+          "label": "test",
+          "start_s": 496.891,
+          "end_s": 500.923
+        },
+        {
+          "label": "guard",
+          "start_s": 501.931,
+          "end_s": 503.946
+        },
+        {
+          "label": "test",
+          "start_s": 504.954,
+          "end_s": 504.954
+        },
+        {
+          "label": "guard",
+          "start_s": 505.963,
+          "end_s": 505.963
+        },
+        {
+          "label": "test",
+          "start_s": 506.971,
+          "end_s": 515.04
+        },
+        {
+          "label": "guard",
+          "start_s": 516.049,
+          "end_s": 516.049
+        },
+        {
+          "label": "test_fast",
+          "start_s": 517.058,
+          "end_s": 517.058
+        },
+        {
+          "label": "test",
+          "start_s": 518.067,
+          "end_s": 518.067
+        },
+        {
+          "label": "guard",
+          "start_s": 519.076,
+          "end_s": 519.076
+        },
+        {
+          "label": "test",
+          "start_s": 520.084,
+          "end_s": 525.128
+        },
+        {
+          "label": "test_fast",
+          "start_s": 526.135,
+          "end_s": 526.135
+        },
+        {
+          "label": "guard",
+          "start_s": 527.143,
+          "end_s": 527.143
+        },
+        {
+          "label": "test",
+          "start_s": 528.151,
+          "end_s": 529.16
+        },
+        {
+          "label": "guard",
+          "start_s": 530.168,
+          "end_s": 530.168
+        },
+        {
+          "label": "test",
+          "start_s": 531.177,
+          "end_s": 533.195
+        },
+        {
+          "label": "guard",
+          "start_s": 534.204,
+          "end_s": 534.204
+        },
+        {
+          "label": "test",
+          "start_s": 535.213,
+          "end_s": 537.23
+        },
+        {
+          "label": "lint",
+          "start_s": 538.239,
+          "end_s": 538.239
+        },
+        {
+          "label": "test",
+          "start_s": 539.248,
+          "end_s": 550.345
+        },
+        {
+          "label": "guard",
+          "start_s": 551.354,
+          "end_s": 551.354
+        },
+        {
+          "label": "test",
+          "start_s": 552.363,
+          "end_s": 581.62
+        },
+        {
+          "label": "guard",
+          "start_s": 582.627,
+          "end_s": 583.635
+        },
+        {
+          "label": "test",
+          "start_s": 584.644,
+          "end_s": 585.653
+        },
+        {
+          "label": "guard",
+          "start_s": 586.662,
+          "end_s": 586.662
+        },
+        {
+          "label": "test",
+          "start_s": 587.671,
+          "end_s": 602.807
+        },
+        {
+          "label": "guard",
+          "start_s": 603.816,
+          "end_s": 603.816
+        },
+        {
+          "label": "test",
+          "start_s": 604.826,
+          "end_s": 617.955
+        },
+        {
+          "label": "guard",
+          "start_s": 618.967,
+          "end_s": 619.977
+        },
+        {
+          "label": "test",
+          "start_s": 620.987,
+          "end_s": 620.987
+        },
+        {
+          "label": "guard",
+          "start_s": 621.999,
+          "end_s": 621.999
+        },
+        {
+          "label": "test",
+          "start_s": 623.009,
+          "end_s": 623.009
+        },
+        {
+          "label": "guard",
+          "start_s": 624.019,
+          "end_s": 624.019
+        },
+        {
+          "label": "test",
+          "start_s": 625.029,
+          "end_s": 627.05
+        },
+        {
+          "label": "guard",
+          "start_s": 628.06,
+          "end_s": 634.119
+        },
+        {
+          "label": "test",
+          "start_s": 635.129,
+          "end_s": 771.049
+        },
+        {
+          "label": "guard",
+          "start_s": 772.07,
+          "end_s": 772.07
+        },
+        {
+          "label": "lint",
+          "start_s": 773.091,
+          "end_s": 774.112
+        },
+        {
+          "label": "test",
+          "start_s": 775.133,
+          "end_s": 802.797
+        },
+        {
+          "label": "start",
+          "start_s": 803.824,
+          "end_s": 807.943
+        },
+        {
+          "label": "format",
+          "start_s": 808.985,
+          "end_s": 833.762
+        },
+        {
+          "label": "guard",
+          "start_s": 834.798,
+          "end_s": 834.798
+        },
+        {
+          "label": "test",
+          "start_s": 835.83,
+          "end_s": 938.627
+        },
+        {
+          "label": "lint",
+          "start_s": 939.67,
+          "end_s": 992.61
+        }
+      ],
+      "psi_delta_us": {
+        "cpu": 110374259,
+        "memory": 26628,
+        "io": 967054
+      }
+    },
+    {
+      "exit_code": 0,
+      "wall_seconds": 1013.597,
+      "cpu_seconds": 3458.55,
+      "tool_cpu_seconds": 12.85,
+      "cpu_utilization": 0.569,
+      "peak_rss_mib": 2873.4,
+      "peak_tree_rss_mib": 3653.9,
+      "peak_procs": 2922,
+      "phases": [
+        {
+          "label": "guard",
+          "start_s": 1.003,
+          "end_s": 1.003
+        },
+        {
+          "label": "lint",
+          "start_s": 2.005,
+          "end_s": 3.007
+        },
+        {
+          "label": "test",
+          "start_s": 4.009,
+          "end_s": 23.05
+        },
+        {
+          "label": "format",
+          "start_s": 24.053,
+          "end_s": 24.053
+        },
+        {
+          "label": "lint",
+          "start_s": 25.056,
+          "end_s": 25.056
+        },
+        {
+          "label": "guard",
+          "start_s": 26.058,
+          "end_s": 26.058
+        },
+        {
+          "label": "typecheck",
+          "start_s": 27.061,
+          "end_s": 27.061
+        },
+        {
+          "label": "guard",
+          "start_s": 28.063,
+          "end_s": 53.131
+        },
+        {
+          "label": "typecheck",
+          "start_s": 54.134,
+          "end_s": 54.134
+        },
+        {
+          "label": "guard",
+          "start_s": 55.137,
+          "end_s": 56.14
+        },
+        {
+          "label": "build",
+          "start_s": 57.143,
+          "end_s": 94.262
+        },
+        {
+          "label": "guard",
+          "start_s": 95.265,
+          "end_s": 105.297
+        },
+        {
+          "label": "test",
+          "start_s": 106.3,
+          "end_s": 106.3
+        },
+        {
+          "label": "test_fast",
+          "start_s": 107.303,
+          "end_s": 110.313
+        },
+        {
+          "label": "start",
+          "start_s": 111.316,
+          "end_s": 115.328
+        },
+        {
+          "label": "guard",
+          "start_s": 116.331,
+          "end_s": 116.331
+        },
+        {
+          "label": "typecheck",
+          "start_s": 117.334,
+          "end_s": 117.334
+        },
+        {
+          "label": "test",
+          "start_s": 118.337,
+          "end_s": 118.337
+        },
+        {
+          "label": "lint",
+          "start_s": 119.34,
+          "end_s": 121.347
+        },
+        {
+          "label": "test",
+          "start_s": 122.35,
+          "end_s": 124.356
+        },
+        {
+          "label": "start",
+          "start_s": 125.359,
+          "end_s": 217.768
+        },
+        {
+          "label": "format",
+          "start_s": 218.773,
+          "end_s": 259.025
+        },
+        {
+          "label": "test",
+          "start_s": 260.031,
+          "end_s": 507.972
+        },
+        {
+          "label": "guard",
+          "start_s": 508.981,
+          "end_s": 515.05
+        },
+        {
+          "label": "test",
+          "start_s": 516.058,
+          "end_s": 522.122
+        },
+        {
+          "label": "test_fast",
+          "start_s": 523.131,
+          "end_s": 523.131
+        },
+        {
+          "label": "guard",
+          "start_s": 524.141,
+          "end_s": 525.15
+        },
+        {
+          "label": "test",
+          "start_s": 526.16,
+          "end_s": 533.232
+        },
+        {
+          "label": "guard",
+          "start_s": 534.241,
+          "end_s": 535.25
+        },
+        {
+          "label": "test",
+          "start_s": 536.259,
+          "end_s": 536.259
+        },
+        {
+          "label": "guard",
+          "start_s": 537.268,
+          "end_s": 538.277
+        },
+        {
+          "label": "lint",
+          "start_s": 539.286,
+          "end_s": 540.295
+        },
+        {
+          "label": "test",
+          "start_s": 541.305,
+          "end_s": 546.35
+        },
+        {
+          "label": "guard",
+          "start_s": 547.359,
+          "end_s": 547.359
+        },
+        {
+          "label": "test",
+          "start_s": 548.368,
+          "end_s": 549.379
+        },
+        {
+          "label": "guard",
+          "start_s": 550.389,
+          "end_s": 551.398
+        },
+        {
+          "label": "test",
+          "start_s": 552.409,
+          "end_s": 554.431
+        },
+        {
+          "label": "guard",
+          "start_s": 555.441,
+          "end_s": 555.441
+        },
+        {
+          "label": "test",
+          "start_s": 556.45,
+          "end_s": 590.8
+        },
+        {
+          "label": "guard",
+          "start_s": 591.809,
+          "end_s": 592.818
+        },
+        {
+          "label": "test",
+          "start_s": 593.828,
+          "end_s": 612.009
+        },
+        {
+          "label": "guard",
+          "start_s": 613.019,
+          "end_s": 614.028
+        },
+        {
+          "label": "test",
+          "start_s": 615.038,
+          "end_s": 629.174
+        },
+        {
+          "label": "guard",
+          "start_s": 630.184,
+          "end_s": 630.184
+        },
+        {
+          "label": "lint",
+          "start_s": 631.193,
+          "end_s": 631.193
+        },
+        {
+          "label": "guard",
+          "start_s": 632.205,
+          "end_s": 632.205
+        },
+        {
+          "label": "test",
+          "start_s": 633.215,
+          "end_s": 633.215
+        },
+        {
+          "label": "guard",
+          "start_s": 634.225,
+          "end_s": 634.225
+        },
+        {
+          "label": "test",
+          "start_s": 635.235,
+          "end_s": 635.235
+        },
+        {
+          "label": "guard",
+          "start_s": 636.245,
+          "end_s": 636.245
+        },
+        {
+          "label": "test",
+          "start_s": 637.255,
+          "end_s": 638.264
+        },
+        {
+          "label": "guard",
+          "start_s": 639.286,
+          "end_s": 646.357
+        },
+        {
+          "label": "test",
+          "start_s": 647.367,
+          "end_s": 785.479
+        },
+        {
+          "label": "guard",
+          "start_s": 786.5,
+          "end_s": 786.5
+        },
+        {
+          "label": "lint",
+          "start_s": 787.522,
+          "end_s": 787.522
+        },
+        {
+          "label": "typecheck",
+          "start_s": 788.544,
+          "end_s": 788.544
+        },
+        {
+          "label": "test",
+          "start_s": 789.569,
+          "end_s": 817.257
+        },
+        {
+          "label": "start",
+          "start_s": 818.287,
+          "end_s": 822.398
+        },
+        {
+          "label": "format",
+          "start_s": 823.426,
+          "end_s": 848.168
+        },
+        {
+          "label": "test",
+          "start_s": 849.2,
+          "end_s": 957.109
+        },
+        {
+          "label": "lint",
+          "start_s": 958.147,
+          "end_s": 1013.13
+        }
+      ],
+      "psi_delta_us": {
+        "cpu": 110896824,
+        "memory": 356427,
+        "io": 1701988
+      }
+    }
+  ]
+}

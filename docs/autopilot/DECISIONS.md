@@ -1604,3 +1604,10 @@
 - Chọn: 6 CPU và máy lớn (20 CPU), thay 4 CPU
 - Lý do (tiêu chí chất lượng cuối): Chủ dự án (2026-12-01): 6 CPU là mức tối thiểu cần hỗ trợ; đã có số gate ở 4 và 20 CPU, số 4 CPU giữ làm tham chiếu không làm mốc nghiệm thu; cần đo gate ở 6 CPU bằng bản công cụ có lấy mẫu cây.
 - Đường lùi: Quay về 4 CPU: sửa lại tiêu chí T-5241 của SPEC-resource-budget và mục T-5241/T-5244 của PLAN-resource thành 4 CPU và máy lớn (D-680); D-682 thay D-680 ở mức thấp nhất, mọi phần khác của D-680 (bỏ 1/2/3) giữ nguyên.
+
+### D-683 · 2026-12-01T11:02:16+00:00 · Máy dưới 6 CPU có được điều phối (khay/chia CPU) không?
+
+- Phương án: (1) Không điều phối dưới 6 CPU (chạy như thường) · (2) Giữ chế độ C ≤ 4 dùng đủ C cho một chuỗi nặng
+- Chọn: Không điều phối dưới 6 CPU (chạy như thường)
+- Lý do (tiêu chí chất lượng cuối): Chủ dự án chốt 2026-12-01: máy dưới 6 CPU khó xảy ra, đo quá chậm (gate 1 CPU ~36 phút); cùng mạch D-680/D-682; đơn giản hơn, ít bề mặt lỗi
+- Đường lùi: Đổi ngưỡng ở T-5242/T-5244 và đo lại ma trận thấp hơn
