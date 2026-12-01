@@ -553,6 +553,22 @@ class TrayTest(unittest.TestCase):
         self.assertGreater(result.jobs, 0)
         self.assertTrue((self.d / f"{cs.JOB}{os.getpid()}.json").exists())
 
+    def test_mark_phase_writes_only_when_tool_asks_and_never_raises(self):
+        mark = self.tmp / "phase"
+        cs.mark_phase({"XT_PHASE_FILE": str(mark)}, "start")
+        self.assertEqual(mark.read_text(encoding="utf-8"), "start")
+        cs.mark_phase({}, "start")  # công cụ đo không đòi: không ghi gì
+        cs.mark_phase({"XT_PHASE_FILE": str(self.tmp)}, "start")  # đích là thư mục: lỗi ghi bị bỏ qua
+
+    def test_admit_marks_tray_wait_while_queued(self):
+        mark = self.tmp / "phase"
+        final = cs.Job((2,), 1)
+        with mock.patch.object(cs, "attempt", side_effect=["khay đầy (1/1 việc)", final]):
+            self.assertEqual(
+                cs.admit({"XT_PHASE_FILE": str(mark)}, self.sh, False, self.d, sleep=lambda _: None), final
+            )
+        self.assertEqual(mark.read_text(encoding="utf-8"), "tray_wait")
+
     def test_invalid_lease_fields_and_symlinked_registry_fail_closed(self):
         for data in ({"jobs": 0}, {"jobs": 1, "usable": False}, {"jobs": 1, "memory_mib": -1}):
             with self.subTest(data=data):
@@ -1069,6 +1085,25 @@ class DevTaskIntegrationTest(unittest.TestCase):
                     self.assertEqual(got["aff"], cs.share(self.sh.usable, 1))
                 self.assertIn("[xt-cpu] việc nặng:", r.stderr)
                 self.assertEqual(list((self.cache / "xt-cpu").glob("job-*.json")), [])
+
+    def test_each_task_declares_its_phase_when_the_tool_asks(self):
+        (self.tmp / "phase.py").write_text(
+            "import os, sys\nfrom pathlib import Path\n"
+            "Path(os.environ['OUT'], 'phase-' + sys.argv[1]).write_text(Path(os.environ['XT_PHASE_FILE']).read_text())\n",
+            encoding="utf-8",
+        )
+        (self.tmp / "xt.yaml").write_text(
+            'format_check: ""\nlint: python3 phase.py lint\ntypecheck: ""\nbuild: ""\ntest: python3 phase.py test\n',
+            encoding="utf-8",
+        )
+        mark = self.tmp / "phase-file"
+        r = self.dt("gate", XT_PHASE_FILE=str(mark))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        for task in ("lint", "test"):
+            self.assertEqual((self.out / f"phase-{task}").read_text(encoding="utf-8"), task)
+        self.yaml()
+        r = self.dt("gate", XT_PHASE_FILE=str(self.tmp))  # đích không ghi được: cổng vẫn chạy
+        self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_off_nested_and_exit_codes_unchanged(self):
         self.yaml()

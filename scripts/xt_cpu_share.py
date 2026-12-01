@@ -698,6 +698,14 @@ def ensure_admission_time(deadline: float | None) -> None:
         remaining(deadline, "khay CPU chưa cấp lease")
 
 
+def mark_phase(env: Mapping[str, str], name: str) -> None:
+    """Khai pha cho công cụ đo (`xt_resource_baseline.py` đặt `XT_PHASE_FILE`); không đặt hoặc ghi lỗi → bỏ qua."""
+    path = env.get("XT_PHASE_FILE")
+    if path:
+        with suppress(OSError):
+            Path(path).write_text(name, encoding="utf-8")
+
+
 def admit(
     env: Mapping[str, str],
     sh: Shape,
@@ -724,6 +732,7 @@ def admit(
                 return got
             if got != last:
                 log(f"chờ khay: {got}")
+                mark_phase(env, "tray_wait")
                 last = got
             nap(d, mark, wait if deadline is None else min(wait, remaining(deadline, got)), sleep)
             wait = min(wait * 2, MAX_WAIT)
@@ -899,6 +908,7 @@ def run(cmd: Sequence[str], env: Mapping[str, str], head: bool) -> int:
     try:
         sh = shape(env, cores=quota())
         job = admit(env, sh, head, tray)
+        mark_phase(env, "start")
     except (OSError, ValueError) as e:
         log(f"khay CPU không dùng được ({type(e).__name__}: {e}); đặt XT_CPU_SHARE=off để chạy không qua khay")
         return 2
