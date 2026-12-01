@@ -45,8 +45,8 @@ PEAK_SCOPE: Final = "single_process"
 PEAK_TREE_SCOPE: Final = "process_tree_sampled"
 INTERVAL: Final = 0.5
 PAGE_BYTES: Final = os.sysconf("SC_PAGE_SIZE")
-# Tên cờ/header là bí mật khi: một đoạn (cắt theo `-`) là `auth`/`pass`/`pw`/... nguyên tên (không bắt `--author`,
-# `--passthrough`, `compass`), đoạn cuối là `key` (`--key`, `--ssh-key`; không bắt `--sort-keys`, `--key-file`), hoặc
+# Tên cờ/header là bí mật khi: một đoạn (cắt theo `-` và `_`) là `auth`/`pass`/`pw`/... nguyên tên (không bắt `--author`,
+# `--passthrough`, `compass`), đoạn cuối kết thúc bằng `key` (`--key`, `--ssh_key`; không bắt `--sort-keys`, `--key-file`), hoặc
 # chứa từ khoá của `xt.SECRET_WORDS` (một nhà). Cắt đoạn nên tuyến tính, không có regex lồng `[\w-]*`.
 SECRET_PARTS: Final = frozenset(
     {"auth", "authorization", "oauth", "bearer", "cookie", "pass", "passphrase", "pw", "pwd"}

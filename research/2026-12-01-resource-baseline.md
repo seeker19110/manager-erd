@@ -4,7 +4,7 @@
 
 ## Phạm vi và quyết định
 - Chủ dự án đã đặt `.wslconfig` còn 1 CPU; grant applied đo được: `sched_getaffinity` = 1, cgroup `unknown` (không có `cpu.max`).
-- **Mức thấp nhất của ma trận là 4 CPU; bỏ 1/2/3** (chủ dự án, 2026-12-01: máy ≤ 3 CPU khó xảy ra và đo quá chậm — `gate-fast` ở 1 CPU lượt đầu ~36 phút). Ma trận còn **4 CPU và máy lớn**; T-5241 chưa đóng cho tới khi có hai mức đó. Số 1 CPU dưới đây giữ làm tham chiếu, không dùng làm mốc nghiệm thu. Đổi ma trận so với SPEC-resource-budget (tiêu chí nghiệm thu T-5241, trước đây 1/2/3/4) là quyết định của chủ dự án, ghi ở **D-680**; SPEC và PLAN đã sửa theo.
+- **Mức thấp nhất của ma trận là 6 CPU; bỏ 1/2/3** (chủ dự án, 2026-12-01: máy ≤ 3 CPU khó xảy ra và đo quá chậm — `gate-fast` ở 1 CPU lượt đầu ~36 phút; sau đó nâng mức tối thiểu từ 4 lên 6). Ma trận còn **6 CPU và máy lớn**; T-5241 chưa đóng cho tới khi có hai mức đó (chưa có số `gate` ở 6 CPU: cần chủ máy đặt `.wslconfig` `processors=6`). Số 1 và 4 CPU dưới đây giữ làm tham chiếu, không dùng làm mốc nghiệm thu. Đổi ma trận so với SPEC-resource-budget (tiêu chí nghiệm thu T-5241, trước đây 1/2/3/4) là quyết định của chủ dự án, ghi ở **D-680** (bỏ 1/2/3) và **D-682** (mức thấp nhất 6); SPEC và PLAN đã sửa theo.
 - Lượt đo `gate-fast` ở 1 CPU bị dừng sớm theo yêu cầu (chạy ~44 phút, lượt đầu ~36 phút, chưa ghi tệp) nên **không có số `gate-fast`**; ghi `unknown`, không ước lượng.
 
 ## Số đo (tập unit: `tests.test_cpu_share tests.test_resource_policy`, 5 mẫu, exit 0)

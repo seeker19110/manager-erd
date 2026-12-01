@@ -19,7 +19,7 @@
 6. [PLAN-harden](docs/autopilot/PLAN-harden-2026-11-24.md): T-5001–5008, T-5014–5016 đã merge (#797–#799). Còn AUD-HAR-567 phần pseudo/cuộn lồng. T-5020/5017/5018 chờ admin, người thử hoặc môi trường thật; cổng ký còn NO-GO.
 7. Giữ cổng: C901 ≤ 10, `mypy --strict`, coverage dòng + nhánh 100 %, `changelog-check`, trần byte (`tests/test_docs_budget.py`, ADR-0043), không ngưỡng thời gian/CPU cứng (BASE-GATE-005), quy ước tên định danh ở `scripts/AGENTS.md` — không `noqa`/pragma; nới trần chỉ bằng ADR (ADR-0092).
 8. **Dễ tiếp cận, đa host** ([PLAN](docs/autopilot/PLAN-approach-2026-11-28.md), D-650…D-652; [đối chiếu](research/2026-11-28-external-roadmap-assessment.md)): `T-5115` xong; 9 task mở.
-9. **Tối ưu có bằng chứng** ([PLAN](docs/autopilot/PLAN-optimize-2026-11-29.md), D-653): 5 task. AEF ([PLAN](docs/autopilot/PLAN-aef-2026-11-29.md), D-656): 3 SPEC. UACM ([PLAN](docs/autopilot/PLAN-uacm-2026-11-29.md), D-659). CPU/RAM toàn chuỗi ([PLAN](docs/autopilot/PLAN-resource-2026-11-30.md), D-667): 8 task; xong T-5237/5238/5239/5240 (#961/#962/#967/#964); nợ rà #964 (AUD-HAR-630…633) đã sửa; T-5241 đang làm (#976/#977; còn đo 4 CPU, nhãn pha, hàng chờ).
+9. **Tối ưu có bằng chứng** ([PLAN](docs/autopilot/PLAN-optimize-2026-11-29.md), D-653): 5 task. AEF ([PLAN](docs/autopilot/PLAN-aef-2026-11-29.md), D-656): 3 SPEC. UACM ([PLAN](docs/autopilot/PLAN-uacm-2026-11-29.md), D-659). CPU/RAM toàn chuỗi ([PLAN](docs/autopilot/PLAN-resource-2026-11-30.md), D-667): 8 task; xong T-5237/5238/5239/5240 (#961/#962/#967/#964); nợ rà #964 (AUD-HAR-630…633) đã sửa; T-5241 đang làm (#976–#979; D-682: tối thiểu 6 CPU; còn đo 6 CPU, nhãn pha, hàng chờ).
 
 ## Quyết định
 > Chi tiết ở `docs/adr/` và `docs/autopilot/DECISIONS.md` (D-NNN); ở đây chỉ giữ điều chưa có nhà khác.
@@ -34,7 +34,7 @@
 - Coverage cục bộ < 100 % khi `coverage` cài ở site người dùng: hook chạy `python3 -I` nên tiến trình con không được đo — CI là cổng coverage (đo 2026-11-05).
 
 ## Bàn giao phiên
-- 2026-12-01: **3.39.0 đã phát hành** (tag `v3.39.0` ở `943ba624`, #972–#974, D-679; `release-tag.yml` tự chạy sau merge chữ ký). Audit delta bốn lô: 0 🔴, 🟠 639/640/641/645 sửa ở #971, 642 và 🟢 634/635/637/643 chấp nhận hạn 2027-01-21 (D-678). Kế: T-5241…T-5244 (D-680/681). `loop` BLOCKED: người `unblock`/`resolve`.
-- Mốc `main` `e9e9a927` (#978). Mở: AUD-HAR-541, 567/568, 581.
+- 2026-12-01: **3.39.0 đã phát hành** (tag `v3.39.0` ở `943ba624`, #972–#974, D-679; `release-tag.yml` tự chạy sau merge chữ ký). Audit delta bốn lô: 0 🔴, 🟠 639/640/641/645 sửa ở #971, 642 và 🟢 634/635/637/643 chấp nhận hạn 2027-01-21 (D-678). Kế: T-5241…T-5244 (D-680…682). `loop` BLOCKED: người `unblock`/`resolve`.
+- Mốc `main` `6c7ce823` (#979). Mở: AUD-HAR-541, 567/568, 581.
 - Cắt bản: CPython 3.15.2 (`dev-task.sh bootstrap`, `XT_PYTHON`); ký bằng `python3 scripts/xt.py release-sign --note …`. "Tiếp tục": đọc [sổ audit](docs/ops/AUDIT-STATUS.md) và CHANGELOG.
 - Container mới: `scripts/dev-task.sh setup`; trước khi đẩy `gate-fast`, CI là cổng đầy đủ. Gate cục bộ: `coverage` và `pip` phải ở site-packages của `python3` (hook chạy `python3 -I`) — venv đầu PATH; G7 cần `fetch --unshallow --tags`; `release-check` chạy ở worktree sạch.
