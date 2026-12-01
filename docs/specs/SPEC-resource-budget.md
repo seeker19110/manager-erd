@@ -78,6 +78,8 @@ trường; giá trị chuỗi đi qua `redact()` như sổ lát ([SPEC-slice-led
 | 0 < C ≤ 4 | `serialized_full` | Đúng **một chuỗi nặng** hoạt động trong domain; chuỗi đó được dùng đủ C (1/2/3/4 hoặc 0,5/1,5/2,5/3,5) và RAM tới headroom an toàn. Không share 2/3, không reserve CPU cố định, PR-head không tạo slot thêm. Lệnh điều khiển/status/huỷ nhẹ vẫn chạy. |
 | C > 4 | `fair_shared` | Chia theo phiên có việc READY: `cpu_target_i = min(cpu_useful_i, λ × weight_i)`, chọn λ để dùng hết B_CPU mà nhu cầu hợp lệ dùng được; weight mặc định 1. Khi RAM ràng buộc, nâng dần phiên có `dominant_share_i = max(cpu_i/B_CPU, mem_i/B_RAM)/weight_i` thấp nhất, mỗi bước vừa cả CPU lẫn RAM. Phần vượt phần công bằng là **phần mượn**, trả ở checkpoint khi nhu cầu đổi. |
 
+**D-683 (chủ dự án 2026-12-01): máy dưới 6 CPU không điều phối** (tắt khay/chia CPU, chạy như thường); hàng `serialized_full` ở trên chỉ còn là thiết kế tham khảo, chưa triển khai ở T-5242 cho tới khi đổi D-683.
+
 Chuyển C = 4 ↔ 5 (quota đổi lúc nhiều chuỗi sống): dừng admission mới, trạng thái `TRANSITION_DRAIN`, không ghi "đã tuần
 tự" khi thực tế còn hơn một chuỗi nặng. Trần của profile máy (vd C − 2) chỉ áp cho B_CPU, không cho riêng phiên đầu.
 

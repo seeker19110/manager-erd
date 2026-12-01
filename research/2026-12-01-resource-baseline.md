@@ -55,4 +55,18 @@ Trạng thái: SPEC-resource-budget §2.6 chưa được người duyệt chốt
 - Chưa có số cả cây ở 4 CPU (hai tệp 4 CPU đo bằng bản công cụ cũ); cần đo lại để so.
 
 ## Còn lại của T-5241
-Khay bật/tắt và nguồn điện đã ghi vào manifest (`conditions`); xung nhịp CPU không đọc được ở WSL2 nên manifest không có trường này. Thời hạn giữ dữ liệu thô chốt ở D-681 (giữ manifest trong git, không lưu trace thô). Nhãn pha từ launcher đã nối (`XT_PHASE_FILE`: `guard`, từng task, `tray_wait`, `start`) nên manifest đo từ bản này tách được `lint`/`typecheck`/`test` và thời gian xếp hàng khay; các tệp đã commit ở trên đo trước đó nên vẫn dùng tên tiến trình. Còn: đo `gate` ở 6 CPU bằng bản có nhãn pha (cần đổi `.wslconfig`); chờ mạng/setup ngoài khay; nhiều phiên cùng lúc; PSI/RAM trần WSL 20 GB.
+Khay bật/tắt và nguồn điện đã ghi vào manifest (`conditions`); xung nhịp CPU không đọc được ở WSL2 nên manifest không có trường này. Thời hạn giữ dữ liệu thô chốt ở D-681 (giữ manifest trong git, không lưu trace thô). Nhãn pha từ launcher đã nối (`XT_PHASE_FILE`: `guard`, từng task, `tray_wait`, `start`) nên manifest đo từ bản này tách được `lint`/`typecheck`/`test` và thời gian xếp hàng khay; các tệp đã commit ở trên đo trước đó nên vẫn dùng tên tiến trình. Còn: chờ mạng/setup ngoài khay; nhiều phiên cùng lúc; PSI/RAM trần WSL 20 GB. (Đã đo `gate` ở 6 CPU bằng bản có nhãn pha: mục dưới.)
+
+## Số đo `gate` ở 6 CPU (mức thấp nhất của ma trận, D-682)
+> Ngày đo: 2026-12-01 · SHA `fc482beb` · cắm sạc (`power_online: true`) · biến khay `XT_CPU_*`/`XT_JOBS`/`CI` đều `unset` · `scripts/dev-task.sh gate`, 2 mẫu, exit 0 cả hai, `sampling_interval_s` = 1, có nhãn pha · dữ liệu thô: [`cpu6-gate.json`](data/resource-baseline/cpu6-gate.json)
+
+| Mẫu | Wall (giây) | CPU-time (giây) | Dùng CPU / 6 | Đỉnh RSS một tiến trình (MiB) | Đỉnh RSS cả cây (MiB) | Đỉnh số tiến trình |
+|---|---|---|---|---|---|---|
+| 1 | 993,6 | 3386 | 0,568 | 2873,4 | 3633,2 | 2919 |
+| 2 | 1013,6 | 3459 | 0,569 | 2873,4 | 3653,9 | 2922 |
+
+- So với 20 CPU (wall ~596–620 giây, CPU-time 5473–5917): 6 CPU chậm hơn ~1,6 lần nhưng dùng ít CPU-time hơn ~40 %. Mức 4 CPU (~925 giây) đo bằng bản công cụ cũ nên chỉ so tham khảo.
+- Dùng CPU chỉ ~0,57 trên 6 lõi: nút thắt là phần tuần tự/độ song song, không phải thiếu lõi. PSI cpu ~110 giây, memory 0,03–0,36 giây: không phải RAM.
+- Đỉnh RAM cả cây ≈ 3,6 GiB (tổng RSS, có đếm trùng; xem cảnh báo ở mục cả cây).
+- Nhãn pha tách được `format` (~25–41 giây), `build` (~37 giây), `test` chiếm phần lớn (đoạn dài nhất ~250 giây), `lint` cuối ~55 giây; hai mẫu khớp thứ tự. `tray_wait` không xuất hiện vì khay không bật.
+- **D-683**: máy dưới 6 CPU không điều phối; ma trận chỉ còn 6 CPU và máy lớn, nên hai mức nghiệm thu của T-5241 đã có số `gate`.
