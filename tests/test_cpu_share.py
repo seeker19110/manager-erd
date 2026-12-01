@@ -43,6 +43,30 @@ REC = (
 )
 
 
+FAKE_SHIM = (  # thay `xt_cpu_share.py` cạnh dev-task.sh trong thư mục tạm: số CPU giả (`FAKE_CPUS`), không quota
+    "import os\nimport xt_cpu_share as cs\nn = int(os.environ['FAKE_CPUS'])\n"
+    "cs.cpu_ids = lambda: list(range(n))\ncs.quota = lambda *_a: None\nsys.exit(cs.main())\n"
+)
+# lint: báo sẵn sàng (mọi điểm dừng trước lint đã chạy — phiên B chỉ tới sau dấu này, không thì điểm dừng của build/
+# typecheck có thể ack cập nhật trước khi lint chờ: lỗi CI #985), rồi chờ lease có cập nhật chờ ack; test: chờ phiên kia
+# đã chạy; rồi ghi XT_JOBS.
+WAIT_PENDING = (
+    "import json, os, sys, time\nfrom pathlib import Path\n"
+    "tray, out, me = Path(os.environ['TRAY']), Path(os.environ['OUT']), os.environ['XT_CPU_SHARE_ID']\n"
+    "def other():\n"
+    "    return (out / 'b.json').exists() or any(f.name != f'job-{me}.json' for f in tray.glob('job-*.json'))\n"
+    "if sys.argv[1] == 'lint':\n"
+    "    (out / 'ready').write_text('1')\n"
+    "for _ in range(2400):\n"
+    "    if sys.argv[1] == 'lint' and json.loads((tray / f'job-{me}.json').read_text()).get('pending'):\n"
+    "        break\n"
+    "    if sys.argv[1] != 'lint' and other():\n"
+    "        break\n"
+    "    time.sleep(0.05)\n"
+    "(out / (sys.argv[1] + '.json')).write_text(json.dumps({'jobs': os.environ.get('XT_JOBS'), 'other': other()}))\n"
+)
+
+
 def clean_env(**extra: str) -> dict[str, str]:
     """Môi trường của tiến trình con: bỏ dấu khay/XT_JOBS của cổng đang chạy test (test chạy bên trong một việc nặng) và
     `CI` (ở CI khay mặc định tắt — test khay phải chạy như máy dev; ca CI có test riêng)."""
@@ -1048,6 +1072,7 @@ class DevTaskIntegrationTest(unittest.TestCase):
         shutil.copy(ROOT / "scripts" / "dev-task.sh", self.tmp / "scripts" / "dev-task.sh")
         shutil.copy(SCRIPT, self.tmp / "scripts" / "xt_cpu_share.py")
         shutil.copy(REGISTRY, self.tmp / "scripts" / "xt_resource_registry.py")
+        shutil.copy(ROOT / "scripts" / "xt_resource_policy.py", self.tmp / "scripts")  # `fair` cần (install.py có cài)
         (self.tmp / "rec.py").write_text(REC, encoding="utf-8")
         self.out = self.tmp / "out"
         self.out.mkdir()
@@ -1132,16 +1157,123 @@ class DevTaskIntegrationTest(unittest.TestCase):
             "lint: python3 rec.py lint\ntypecheck: python3 rec.py types\n"
             "build: python3 rec.py build\ntest: python3 rec.py test\n"
         )
-        for budget in (1, 2, 3, 6):
+        for budget in (1, 2, 3, 4, 6, 9):
             with self.subTest(budget=budget):
                 r = self.dt("gate-par", XT_CPU_SHARE_ID="outer", XT_JOBS=str(budget))
                 self.assertEqual(r.returncode, 0, r.stderr)
                 expected = (budget, budget, budget) if budget < 3 else (1, 1, budget - 2)
                 got = tuple(int(self.rec(task)["jobs"]) for task in ("lint", "types", "test"))
                 self.assertEqual(got, expected)
+                # SPEC §3 (T-5243): tổng sublease chạy cùng lúc không vượt lease cha (dưới 3: các nhóm chạy lần lượt).
+                self.assertLessEqual(sum(got) if budget >= 3 else max(got), budget)
         r = self.dt("gate-par", XT_CPU_SHARE_ID="outer", XT_JOBS="1", REC_RC="3")
         self.assertEqual(r.returncode, 3, r.stderr)
         self.assertIn("GATE-PAR ĐỎ", r.stderr)
+
+    def manifest(self, path: Path) -> list[dict[str, object]]:
+        return [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines()]
+
+    def test_setup_and_bootstrap_take_a_lease_before_installing(self):
+        # SPEC §3 (T-5243): `setup` với cache lạnh đăng ký lease trước khi `pip install` chạy; bootstrap cũng vậy — chỉ khi
+        # bật adapter (`fair` hoặc manifest); mặc định baseline giữ đường chạy cũ (opt-in tới T-5244).
+        (self.tmp / "xt.yaml").write_text("setup: python3 rec.py setup\n", encoding="utf-8")
+        on = {"XT_RESOURCE_MANIFEST": str(self.tmp / "m.jsonl")}
+        r = self.dt("setup", **on)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(self.rec("setup")["id"], r.stderr)
+        self.assertIn("[xt-cpu] việc nặng:", r.stderr)
+        for extra in ({}, {"XT_CPU_POLICY": "baseline"}, {"XT_CPU_POLICY": "unfair"}):
+            with self.subTest(extra=extra):
+                r = self.dt("setup", **extra)
+                self.assertEqual((r.returncode, self.rec("setup")["id"]), (0, None), r.stderr)
+                self.assertNotIn("[xt-cpu]", r.stderr)
+        r = self.dt("setup", XT_CPU_POLICY=" Fair ")
+        managed = self.sh.n >= rp.MANAGED_MIN_CPU  # D-683: dưới 6 CPU `fair` không điều phối
+        self.assertEqual((r.returncode, bool(self.rec("setup")["id"])), (0, managed), r.stderr)
+        fake = self.tmp / "fakepy"
+        fake.write_text(
+            '#!/bin/sh\ncase "$*" in *pip*) printf \'{"id": "%s"}\' "${XT_CPU_SHARE_ID:-}" > "$OUT/pip.json" ;; esac\n',
+            encoding="utf-8",
+        )
+        fake.chmod(0o755)
+        (self.tmp / ".venv" / "bin").mkdir(parents=True)
+        shutil.copy(fake, self.tmp / ".venv" / "bin" / "python3")
+        (self.tmp / "requirements-dev.txt").write_text("", encoding="utf-8")
+        r = self.dt("bootstrap", XT_PYTHON=str(fake), **on)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(self.rec("pip")["id"], r.stderr)
+        r = self.dt("bootstrap", XT_PYTHON=str(fake))  # mặc định: như cũ
+        self.assertEqual((r.returncode, self.rec("pip")["id"]), (0, ""), r.stderr)
+        r = self.dt("bootstrap", XT_PYTHON=str(fake), XT_CPU_SHARE="off", **on)  # đường lùi: như cũ
+        self.assertEqual((r.returncode, self.rec("pip")["id"]), (0, ""), r.stderr)
+
+    def test_manifest_proves_launcher_lease_descendants_release(self):
+        (self.tmp / "xt.yaml").write_text(
+            'format_check: ""\nlint: python3 rec.py lint\ntypecheck: ""\nbuild: python3 -c pass\n'
+            'test: XT_JOBS="$XT_JOBS" python3 rec.py test\n',
+            encoding="utf-8",
+        )
+        path = self.tmp / "manifest.jsonl"
+        r = self.dt("gate", XT_RESOURCE_MANIFEST=str(path))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        rows = self.manifest(path)
+        lease, release = rows[0], rows[-1]
+        self.assertEqual(
+            (lease["event"], lease["launcher"], lease["capability"]), ("lease", "dev-task.sh:gate", "phase")
+        )
+        self.assertEqual((lease["policy"], lease["nested"]), ("baseline", False))
+        self.assertEqual((release["event"], release["state"], release["pid"]), ("release", "RELEASED", lease["pid"]))
+        steps = [(x["phase"], x["capability"], x["pid"]) for x in rows[1:-1]]
+        pid = lease["pid"]
+        expected = [("build", "unknown", pid), ("typecheck", "unknown", pid), ("lint", "unknown", pid)]
+        self.assertEqual(steps, [*expected, ("test", "xt_jobs", pid)])  # hậu duệ (lệnh của lease) báo từng pha
+        self.assertTrue(all(x["jobs"] == lease["jobs"] for x in rows[1:-1]))  # baseline: không đổi XT_JOBS
+        self.assertNotIn("capability chưa biết", r.stderr)  # launcher đã khai hồ sơ
+        path.unlink()
+        r = self.dt("gate-par", XT_RESOURCE_MANIFEST=str(path))  # nhóm song song giữ sublease: không điểm dừng
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual([x["event"] for x in self.manifest(path)], ["lease", "release"])
+
+    def test_fair_gate_acks_reclaim_at_phase_boundary(self):
+        # Hai tiến trình thật: A (`dev-task.sh gate`) mượn cả 8; B tới → A ack ở điểm dừng trước `test`, B chạy với 4 khi
+        # A vẫn đang chạy (applied của B chỉ tăng sau ack giảm của A — SPEC §2.5 mục 8).
+        shim = self.tmp / "scripts" / "xt_cpu_share.py"
+        shim.write_text(f"import sys\nsys.path.insert(0, {str(ROOT / 'scripts')!r})\n{FAKE_SHIM}", encoding="utf-8")
+        (self.tmp / "pending.py").write_text(WAIT_PENDING, encoding="utf-8")
+        (self.tmp / "xt.yaml").write_text(
+            'format_check: ""\nlint: python3 pending.py lint\ntypecheck: ""\nbuild: ""\ntest: python3 pending.py test\n',
+            encoding="utf-8",
+        )
+        tray = self.cache / "xt-cpu"
+        env = {**self.env, **FAIR, "FAKE_CPUS": "8", "XT_CPU_RESERVE": "0", "XT_CPU_SLOTS": "4", "XT_CPU_HIGH": "9999"}
+        path = self.tmp / "manifest.jsonl"
+        bash = shutil.which("bash") or "bash"
+        a = subprocess.Popen(
+            [bash, str(self.tmp / "scripts" / "dev-task.sh"), "gate"],
+            cwd=self.tmp,
+            env={**env, "XT_RESOURCE_SESSION": "A", "XT_RESOURCE_MANIFEST": str(path), "TRAY": str(tray)},
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        # B tới sau khi A đã vào lint (mọi điểm dừng trước lint đã chạy): tới sớm hơn thì điểm dừng của build/typecheck
+        # ack cập nhật trước khi lint chờ nó — lint chờ mãi (lỗi CI #985 trên runner tải cao).
+        LiveCliTest.poll_until(lambda: (self.out / "ready").exists() or a.poll() is not None)
+        b = subprocess.run(
+            [sys.executable, str(shim), "run", "--", sys.executable, str(self.tmp / "rec.py"), "b"],
+            capture_output=True,
+            text=True,
+            env={**env, "XT_RESOURCE_SESSION": "B"},
+            timeout=120,
+        )
+        _, err = a.communicate(timeout=120)
+        self.assertEqual((a.returncode, b.returncode), (0, 0), err + b.stderr)
+        self.assertEqual(self.rec("b")["jobs"], "4")
+        self.assertEqual((self.rec("lint")["jobs"], self.rec("test")["jobs"]), ("8", "4"))
+        self.assertTrue(self.rec("test")["other"], err)  # B đã chạy trong khi A còn giữ lease
+        jobs = [(x["phase"], x["jobs"]) for x in self.manifest(path) if x["event"] == "checkpoint"]
+        self.assertEqual(jobs, [("build", 8), ("typecheck", 8), ("lint", 8), ("test", 4)])
+        self.assertIn("điểm dừng: PID", err)
+        self.assertEqual(list(tray.glob("job-*.json")), [])
 
     def test_test_shard_inherits_budget_and_runs_all_ids(self):
         expected = {f"unit-{i}" for i in range(100)}
@@ -1268,6 +1400,20 @@ class LiveCliTest(unittest.TestCase):
         self.assertEqual(r.returncode, -signal.SIGTERM, r.stderr)
         r = cli("run", "--", "khong-co-lenh-nay-xt", env=self.env)
         self.assertEqual(r.returncode, 127, r.stderr)
+
+    def test_unknown_command_publishes_capability_and_manifest(self):
+        # SPEC §3 (T-5243): lệnh tùy ý không hồ sơ → lớp H, capability chưa biết được công bố, argv không bị chèn cờ,
+        # mã thoát giữ nguyên; manifest ghi lease rồi trả.
+        path = self.tmp / "m.jsonl"
+        show = "import sys; print(sys.argv[1:]); sys.exit(3)"
+        r = cli("run", "--", sys.executable, "-c", show, "a", env={**self.env, cs.MANIFEST: str(path)})
+        self.assertEqual((r.returncode, r.stdout), (3, "['a']\n"), r.stderr)
+        self.assertIn("capability chưa biết (lớp H)", r.stderr)
+        rows = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual([x["event"] for x in rows], ["lease", "release"])
+        self.assertEqual(
+            (rows[0]["launcher"], rows[0]["capability"], rows[1]["state"]), ("unknown", "unknown", "RELEASED")
+        )
 
     def test_run_can_reap_child_when_sigchld_was_ignored(self):
         r = subprocess.run(
@@ -1637,6 +1783,198 @@ class FairPolicyTest(unittest.TestCase):
         del data["want"]
         a.write_text(json.dumps(data), encoding="utf-8")
         self.assertEqual(self.attempt("B"), cs.Job(tuple(range(4, 20)), 16))
+
+    def test_checkpoint_acks_reclaim_then_regrows_when_other_session_leaves(self):
+        # T-5243, nợ ADR-0121: workload ack phần trả ở điểm dừng; phiên kia bỏ đi thì target nâng lại.
+        a = self.lease(os.getppid(), "A", 20, list(range(20)))
+        self.assertEqual(self.attempt("B"), "hết ngân sách CPU")
+        mark = cs.released(self.d)
+        got = cs.checkpoint(self.d, self.sh, os.getppid(), "a" * 16, self.proc)
+        self.assertEqual((got["jobs"], got["applied"], got["target"], got["pending"]), (10, 10, 10, None))
+        self.assertNotEqual(cs.released(self.d), mark)  # waiter dậy ngay
+        self.assertEqual(self.attempt("B"), cs.Job(tuple(range(10, 20)), 10))
+        epoch = self.read(self.d / cs.reg.HEADER)["epoch"]
+        same = cs.checkpoint(self.d, self.sh, os.getppid(), "a" * 16, self.proc)
+        self.assertEqual(
+            (same["jobs"], self.read(self.d / cs.reg.HEADER)["epoch"]), (10, epoch)
+        )  # B còn giữ: giữ nguyên
+        (self.d / f"{cs.JOB}{os.getpid()}.json").unlink()
+        back = cs.checkpoint(self.d, self.sh, os.getppid(), "a" * 16, self.proc)
+        self.assertEqual((back["jobs"], back["target"], back["applied"], back["pending"]), (20, 20, 20, None))
+        self.assertEqual((back["cpus"], back["borrowed"]), (list(range(20)), 10))
+        self.assertEqual(self.read(a)["jobs"], 20)
+
+    def test_checkpoint_grows_only_into_free_room_and_cpus(self):
+        self.lease(os.getppid(), "A", 10, list(range(10)), want=20)
+        self.lease(1, "B", 6, list(range(10, 16)), tag="b" * 16)
+        got = cs.checkpoint(self.d, self.sh, os.getppid(), "a" * 16, self.proc)
+        self.assertEqual((got["jobs"], got["cpus"], got["borrowed"]), (14, [*range(10), 16, 17, 18, 19], 4))
+        with self.assertRaisesRegex(cs.reg.Refused, "không có lease sống"):
+            cs.checkpoint(self.d, self.sh, os.getppid(), "c" * 16, self.proc)  # dấu khác
+        with self.assertRaisesRegex(cs.reg.Refused, "không có lease sống"):
+            cs.checkpoint(self.d, self.sh, 424242, "a" * 16, self.proc)
+
+    def test_pin_and_leader_checks(self):
+        cpus = [0, 1]
+        with mock.patch.object(cs.os, "sched_setaffinity", create=True) as setaff:
+            self.assertTrue(cs.pin(7, cpus))
+            setaff.assert_called_once_with(7, cpus)
+            self.assertFalse(cs.pin(7, []))
+            setaff.side_effect = OSError
+            self.assertFalse(cs.pin(7, cpus))
+        with mock.patch.object(cs.os, "sched_setaffinity", None, create=True):
+            self.assertFalse(cs.pin(7, cpus))
+        # cây giả: tiến trình này → 500 (lệnh của lease, cha trực tiếp) → 400 (chủ lease) → 1
+        for pid, parent in ((500, 400), (400, 1), (999, 400)):
+            (self.proc / str(pid)).mkdir()
+            (self.proc / str(pid) / "stat").write_text(f"{pid} (x) S {parent} 0 0", encoding="utf-8")
+        with mock.patch.object(cs.os, "getppid", return_value=500):
+            self.assertTrue(cs.leader({"pid": 400}, 500, self.proc))
+            self.assertFalse(cs.leader({"pid": 300}, 500, self.proc))  # không phải con trực tiếp của chủ lease
+            self.assertFalse(cs.leader({"pid": 400}, 999, self.proc))  # con của chủ nhưng không phải cha trực tiếp
+
+    def test_checkpoint_growth_respects_ram_budget(self):
+        # Review #985 🔴: nâng target không vượt trần RAM admission (MiB/worker ghi trên lease, ADR-0113, SPEC §2.3).
+        a = self.lease(os.getppid(), "A", 5, list(range(5)), want=20, memory_per_worker_mib=2048, memory_mib=10240)
+        rows = [(10 * 1024 * 1024, 5), (None, 5), (16 * 1024 * 1024, 8)]  # MemAvailable 10 GiB, không đo được, 16 GiB
+        for kib, jobs in rows:
+            with self.subTest(kib=kib), mock.patch.object(cs, "memory_kib", return_value=kib):
+                got = cs.checkpoint(self.d, self.sh, os.getppid(), "a" * 16, self.proc, reserve=0)
+                self.assertEqual(got["jobs"], jobs)
+                self.assertLessEqual(got["memory_mib"], (kib or 10 * 1024 * 1024) // 1024)
+        self.assertEqual(self.read(a)["memory_mib"], 16384)
+        b = self.lease(1, "B", 2, [18, 19], tag="b" * 16, want=2)  # lease không bật ước lượng RAM: không giới hạn
+        self.assertEqual(cs.ram_room([self.read(b)], self.read(b), 0, self.proc), None)
+
+    def test_checkpoint_does_not_grow_back_while_someone_waits(self):
+        # Review #985 🟠: phần vừa thu hồi cho người chờ không bị lấy lại (A 20 → 10 → 20 dao động).
+        self.lease(os.getppid(), "A", 20, list(range(20)))
+        self.assertEqual(self.attempt("B"), "hết ngân sách CPU")  # B chờ, A bị hạ target 10
+        self.assertEqual(cs.checkpoint(self.d, self.sh, os.getppid(), "a" * 16, self.proc)["jobs"], 10)
+        self.assertEqual(cs.checkpoint(self.d, self.sh, os.getppid(), "a" * 16, self.proc)["jobs"], 10)
+        self.assertEqual(self.attempt("B"), cs.Job(tuple(range(10, 20)), 10))
+
+    def test_manifest_and_profile(self):
+        path = self.tmp / "manifest.jsonl"
+        cs.note({}, "lease", pid=1)
+        cs.note({cs.MANIFEST: str(self.tmp)}, "lease", pid=1)  # không ghi được: bỏ qua
+        cs.note({cs.MANIFEST: str(path)}, "lease", pid=1, launcher="dev-task.sh:gate")
+        cs.note({cs.MANIFEST: str(path)}, "release", pid=1, state=cs.reg.RELEASED)
+        rows = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual([(r["event"], r["pid"]) for r in rows], [("lease", 1), ("release", 1)])
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        path.chmod(0o644)  # tệp có sẵn quyền rộng (umask cũ) → siết về 0600 trước khi ghi
+        cs.note({cs.MANIFEST: str(path)}, "checkpoint", pid=1)
+        self.assertEqual((path.stat().st_mode & 0o777, len(path.read_text(encoding="utf-8").splitlines())), (0o600, 3))
+        with mock.patch.object(cs.os, "getuid", return_value=os.getuid() + 1):  # tệp không thuộc user → không ghi
+            cs.note({cs.MANIFEST: str(path)}, "checkpoint", pid=1)
+        fifo = self.tmp / "fifo"
+        os.mkfifo(fifo)
+        cs.note({cs.MANIFEST: str(fifo)}, "checkpoint", pid=1)  # FIFO không người đọc: ENXIO, không treo
+        reader = os.open(fifo, os.O_RDONLY | os.O_NONBLOCK)
+        try:
+            cs.note({cs.MANIFEST: str(fifo)}, "checkpoint", pid=1)  # có người đọc: không phải tệp thường → không ghi
+            self.assertEqual(os.read(reader, 1), b"")  # bên ghi đã đóng mà không ghi gì
+        finally:
+            os.close(reader)
+        self.assertEqual(len(path.read_text(encoding="utf-8").splitlines()), 3)
+        env = cs.child_env({cs.LAUNCHER: "x", cs.CAPABILITY: "phase", "KEEP": "1"}, cs.Job((0,), 1, tag="a" * 16))
+        self.assertEqual((cs.LAUNCHER in env, cs.CAPABILITY in env, env["KEEP"]), (False, False, "1"))
+        good = {cs.LAUNCHER: " dev-task.sh:gate ", cs.CAPABILITY: "phase"}
+        self.assertEqual(cs.profile(good), {"launcher": "dev-task.sh:gate", "capability": "phase"})
+        bad = {cs.LAUNCHER: "a b", cs.CAPABILITY: "turbo"}
+        self.assertEqual(cs.profile(bad), {"launcher": "unknown", "capability": "unknown"})
+
+    def adapt_env(self, **extra: str) -> dict[str, str]:
+        path = str(self.tmp / "m.jsonl")
+        return {**FAIR, "XT_CPU_RESERVE": "0", "XT_CPU_SLOTS": "5", "XT_JOBS": "20", cs.MANIFEST: path, **extra}
+
+    def adapt(
+        self, env: dict[str, str], entry: dict[str, object] | None, is_leader: bool = True, affinity: int = 20
+    ) -> str:
+        with (
+            mock.patch.object(cs, "cpu_ids", return_value=list(range(affinity))),
+            mock.patch.object(cs, "quota", return_value=None),
+            mock.patch.object(cs, "tray_dir", return_value=self.d),
+            mock.patch.object(cs, "owned", return_value=entry),
+            mock.patch.object(cs, "leader", return_value=is_leader),
+            mock.patch.object(cs, "pin", return_value=True) as pinned,
+        ):
+            got = cs.adapt(env, "test", "xt_jobs", 4242)
+        self.pinned = pinned.call_args_list
+        return got
+
+    def test_adapt_applies_only_in_fair_for_the_leases_own_command(self):
+        a = self.lease(os.getppid(), "A", 20, list(range(20)))
+        self.assertEqual(self.attempt("B"), "hết ngân sách CPU")
+        entry = self.read(a)
+        self.assertEqual(self.adapt(self.adapt_env(XT_CPU_SHARE="off"), entry), "20")  # khay tắt
+        self.assertEqual(self.adapt(self.adapt_env(), None), "20")  # không xác minh được lease
+        self.assertEqual(self.adapt(self.adapt_env(), {**entry, "nonce": None}), "20")  # giao thức 1
+        self.assertEqual(self.adapt(self.adapt_env(), entry, is_leader=False), "20")  # hậu duệ lồng
+        self.assertEqual(self.adapt(self.adapt_env(XT_CPU_POLICY="baseline"), entry), "20")  # baseline: giữ
+        pending = self.read(a)["pending"]
+        assert isinstance(pending, dict)
+        self.assertEqual(pending["target"], 10)
+        self.assertEqual(self.adapt(self.adapt_env(), entry), "10")
+        self.assertEqual(self.pinned, [mock.call(4242, list(range(10)))])
+        rows = [json.loads(x) for x in (self.tmp / "m.jsonl").read_text(encoding="utf-8").splitlines()]
+        self.assertEqual(
+            [(r["phase"], r["jobs"], r["pinned"]) for r in rows], [("test", 20, False), ("test", 10, True)]
+        )
+        self.assertEqual(self.adapt(self.adapt_env(), {**entry, "nonce": "f" * 16}), "20")  # sổ từ chối
+        self.assertIn("điểm dừng không áp được", self.err.getvalue())
+
+    def test_adapt_uses_domain_cpus_of_the_lease_not_pinned_affinity(self):
+        # Review #985 (lỗi CI): lệnh của lease bị ghim vào 5 CPU của nó; `adapt` vẫn ack/ghi checkpoint và nâng lại
+        # được vì tập CPU của miền lấy từ lease (`domain_cpus`), không từ affinity (trước: probe coi là máy < 6 CPU).
+        a = self.lease(os.getppid(), "A", 10, list(range(10)), want=20, domain_cpus=list(range(20)))
+        self.lease(1, "B", 10, list(range(10, 20)), tag="b" * 16)
+        self.assertEqual(self.attempt("C"), "hết ngân sách CPU")  # C tới: A hạ về phần công bằng
+        (self.d / f"{cs.WAIT}{os.getpid()}.json").unlink()
+        entry = self.read(a)
+        self.assertEqual(self.adapt(self.adapt_env(XT_JOBS="10"), entry, affinity=5), str(self.read(a)["target"]))
+        rows = [json.loads(x) for x in (self.tmp / "m.jsonl").read_text(encoding="utf-8").splitlines()]
+        self.assertEqual(len(rows), 1)  # điểm dừng có ghi, dù affinity chỉ còn 5 CPU
+        (self.d / f"{cs.JOB}1.json").unlink()  # B bỏ đi: nâng lại tới 20 trên CPU của miền
+        self.assertEqual(self.adapt(self.adapt_env(), self.read(a), affinity=5), "20")
+        for bad in (None, [], ["x"], [-1], "0-19"):
+            with self.subTest(bad=bad):
+                self.assertIsNone(cs.domain_cpus({"domain_cpus": bad}))
+
+    def test_new_lease_records_domain_cpus(self):
+        self.lease(os.getppid(), "A", 20, list(range(20)))
+        got = cs.attempt(self.d, self.sh, False, (0.85, 0.70), self.proc, lambda _n: None, 1, tags={"session": "Z"})
+        self.assertIsInstance(got, str)  # khay đầy: không ghi lease
+        (self.d / f"{cs.JOB}{os.getppid()}.json").unlink()
+        cs.attempt(self.d, self.sh, False, (0.85, 0.70), self.proc, lambda _n: None, 1, tags={"session": "Z"})
+        self.assertEqual(self.own()["domain_cpus"], list(range(20)))  # lease mới ghi CPU của miền
+
+    def test_checkpoint_cli_and_paths(self):
+        out = io.StringIO()
+        with redirect_stdout(out), mock.patch.object(cs, "adapt", return_value="6") as adapt:
+            self.assertEqual(cs.main(["checkpoint", "12", "test", "turbo"]), 0)
+            self.assertEqual(cs.main(["checkpoint", "12", "lint", "phase"]), 0)
+            for bad in (["12", "test"], ["x", "test", "phase"], ["12", "a b", "phase"]):
+                self.assertEqual(cs.main(["checkpoint", *bad]), 2)
+        self.assertEqual([c.args[1:] for c in adapt.call_args_list], [("test", "unknown", 12), ("lint", "phase", 12)])
+        self.assertEqual(out.getvalue(), "6\n6\n")
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(cs.main(["paths"]), 0)
+        rows = json.loads(out.getvalue())
+        self.assertEqual({r["status"] for r in rows}, {cs.reg.MANAGED, cs.reg.BOUNDARY})
+        self.assertTrue(all(r["note"] for r in rows))
+        # Danh mục khớp mã: đúng các task dev-task.sh bọc khay (setup/bootstrap gồm cả), build không áp hồ sơ biên dịch.
+        text = (ROOT / "scripts" / "dev-task.sh").read_text(encoding="utf-8")
+        wrapped = re.search(r'^case "\$TASK" in ([a-z0-9|-]+)\) cpu_share_wrap', text, re.M)
+        assert wrapped is not None
+        self.assertEqual(wrapped[1].split("|"), cs.reg.WRAPPED_TASKS.split())
+        opt_in = re.search(r'^case "\$TASK" in ([a-z|]+)\) if adapter_on; then cpu_share_wrap', text, re.M)
+        assert opt_in is not None
+        self.assertEqual(opt_in[1].split("|"), cs.reg.OPT_IN_TASKS.split())
+        build = next(r for r in rows if r["path"].startswith("build"))
+        self.assertEqual((build["adapter"], build["status"]), ("none", cs.reg.MANAGED))
 
     def test_baseline_ignores_fair_fields_and_never_reclaims(self):
         # SPEC §3 (T-5242): không đặt cờ opt-in thì hành vi bằng baseline.

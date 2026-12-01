@@ -121,6 +121,10 @@ xin. Cột "Kiểm" ghi trạng thái **ngày 2026-11-30 trên `origin/main` `c6
 | CI hosted | runner GitHub, mỗi job một VM | runner riêng | H ở runner | shard có trọng số | — | Đã kiểm: khay tự tắt khi `CI` (xem dòng 2); runner dùng chung tự host chưa có hợp đồng |
 
 `T-5243` biến bảng này thành manifest máy đọc; dòng "chưa kiểm" phải được kiểm hoặc công bố là ranh giới không quản lý.
+Bảng trên là ảnh chụp ngày 2026-11-30. Trạng thái hiện hành là nguồn máy đọc `python3 scripts/xt_cpu_share.py paths`
+(`xt_resource_registry.PATHS`): mỗi dòng ghi `managed` (qua khay, có test) hoặc `boundary` (ranh giới công bố, kèm lý
+do). Từ T-5243 lát đầu, `setup`/`bootstrap` chỉ vào khay khi bật adapter (`XT_CPU_POLICY=fair` hoặc
+`XT_RESOURCE_MANIFEST`).
 
 ### 2.5 Bất biến (vi phạm = lỗi, không phải nhiễu)
 1. **Không cấp lại RAM còn sống**: chỉ ghi giảm cam kết RAM sau khi worker/service đã thật sự giảm hoặc kết thúc; TTL hết

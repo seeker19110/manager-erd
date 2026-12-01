@@ -1639,3 +1639,24 @@
 - Chọn: Theo tiến trình; ADR ghi mọi client cùng khay đặt cùng giá trị
 - Lý do (tiêu chí chất lượng cuối): Nhỏ, đảo ngược được, không đổi định dạng sổ; adapter T-5243 xử lý đồng nhất
 - Đường lùi: Thêm trường header ở T-5243 nếu lệch thật
+
+### D-688 · 2026-12-01T13:58:27+00:00 · T-5243: có bọc setup/bootstrap vào khay ở chế độ baseline mặc định không
+
+- Phương án: (1) Chỉ bọc khi bật fair hoặc manifest (mặc định không đổi đường chạy) · (2) Bọc cả ở baseline
+- Chọn: Chỉ bọc khi bật fair hoặc manifest (mặc định không đổi đường chạy)
+- Lý do (tiêu chí chất lượng cuối): Mặc định giữ hành vi hiện tại cho tới khi T-5244 kết luận; đảo ngược dễ, ít rủi ro trên máy dev
+- Đường lùi: Mở bọc mặc định ở T-5244 nếu số đo cho phép
+
+### D-689 · 2026-12-01T13:58:41+00:00 · T-5243: lối mở xt.py cho lát 2 (run_gate_shell, mutate-guard, test-weights, perf)
+
+- Phương án: (1) Tách lời gọi sang module riêng, giữ nguyên trần dòng xt.py · (2) Nới trần dòng xt.py bằng ADR
+- Chọn: Tách lời gọi sang module riêng, giữ nguyên trần dòng xt.py
+- Lý do (tiêu chí chất lượng cuối): Trần dòng là cổng chất lượng (ADR-0092 chỉ nới bằng ADR); tách module đơn giản, đảo ngược được
+- Đường lùi: Nới trần bằng ADR nếu tách không khả thi
+
+### D-690 · 2026-12-01T13:58:43+00:00 · T-5243: điểm dừng adapter đặt ở đâu và ai được ack
+
+- Phương án: (1) Ranh giới task của dev-task.sh, ack chỉ từ leader, grow không xét cổng tải · (2) Ack từ mọi hậu duệ
+- Chọn: Ranh giới task của dev-task.sh, ack chỉ từ leader, grow không xét cổng tải
+- Lý do (tiêu chí chất lượng cuối): An toàn: lúc ranh giới không còn worker; chỉ chủ lease đổi lease; grow chỉ trong phần trống nên không tăng tải
+- Đường lùi: Mở rộng người ack ở lát sau nếu cần
