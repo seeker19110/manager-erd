@@ -596,7 +596,10 @@ class OwnerTest(unittest.TestCase):
         with mock.patch.object(cs, "PROC", self.proc.root), mock.patch.object(cs, "plain", return_value=0) as plain:
             self.assertEqual(cs.run(["true"], env, False), 0)
             plain.assert_called_once_with(["true"], env)
-            with mock.patch.object(os, "sched_getaffinity", return_value={0, 1, 2, 3}):  # không phụ thuộc số lõi máy
+            with (  # không phụ thuộc số lõi máy hay hạn mức cgroup (container --cpus=1)
+                mock.patch.object(os, "sched_getaffinity", return_value={0, 1, 2, 3}),
+                mock.patch.object(cs, "quota", return_value=None),
+            ):
                 self.assertEqual(cs.jobs({**env, "XT_JOBS": "2"}, "fb"), "2")
 
     def test_nested_job_passes_owner_and_marker_to_children(self):
@@ -626,7 +629,10 @@ class RegistryCliTest(unittest.TestCase):
             rc, out, err = self.main("registry", "status")
             self.assertEqual(rc, 0, err)
         self.assertEqual((self.tray / reg.HEADER).stat().st_mode & 0o777, 0o600)
-        with mock.patch.object(os, "sched_getaffinity", return_value={0, 1, 2, 3}):  # không phụ thuộc số lõi máy
+        with (  # không phụ thuộc số lõi máy hay hạn mức cgroup (container --cpus=1)
+            mock.patch.object(os, "sched_getaffinity", return_value={0, 1, 2, 3}),
+            mock.patch.object(cs, "quota", return_value=None),
+        ):
             self.assertEqual(cs.jobs({**self.env, "XT_JOBS": "2"}, "fb"), "2")
 
     def test_status_fence_unfence_and_corrupt(self):

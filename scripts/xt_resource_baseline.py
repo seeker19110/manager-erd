@@ -83,7 +83,7 @@ def cgroup_quota(path: str, read: Reader) -> float | None:
     try:
         quota, period = read(f"/sys/fs/cgroup{path}/cpu.max").split()
         return int(quota) / int(period)
-    except (OSError, ValueError):
+    except (OSError, ValueError, ZeroDivisionError):
         return None
 
 
@@ -94,6 +94,8 @@ def cgroup_cpus(read: Reader = read_text) -> float | str:
         line = next(ln for ln in read("/proc/self/cgroup").splitlines() if ln.startswith("0::"))
         path = line[3:].strip().rstrip("/")
     except (OSError, StopIteration):
+        path = ""
+    if ".." in path.split("/"):  # không đọc ra ngoài cgroupfs
         path = ""
     quotas: list[float] = []
     while True:
@@ -142,28 +144,36 @@ def host_info(read: Reader = read_text) -> dict[str, Any]:
 
 
 TRAY_ENV: Final = ("XT_CPU_SHARE", "XT_CPU_RESERVE", "XT_CPU_SLOTS", "XT_JOBS", "CI")
-POWER_NAMES: Final = ("AC", "AC0", "AC1", "ACAD", "ADP1")
+POWER_DIR: Final = "/sys/class/power_supply"
 
 
-def power_online(read: Reader = read_text) -> bool | str:
-    """Có cắm nguồn ngoài không (`/sys/class/power_supply/<AC>/online`); không đọc được → `unknown`."""
-    for name in POWER_NAMES:
+def power_online(read: Reader = read_text, ls: Listing = os.listdir) -> bool | str:
+    """Có nguồn ngoài nào đang cắm không: nguồn `type` = `Mains` (kể cả USB-C) nào `online` = 1; không có nguồn
+    Mains đọc được → `unknown`."""
+    try:
+        names = sorted(ls(POWER_DIR))
+    except OSError:
+        return UNKNOWN
+    online: list[bool] = []
+    for name in names:
         try:
-            return read(f"/sys/class/power_supply/{name}/online").strip() == "1"
+            if read(f"{POWER_DIR}/{name}/type").strip() == "Mains":
+                online.append(read(f"{POWER_DIR}/{name}/online").strip() == "1")
         except OSError:
             continue
-    return UNKNOWN
+    return any(online) if online else UNKNOWN
 
 
-def conditions(env: Mapping[str, str], read: Reader = read_text) -> dict[str, Any]:
+def conditions(env: Mapping[str, str], read: Reader = read_text, ls: Listing = os.listdir) -> dict[str, Any]:
     """Điều kiện đo ảnh hưởng số: biến khay CPU (`unset` nếu không đặt) và nguồn điện; xung nhịp không có ở WSL2."""
-    return {"tray_env": {k: env.get(k, "unset") for k in TRAY_ENV}, "power_online": power_online(read)}
+    return {"tray_env": {k: env.get(k, "unset") for k in TRAY_ENV}, "power_online": power_online(read, ls)}
 
 
 def redacted_command(argv: Sequence[str]) -> list[str]:
-    """argv đã che bí mật. Che trên chuỗi đã nối để cờ và giá trị đứng ở hai phần tử (`--password x`) cũng khớp mẫu;
+    """argv đã che bí mật, hai lượt: từng phần tử trước (giá trị trong nháy có khoảng trắng chỉ che đúng khi chưa bị
+    `shlex.join` bọc thêm nháy), rồi chuỗi đã nối để cờ và giá trị đứng ở hai phần tử (`--password x`) cũng khớp mẫu;
     chuỗi che không tách lại được thì ghi nguyên chuỗi che làm một phần tử."""
-    joined = xt.redact(shlex.join(argv))
+    joined = xt.redact(shlex.join([xt.redact(arg) for arg in argv]))
     try:
         return shlex.split(joined)
     except ValueError:
@@ -325,11 +335,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     errors = validate_manifest(manifest)
     for err in errors:
         print(f"LỖI: {err}", file=sys.stderr)
-    if errors:
-        return 1  # không ghi tệp: manifest không hợp lệ không được thành baseline
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    return 0
+    # manifest không hợp lệ không được thành baseline: ghi sang `<out>.invalid` để không mất các mẫu đã đo (có thể
+    # hàng chục phút) và còn dữ liệu tìm nguyên nhân
+    target = args.out.with_name(args.out.name + ".invalid") if errors else args.out
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return 1 if errors else 0
 
 
 if __name__ == "__main__":

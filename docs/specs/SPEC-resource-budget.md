@@ -191,7 +191,7 @@ Không kết luận chỉ từ CPU bận hơn. Lợi ích nằm trong nhiễu �
 - (T-5240) Given hồ sơ chỉ 2 mẫu, Then `confidence` không phải `high`, chính sách dùng biên bảo thủ.
 - (T-5240) Given job RAM lớn chờ quá ngưỡng aging, When job nhỏ tới liên tục, Then dừng backfill có thể trì hoãn việc giải
   phóng RAM cho job lớn; job vượt tổng capacity báo không khả thi.
-- (T-5241) Given đo baseline trên 1/2/3/4 CPU, Then manifest ghi `schema`, SHA, host, toolchain, công thức và grant applied
+- (T-5241) Given đo baseline trên 4 CPU và máy lớn (D-680: bỏ 1/2/3, chủ dự án 2026-12-01), Then manifest ghi `schema`, SHA, host, toolchain, công thức và grant applied
   thật; số không quan sát được ghi `unknown`.
 - (T-5241) Given lượt có chờ mạng trong setup, Then thời gian chờ mạng tách riêng khỏi compute.
 - (T-5242) Given C = 4 và hai phiên có chuỗi nặng READY, Then đúng một chuỗi chạy với entitlement 4; chuỗi kia QUEUED.

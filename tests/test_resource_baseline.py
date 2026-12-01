@@ -72,6 +72,19 @@ class GrantTests(unittest.TestCase):
         self.assertEqual(rb.cgroup_cpus(fake_reader({"/sys/fs/cgroup/cpu.max": "max 100000\n"})), rb.UNKNOWN)
         self.assertEqual(rb.cgroup_cpus(fake_reader({})), rb.UNKNOWN)
 
+    def test_cgroup_zero_period_is_unknown_not_crash(self) -> None:
+        self.assertEqual(rb.cgroup_cpus(fake_reader({"/sys/fs/cgroup/cpu.max": "100 0\n"})), rb.UNKNOWN)
+
+    def test_cgroup_path_with_dotdot_reads_only_root(self) -> None:
+        read = fake_reader(
+            {
+                "/proc/self/cgroup": "0::/../../a\n",
+                "/sys/fs/cgroup/../../a/cpu.max": "100000 100000\n",
+                "/sys/fs/cgroup/cpu.max": "200000 100000\n",
+            }
+        )
+        self.assertEqual(rb.cgroup_cpus(read), 2.0)
+
     def test_applied_grant_counts_affinity(self) -> None:
         with mock.patch.object(os, "sched_getaffinity", return_value={0, 1, 2}):
             grant = rb.applied_grant(fake_reader({}))
@@ -108,12 +121,26 @@ class HostTests(unittest.TestCase):
 
 
 class ConditionTests(unittest.TestCase):
-    def test_power_online_reads_first_present_supply(self) -> None:
-        self.assertIs(rb.power_online(fake_reader({"/sys/class/power_supply/AC1/online": "1\n"})), True)
-        self.assertIs(rb.power_online(fake_reader({"/sys/class/power_supply/AC/online": "0\n"})), False)
+    def test_power_online_any_mains_supply_online(self) -> None:
+        files = {
+            "/sys/class/power_supply/AC/type": "Mains\n",
+            "/sys/class/power_supply/AC/online": "0\n",
+            "/sys/class/power_supply/ucsi-source-psy-1/type": "Mains\n",  # USB-C
+            "/sys/class/power_supply/ucsi-source-psy-1/online": "1\n",
+            "/sys/class/power_supply/BAT1/type": "Battery\n",
+        }
+        names = ["BAT1", "AC", "ucsi-source-psy-1"]
+        self.assertIs(rb.power_online(fake_reader(files), lambda _: names), True)
+        self.assertIs(rb.power_online(fake_reader(files), lambda _: ["AC", "BAT1"]), False)
 
-    def test_power_online_unknown_without_supply(self) -> None:
-        self.assertEqual(rb.power_online(fake_reader({})), rb.UNKNOWN)
+    def test_power_online_unknown_without_mains_supply(self) -> None:
+        self.assertEqual(rb.power_online(fake_reader({}), lambda _: ["AC1"]), rb.UNKNOWN)  # không đọc được type
+        self.assertEqual(rb.power_online(fake_reader({}), lambda _: []), rb.UNKNOWN)
+
+        def boom(_: str) -> list[str]:
+            raise OSError
+
+        self.assertEqual(rb.power_online(fake_reader({}), boom), rb.UNKNOWN)
 
     def test_conditions_mark_unset_tray_env(self) -> None:
         got = rb.conditions({"XT_CPU_SHARE": "off"}, fake_reader({}))
@@ -273,6 +300,18 @@ class ManifestTests(unittest.TestCase):
         self.assertNotIn("pw12345", json.dumps(got))
         self.assertEqual(got[0], "true")
 
+    def test_quoted_values_with_spaces_stay_redacted(self) -> None:
+        cases = [
+            ["sh", "-c", "API_KEY='abc defghi' make test"],
+            ["tool", "api_key='abc defghi'"],
+            ["tool", "secret: 'it\"s hiddenTail'"],
+        ]
+        for argv in cases:
+            with self.subTest(argv=argv):
+                text = json.dumps(rb.redacted_command(argv))
+                self.assertNotIn("defghi", text)
+                self.assertNotIn("hiddenTail", text)
+
     def test_unsplittable_redaction_keeps_one_masked_item(self) -> None:
         with mock.patch.object(xt, "redact", return_value='echo "unbalanced ***'):
             self.assertEqual(rb.redacted_command(["echo", "x"]), ['echo "unbalanced ***'])
@@ -306,9 +345,10 @@ class CliTests(unittest.TestCase):
             with mock.patch.object(sys, "stderr"):
                 code = rb.main(["--label", "x", "--out", str(out), "cmd"])
             self.assertFalse(out.exists())
+            self.assertTrue(out.with_name("m.json.invalid").exists())
         self.assertEqual(code, 1)
 
-    def test_failing_command_writes_no_manifest(self) -> None:
+    def test_failing_command_keeps_samples_only_as_invalid(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "m.json"
             with mock.patch.object(sys, "stderr"):
@@ -328,6 +368,8 @@ class CliTests(unittest.TestCase):
                 )
             self.assertEqual(code, 1)
             self.assertFalse(out.exists())
+            invalid = json.loads(out.with_name("m.json.invalid").read_text(encoding="utf-8"))
+            self.assertEqual(invalid["samples"][0]["exit_code"], 3)
 
     def test_script_runs_under_isolated_mode(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
