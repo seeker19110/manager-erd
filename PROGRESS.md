@@ -34,7 +34,8 @@
 - Coverage cục bộ < 100 % khi `coverage` cài ở site người dùng: hook chạy `python3 -I` nên tiến trình con không được đo — CI là cổng coverage (đo 2026-11-05).
 
 ## Bàn giao phiên
-- 2026-12-01: **3.39.0 đã phát hành** (tag `v3.39.0` ở `943ba624`, #972–#974, D-679; `release-tag.yml` tự chạy sau merge chữ ký). Audit delta bốn lô: 0 🔴, 🟠 639/640/641/645 sửa ở #971, 642 và 🟢 634/635/637/643 chấp nhận hạn 2027-01-21 (D-678). Kế: T-5241…T-5244 (D-680…682). `loop` BLOCKED: người `unblock`/`resolve`.
+- 2026-12-03: #1011 kẹt check CodeQL. Nhánh cục bộ chờ PR: `fix/redact-context-paths`, `research/uacm-cache-sample-t5224`, `docs/spec-host-capability-t5220`.
+- 2026-12-01: **3.39.0 đã phát hành** (tag `v3.39.0` ở `943ba624`, D-679). Audit delta: nợ chấp nhận hạn 2027-01-21 (D-678). Kế: T-5241…T-5244 (D-680…682). `loop` BLOCKED: người `unblock`/`resolve`.
 - Mốc `main` `6c7ce823` (#979). Mở: AUD-HAR-541, 567/568, 581.
 - Cắt bản: CPython 3.15.2 (`dev-task.sh bootstrap`, `XT_PYTHON`); ký bằng `python3 scripts/xt.py release-sign --note …`. "Tiếp tục": đọc [sổ audit](docs/ops/AUDIT-STATUS.md) và CHANGELOG.
 - Container mới: `scripts/dev-task.sh setup`; trước khi đẩy `gate-fast`, CI là cổng đầy đủ. Gate cục bộ: `coverage` và `pip` phải ở site-packages của `python3` (hook chạy `python3 -I`) — venv đầu PATH; G7 cần `fetch --unshallow --tags`; `release-check` chạy ở worktree sạch.
