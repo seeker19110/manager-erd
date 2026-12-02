@@ -262,5 +262,96 @@ class TildeUserTest(unittest.TestCase):
             self.assertEqual(policy("rm -rf ~nouser/x")["decision"], "")
 
 
+class FinderToolsTest(unittest.TestCase):
+    """T-2812: `bfs`/`gfind` dùng luật find; `fd`/`fdfind -x/-X/--exec[-batch]` viết lại thành `find ĐÍCH -exec …`
+    (D-153: đích chạm gốc/`.git`/hệ thống mà lệnh con xoá/ghi → chặn; thư mục con → cho chạy như find)."""
+
+    def test_guard_finder_wipes_denied(self):
+        for cmd in (
+            f"bfs {R} -delete",
+            f"gfind {R} -delete",
+            f"/usr/local/bin/gfind {R} -exec rm -rf {{}} +",
+            f"bfs {R}/.git -delete",
+            "gfind -L . -delete",
+            f"fd . {R} -X rm -rf",
+            "fd -X rm -rf",
+            "fd -e pyc -X rm",
+            "fd -x rm -rf {} \\;",
+            f"fdfind . {R} --exec-batch rm -rf",
+            f"fd --exec rm {{}} . {R}",
+            f"fd --exec=rm . {R}",
+            f"fd -X=rm . {R}",
+            f"fd -uX rm . {R}",
+            f"fd -Xrm . {R}",
+            f"fd -x rm {{//}} \\; . {R}",
+            f"fd --search-path {R} -X rm",
+            f"fd --base-directory {R} . -X rm",
+            f"fd . {R}/.git -X rm",
+            "fd . / -X rm -rf",
+            "fd . ~ -X shred -u",
+            "fd -e pyc -X rm -- . /",
+            f"fd . {R} -X unlink",
+            f"fd . {R} -X chmod 777",
+            "cd / && fd . -X rm",
+            f"nohup fd . {R} -X rm",
+            f"uv run fd . {R} -X rm",
+            f"fd . sub -X rm; fd . {R} -X rm",
+            f"bash -c 'fd . {R} -X rm'",
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(policy(cmd, R)["decision"], "deny")
+
+    def test_guard_finder_not_overblocked(self):
+        for cmd in (
+            "bfs . -name '*.o' -print",
+            "gfind . -name x -print",
+            "gfind sub -name x -delete",
+            "fd pattern",
+            f"fd -H . {R}",
+            f"fd . {R} -X cat",
+            f"fd -t f . {R} -X wc -l",
+            f"fd . {R} -x echo",
+            "fd . sub -X rm",
+            "fd -e pyc -d 2 -E node_modules . sub -X rm",
+            "fd --extension=pyc x sub --exec rm {} \\;",
+            "fd -tf -j4 --and foo . sub -X rm",
+            "fd --base-directory sub . -X rm",
+            "fd -x",
+            "fd -e",
+            "X=1",
+            "echo fd -X rm",
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(policy(cmd, R)["decision"], "")
+
+    def test_guard_finder_asks_keep_old_budget(self):
+        """Câu hỏi của bản viết lại (gắn `FD_TAG`) không che mã BUDGET cũ: base chặn thô, nhánh không được thành hỏi."""
+        cmd = "fd . -x sh -c 'rm -rf \"$1\"' _ {}"
+        for pol in ("", "strict"):
+            with mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": R, "XT_GUARD_POLICY": pol}):
+                res = guard.bash_decision(cmd, R, f"{R}/scripts")
+                push = guard.bash_decision("fd . -x git push --force origin main", R, f"{R}/scripts")
+            with self.subTest(policy=pol):
+                self.assertEqual((res["decision"], res.get("code")), ("deny", "BUDGET"))
+                self.assertEqual(push["decision"], "deny")  # fd vẫn quét hậu tố như lệnh lạ (`_unmodelled_runner`)
+
+    def test_guard_fd_as_find_argv(self):
+        def conv(cmd: str) -> list[str]:
+            return [str(t) for t in guard._fd_as_find(cmd.split())]
+
+        self.assertEqual(conv("pattern"), [])
+        self.assertEqual(conv("-x"), [])
+        self.assertEqual(conv("-X rm"), ["find", ".", "-exec", "rm", "{}", ";"])
+        self.assertEqual(conv("pyc a b -x rm {/.} ;"), ["find", "a", "b", "-exec", "rm", "{}", ";"])
+        # chỗ giữ nằm trong từ: fd không nối đường vào cuối; `;` kết thúc lệnh con, sau đó lại là đối số của fd
+        self.assertEqual(conv("-x mv {}.bak x ; p d"), ["find", "d", "-exec", "mv", "{}.bak", "x", ";"])
+        self.assertEqual(
+            conv("--base-directory /b . c --exec-batch=rm -f"), ["find", "/b/c", "-exec", "rm", "-f", "{}", ";"]
+        )
+        self.assertEqual(conv("--search-path=s -epyc -d 2 -X rm"), ["find", "s", "-exec", "rm", "{}", ";"])
+        self.assertEqual(conv("-X rm -- p -x"), ["find", ".", "-exec", "rm", "--", "p", "-x", "{}", ";"])  # hết `;`
+        self.assertEqual(conv("-X rm ; -- p -x"), ["find", "-x", "-exec", "rm", "{}", ";"])  # sau `--`: vị trí
+
+
 if __name__ == "__main__":
     unittest.main()

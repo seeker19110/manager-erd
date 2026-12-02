@@ -6879,7 +6879,8 @@ def _argv_shell_check(
 def _new_fence_ask(ask: str) -> bool:
     """Nhận câu hỏi của AUD-SEC-988/989/990 và AUD-HAR-573 để giữ mã BUDGET cũ."""
     fence = FENCE_WHY.split("(", 1)[0]
-    new = FENCE_NEW_TAG in ask or FENCE_EXTRACT_TAG in ask or ask.startswith(CLI_CACHE_WHY.split("(", 1)[0])
+    tags = (FENCE_NEW_TAG, FENCE_EXTRACT_TAG, FD_TAG)  # FD_TAG: câu hỏi của bản viết lại fd/bfs/gfind (T-2812)
+    new = any(t in ask for t in tags) or ask.startswith(CLI_CACHE_WHY.split("(", 1)[0])
     return new or fence in ask and any(d in ask for d in ADAPTER_FENCE_DIRS)
 
 
@@ -8109,19 +8110,8 @@ def _strip_prefixes(
 
 # T-3955 B3: đang quét lệnh ở máy xa/container (F8) — `sudo`/`doas` là trình bọc; luật chỉ của máy dev không áp.
 REMOTE_SCAN: contextvars.ContextVar[bool] = contextvars.ContextVar("REMOTE_SCAN", default=False)
-SUDO_VALUE_FLAGS = frozenset("-u -g -C -D -h -p -r -t -U -T -R".split()) | {
-    "--user",
-    "--group",
-    "--close-from",
-    "--chdir",
-    "--host",
-    "--prompt",
-    "--role",
-    "--type",
-    "--other-user",
-    "--command-timeout",
-    "--chroot",
-}
+SUDO_VALUE_FLAGS = frozenset("-u -g -C -D -h -p -r -t -U -T -R --user --group --close-from --chdir --host".split())
+SUDO_VALUE_FLAGS |= frozenset("--prompt --role --type --other-user --command-timeout --chroot".split())
 
 
 def _skip_sudo_args(a: List[str]) -> None:
@@ -11118,16 +11108,8 @@ def _drop_redirects(args: List[str]) -> List[str]:
 # Bảng popt của rsync (options.c, RsyncProject/rsync master, đọc 2026-11-04): chữ ngắn ăn giá trị `@BMTef`, tên dài bắt
 # buộc giá trị dưới đây; popt KHÔNG nhận tên viết tắt (popt.c `longOptionStrcmp` so cả độ dài) — AUD-SEC-476: bảng cờ
 # của ssh (`-P -p -l -o -i -F -J` ăn giá trị) từng nuốt nguồn và làm mất đích.
-RSYNC_LONG_VALUE: Tuple[str, ...] = (
-    "address",
-    "backup-dir",
-    "block-size",
-    "bwlimit",
-    "cc",
-    "checksum-choice",
-    "checksum-seed",
-    "chmod",
-)
+RSYNC_LONG_VALUE: Tuple[str, ...] = ("address", "backup-dir", "block-size", "bwlimit", "cc", "checksum-choice")
+RSYNC_LONG_VALUE += ("checksum-seed", "chmod")
 RSYNC_LONG_VALUE += ("chown", "compare-dest", "compress-choice", "compress-level", "compress-threads", "config")
 RSYNC_LONG_VALUE += ("confine-root", "contimeout", "copy-as", "copy-dest", "debug", "dparam", "early-input", "exclude")
 RSYNC_LONG_VALUE += ("exclude-from", "files-from", "filter", "groupmap", "iconv", "include", "include-from", "info")
@@ -13814,18 +13796,8 @@ NODE_VALUE_FLAGS: Tuple[str, ...] = (
     "--include",
 )
 NODE_VALUE_FLAGS += ("--loglevel", "--reporter", "--workspace", "--tag", "--save-prefix")
-PIP_VALUE_FLAGS: Tuple[str, ...] = (
-    "-r",
-    "--requirement",
-    "-c",
-    "--constraint",
-    "-e",
-    "--editable",
-    "-t",
-    "--target",
-    "-i",
-    "-f",
-)
+PIP_VALUE_FLAGS: Tuple[str, ...] = ("-r", "--requirement", "-c", "--constraint", "-e", "--editable", "-t", "--target")
+PIP_VALUE_FLAGS += ("-i", "-f")
 PIP_VALUE_FLAGS += ("--index-url", "--extra-index-url", "--find-links", "--python", "-p", "--platform", "--root")
 PKG_VALUE_FLAGS: Dict[str, Tuple[str, ...]] = {
     "npm": (*NODE_VALUE_FLAGS, "-w"),
@@ -16850,16 +16822,8 @@ def _py_archive(args: List[str]) -> Tuple[List[str], List[str]]:
 
 # jar của JDK (`jar --help`, JDK 21): cụm đầu (có hay không `-`) là kiểu cũ (`xf a.jar`, `-cvfm a m`); sau đó kiểu GNU
 # (`-x -f a`, `--file=a`), tên dài không viết tắt; chế độ ở MỌI token (`jar -v -x -f a` — AUD-SEC-473).
-JAR_LONG_VALUE: Tuple[str, ...] = (
-    "file",
-    "generate-index",
-    "main-class",
-    "manifest",
-    "release",
-    "module-version",
-    "hash-modules",
-)
-JAR_LONG_VALUE += ("module-path", "date", "dir")
+JAR_LONG_VALUE: Tuple[str, ...] = ("file", "generate-index", "main-class", "manifest", "release", "module-version")
+JAR_LONG_VALUE += ("hash-modules", "module-path", "date", "dir")
 JAR_OPTS: OptTable = ("Cefimp", (), JAR_LONG_VALUE, False)
 
 
@@ -16898,17 +16862,8 @@ def _ar_archive(args: List[str]) -> List[str]:
 
 # GNU cpio (src/main.c, argp + ARGP_IN_ORDER): chữ ngắn ăn giá trị, mọi tên dài (viết tắt được) — chữ `t` trong
 # `-idHtar` là giá trị của `-H`, không phải liệt kê (AUD-SEC-468); `-iD D`, `--dir=D`, `--ext` (AUD-SEC-477).
-CPIO_LONG_VALUE: Tuple[str, ...] = (
-    "block-size",
-    "directory",
-    "file",
-    "format",
-    "io-size",
-    "message",
-    "owner",
-    "pattern-file",
-)
-CPIO_LONG_VALUE += ("rename-batch-file", "rsh-command", "warning")
+CPIO_LONG_VALUE: Tuple[str, ...] = ("block-size", "directory", "file", "format", "io-size", "message", "owner")
+CPIO_LONG_VALUE += ("pattern-file", "rename-batch-file", "rsh-command", "warning")
 _CPIO_FLAGS = "absolute-filenames append create debug dereference device-independent dot extract force-local help"
 _CPIO_FLAGS += " ignore-devno link list make-directories no-absolute-filenames no-preserve-owner nonmatching null"
 _CPIO_FLAGS += " numeric-uid-gid only-verify-crc pass-through preserve-modification-time quiet rename renumber-inodes"
@@ -16989,23 +16944,9 @@ def _archive_outputs(name: str, args: List[str]) -> List[str]:
 
 # Info-ZIP zip 3.0 (`zip -h2`): tuỳ chọn là cả token (`-tt`, `-ds`), các tuỳ chọn ăn giá trị dưới; toán hạng đầu là
 # archive, `-O`/`--out` là tệp ra.
-ZIP_VALUE_OPTS: Tuple[str, ...] = (
-    "-b",
-    "-n",
-    "-t",
-    "-tt",
-    "-P",
-    "-Z",
-    "-s",
-    "-ds",
-    "-O",
-    "-TT",
-    "-lf",
-    "--out",
-    "--temp-path",
-)
-ZIP_VALUE_OPTS += ("--password", "--suffixes", "--compression-method", "--split-size", "--from-date", "--before-date")
-ZIP_VALUE_OPTS += ("--unzip-command", "--logfile-path", "--output-file")
+ZIP_VALUE_OPTS: Tuple[str, ...] = ("-b", "-n", "-t", "-tt", "-P", "-Z", "-s", "-ds", "-O", "-TT", "-lf", "--out")
+ZIP_VALUE_OPTS += ("--temp-path", "--password", "--suffixes", "--compression-method", "--split-size", "--from-date")
+ZIP_VALUE_OPTS += ("--before-date", "--unzip-command", "--logfile-path", "--output-file")
 
 
 def _merge_renamed(n: List[str]) -> bool:
@@ -17021,15 +16962,9 @@ def _merge_renamed(n: List[str]) -> bool:
 # tiền tố của đúng một tên: `--dir=` = `--directory=`, `--ge` = `--get`; mơ hồ như `--fil` thì tar báo lỗi) và tên bắt
 # buộc giá trị (`--exclude -O` là mẫu `-O`, không phải ra stdout — AUD-SEC-471). Kiểu cũ `xfC a d`: `_old_style`.
 TAR_SHORT_VALUE = "bCfFgHIKLNTVX"
-TAR_LONG_VALUE: Tuple[str, ...] = (
-    "add-file",
-    "after-date",
-    "blocking-factor",
-    "checkpoint-action",
-    "directory",
-    "exclude",
-)
-TAR_LONG_VALUE += ("exclude-from", "exclude-ignore", "exclude-ignore-recursive", "exclude-tag", "exclude-tag-all")
+TAR_LONG_VALUE: Tuple[str, ...] = ("add-file", "after-date", "blocking-factor", "checkpoint-action", "directory")
+TAR_LONG_VALUE += ("exclude", "exclude-from", "exclude-ignore", "exclude-ignore-recursive", "exclude-tag")
+TAR_LONG_VALUE += ("exclude-tag-all",)
 TAR_LONG_VALUE += ("exclude-tag-under", "file", "files-from", "format", "group", "group-map", "hole-detection")
 TAR_LONG_VALUE += ("index-file", "info-script", "label", "level", "listed-incremental", "mode", "mtime")
 TAR_LONG_VALUE += ("new-volume-script", "newer", "newer-mtime", "no-quote-chars", "owner", "owner-map", "pax-option")
@@ -20455,7 +20390,7 @@ RUNNER_SUFFIXES = 12  # số hậu tố đối số tối đa mỗi lệnh (ch�
 # trình bọc nào đó) hay trình chạy gói (`uv run`, `poetry run`…) mà đối số có từ là tên lệnh có luật chạy được
 # (`_exec_trigger`) → phần từ từ ĐẦU TIÊN đó quét như một lệnh (chuỗi lệnh trong nháy chỉ ở trình bọc đã biết —
 # `RUNNERS`). Chặt: chữ dữ liệu trùng tên lệnh (`apt install git`) chỉ thêm một lượt quét vô hại.
-EXEC_TRIGGER_NAMES = frozenset({"git", "gh", "rm", "xt.py", "eval", "sudo", "doas", "env", "find", "dd", "shred"})
+EXEC_TRIGGER_NAMES = frozenset("git gh rm xt.py eval sudo doas env find dd shred bfs gfind fd fdfind".split())
 PROGRAM_NAME_RE = re.compile(r"[A-Za-z_][\w.+-]*")
 SHELL_JOIN_RUNNERS = frozenset({"watch"})  # chạy `sh -c "<đối số nối bằng khoảng trắng>"` (procps watch, không `-x`)
 
@@ -20540,7 +20475,7 @@ def _unmodelled_runner(words: List[str]) -> bool:
     nhánh luật theo tên. Chỉ tên dạng tên chương trình: dấu/số đứng đầu (`:::` của `parallel`, `5` sau `timeout $X`) là
     dữ liệu hay từ guard đã xử lý ở luật khác."""
     name = posixpath.basename(_dequote(words[0])) if words else ""
-    if name in PKG_WRAPPERS or name in GATE_RUNNERS:
+    if name in PKG_WRAPPERS or name in GATE_RUNNERS or name in ("bfs", "gfind", "fd", "fdfind"):  # T-2812: như cũ
         return True
     ruled = name in _GATE_BRANCHED or name in BASH_BUILTINS or bool(INTERP_RE.fullmatch(name))
     plausible = bool(PROGRAM_NAME_RE.fullmatch(name))
@@ -22469,7 +22404,7 @@ _GATE_BRANCHED: FrozenSet[str] = frozenset(
     # Review #526: `m4` (`_is_m4`), `mkfs` (`GLOB_COMMANDS` định nghĩa sau), `for` (`_argv_split_trigger`), `alias`
     # (`_alias_rule` khớp mẫu `_may_be_alias`). Từ khoá shell (`SHELL_KEYWORDS`: `if then else elif while until do !`)
     # không thuộc tập: `_strip_prefixes` bỏ chúng trước khi lấy tên nên cổng không bao giờ gặp chúng làm tên lệnh.
-    + "m4 mkfs for alias mktemp".split()
+    + "m4 mkfs for alias mktemp bfs gfind fd fdfind".split()  # T-2812: `_finder_scripts`
     + "doctl heroku http https xh xhs stripe twilio sendmail msmtp ssmtp swaks mail mailx mutt s-nail man".split()  # T-3952
     + "autossh curlie sponge dos2unix unix2dos mac2unix compress pigz".split()  # T-3954 (R2, R3, B3)
     # T-3951: tên luật đọc-chỉ của `_fence_reader`/`FD_DATA_OK` (thuộc `GATE_PASSIVE`)
@@ -23907,6 +23842,58 @@ def _env_split_scripts(tokens: List[str]) -> List[str]:
     return out
 
 
+# T-2812 (D-155): `bfs`/`gfind` là find; `fd`/`fdfind -x/-X/--exec[-batch] LỆNH… [;]` chạy LỆNH trên kết quả dưới đích
+# tìm (đối số vị trí sau mẫu, `--search-path`, dưới `--base-directory`; không có → `.`) — viết lại cả lệnh thành
+# `find ĐÍCH… -exec LỆNH {} ;` rồi quét: luật find (D-153 gốc/`.git`, hệ thống) áp nguyên. fd không exec: chỉ liệt kê.
+FD_VALUE_SHORT, FD_HOLDERS, FD_TAG = "dEetcjSo", ("{}", "{/}", "{//}", "{.}", "{/.}"), "(T-2812)"
+FD_VALUE_LONG = "max-depth min-depth exact-depth exclude extension type color threads size changed-within owner and "
+FD_VALUE_LONG += "changed-before change-newer-than change-older-than newer older max-results path-separator batch-size "
+FD_VALUE_SET = frozenset((FD_VALUE_LONG + "format ignore-file search-path base-directory").split())
+
+
+def _fd_as_find(args: List[str]) -> List[str]:
+    """argv `find …` tương đương `fd ARGS` (cờ dài `=`/tách, cụm cờ ngắn `-uX`, giá trị dính `-xrm`); không exec → rỗng."""
+    pos: List[str] = []
+    execs: List[List[str]] = []
+    paths, a, base = list(pos), _drop_redirects(args), ""
+    while a:
+        t = str(a.pop(0))
+        if t == "--":
+            pos += [str(x) for x in a]
+            break
+        name, eq, val = t.partition("=") if t[:2] == "--" else (t, "", "")
+        k = next((i for i, c in enumerate(t[1:], 1) if c in FD_VALUE_SHORT + "xX"), 0) if t[:1] == "-" != t[1:2] else 0
+        rest = t[k + 1 :].removeprefix("=") if k else val
+        if name in ("--exec", "--exec-batch") or k and t[k] in "xX":
+            sub = list(itertools.takewhile(lambda s: str(s) != ";", a))
+            del a[: len(sub) + 1]
+            execs.append([rest, *sub] if rest or eq else sub)
+        elif k or name[2:] in FD_VALUE_SET:
+            v = rest if rest or eq else str(a.pop(0)) if a else ""
+            paths += [v] * (name == "--search-path")
+            base = v if name == "--base-directory" else base
+        elif t[:1] != "-":
+            pos.append(t)
+    roots = [posixpath.join(base, r) for r in paths + pos[1:] or ["."]]
+    subs = [[*s, "{}"] if not any(h in str(w) for w in s for h in FD_HOLDERS) else s for s in execs if s]
+    tail = [w for s in subs for w in ("-exec", *("{}" if x in FD_HOLDERS else x for x in s), LitWord(";"))]
+    return ["find", *roots, *tail] if subs else []
+
+
+def _finder_scripts(tokens: List[str]) -> List[str]:
+    """Cả lệnh với mỗi lệnh đơn `bfs`/`gfind`/`fd … -x` viết thành `find` (giữ `cd`, lệnh nối quanh nó)."""
+    out: List[str] = []
+    start = 0
+    for end in [i for i, t in enumerate(tokens) if _is_punct(t) and not _is_redirect(t)] + [len(tokens)]:
+        seg = tokens[start:end]
+        rest = _strip_prefixes(seg)
+        name = posixpath.basename(rest[0]) if rest else ""
+        new = _fd_as_find(rest[1:]) if name in ("fd", "fdfind") else ["find", *rest[1:]] * (name in ("bfs", "gfind"))
+        out += [_join_tokens([*tokens[:start], *seg[: len(seg) - len(rest)], *new, *tokens[end:]])] if new else []
+        start = end + 1
+    return out
+
+
 # F8: lệnh chạy ở máy xa/container (`ssh host …`, `docker|podman|nerdctl exec|run`, `kubectl exec`, `lxc|incus exec`,
 # `limactl shell`) quét bằng ĐỦ luật như shell lồng; chặn của nó thành câu hỏi mang `REMOTE_EXEC_MARK` (mã REMOTE_EXEC →
 # chặn ở chính sách mặc định). `ssh`: gốc giả không chứa gì (mọi đường dẫn là ngoài dự án). Container: gốc `/` như
@@ -24096,8 +24083,13 @@ def _t12_scan(
 ) -> str:
     """T-3952: bản viết lại cùng lệnh (REST GitHub → `gh api`, `env -S`) và lệnh ở máy xa/container."""
     built = _rest_gh_scripts(cmd, tokens) + _env_split_scripts(tokens)
-    return _scan_scripts(built, root, cwd, depth, asks, 0, budget, rewrites) or _remote_exec_scan(
-        tokens, depth, asks, budget
+    found: List[str] = []  # T-2812: câu hỏi của bản viết lại fd/bfs/gfind gắn `FD_TAG` — không che mã BUDGET cũ
+    why = _scan_scripts(_finder_scripts(tokens), root, cwd, depth, found, 0, budget, rewrites)
+    asks += [_copy_reason_code(f"{a} {FD_TAG}", a) for a in found]
+    return (
+        why
+        or _scan_scripts(built, root, cwd, depth, asks, 0, budget, rewrites)
+        or _remote_exec_scan(tokens, depth, asks, budget)
     )
 
 

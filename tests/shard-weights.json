@@ -347,6 +347,7 @@
  "tests.test_guard_corpus.GuardGaps341Test": 1.4,
  "tests.test_guard_corpus.GuardKnownGapsTest": 0.6,
  "tests.test_guard_corpus.GuardRemainingGapsTest": 2.8,
+ "tests.test_guard_d155.FinderToolsTest": 1.8,
  "tests.test_guard_d155.GlobCommandNameTest": 53.8,
  "tests.test_guard_d155.TildeUserTest": 0.7,
  "tests.test_guard_d503_invariant.D503InvariantTest": 91.6,
