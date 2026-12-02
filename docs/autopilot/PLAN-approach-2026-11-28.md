@@ -29,7 +29,7 @@
 
 ### Lát 4 — cửa vào cho người ngoài và ma trận host
 - [x] `T-5117` mẫu issue báo lỗi và đề xuất, song ngữ Anh và Việt; CONTRIBUTING thêm đoạn tiếng Anh ngắn trỏ tới luật hiện có (files: .github/ISSUE_TEMPLATE/, CONTRIBUTING.md; topo: parallel) — Gate: `python3 scripts/xt.py checks && python3 scripts/check-links.py`
-- [ ] `T-5118` README adapter cập nhật theo bản đối chiếu mục 4.2: phiên bản và ngày đọc, host nào đọc thẳng `.claude/skills`, mẫu OpenCode chỉ áp dụng cho dòng 1.x, Gemini CLI đổi đối tượng dùng (sau: T-5114; files: framework/templates/harness/README.md, CHANGELOG.md) — Gate: `python3 scripts/xt.py validate && python3 scripts/check-links.py`
+- [x] `T-5118` README adapter cập nhật theo bản đối chiếu mục 4.2: phiên bản và ngày đọc, host nào đọc thẳng `.claude/skills`, mẫu OpenCode chỉ áp dụng cho dòng 1.x, Gemini CLI đổi đối tượng dùng (sau: T-5114; files: framework/templates/harness/README.md, CHANGELOG.md) — Gate: `python3 scripts/xt.py validate && python3 scripts/check-links.py`
 - [ ] `T-5119` đọc nguyên văn tài liệu plugin OpenCode 2.x, ghi dữ kiện kèm ngày vào research, rồi thêm mẫu adapter cho dòng 2.x cạnh mẫu 1.x; bộ cài chọn mẫu theo cờ, không đoán phiên bản (sau: T-5118; files: research/, framework/templates/harness/, scripts/install.py, scripts/xt_adapter.py, tests/test_adapters.py, CHANGELOG.md; exec: deep) — Gate: `python3 -m unittest tests.test_adapters tests.test_install && python3 -m mypy --strict --python-version 3.13 scripts/install.py scripts/xt_adapter.py`
 
 ### Lát 5 — PROGRESS rộng hơn mà không mất phần cuối (chủ dự án hỏi 2026-11-28, D-652)
