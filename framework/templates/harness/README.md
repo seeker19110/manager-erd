@@ -38,6 +38,8 @@ Edit/Write hoặc chạy lại `install.py --harness`.
 
 ## Codex: skill và agent sinh từ `.claude/` (ADR-0082)
 
+**Gemini (ADR-0122):** `--harness gemini` cũng sinh gương skill `.agents/skills/<tên>/SKILL.md` (Gemini CLI đọc bí danh này, không đọc `.claude/skills`; đọc 2026-12-02), cùng luật hash, `kept-own` và symlink như Codex, nhưng không sinh `.codex/agents` hay `.codex/hooks.json`. `--harness codex,gemini` sinh mỗi tệp một lần; hash vẫn ở `codex_files`. Cursor, Copilot, OpenCode đọc thẳng `.claude/skills` nên không có gương.
+
 `--harness codex` ngoài `.codex/hooks.json` còn sinh, từ `.claude/` của dự án sau bước harness (nguồn duy nhất):
 `.agents/skills/<tên>/SKILL.md` — bản sao byte của skill khung; `.codex/agents/<tên>.toml` — `name`, `description`,
 `model_reasoning_effort` (từ `effort`), `developer_instructions` (thân tệp, giữ đường `.claude/…`), không `model` (agent

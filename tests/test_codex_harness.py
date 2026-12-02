@@ -765,7 +765,7 @@ class CodexInstallCasesTest(unittest.TestCase):
         self.assertEqual(self.plan()[".agents/skills/gate/SKILL.md"], "kept")
         entries = install.codex_plan(self.target, [{"path": rel, "action": "updated"}], ["codex"])
         self.assertEqual({e["path"]: e["action"] for e in entries}[".agents/skills/gate/SKILL.md"], "updated")
-        self.assertEqual(install.codex_plan(self.target, [], ["gemini"]), [])
+        self.assertEqual(install.codex_plan(self.target, [], ["cursor"]), [])
 
     def test_bad_manifest_shapes(self):
         manifest = self.target / install.MANIFEST_V2
@@ -779,8 +779,107 @@ class CodexInstallCasesTest(unittest.TestCase):
         self.assertEqual(doc["khác"], 1)  # giữ mọi khoá khác của manifest
         self.assertNotIn("b", doc["codex_files"])  # chỉ ghi đường của bộ sinh hiện tại
         before = manifest.read_bytes()
-        install.install_codex_harness(self.target, ["gemini"])  # không có codex: không đụng gì
+        install.install_codex_harness(self.target, ["cursor"])  # không host gương: không đụng gì
         self.assertEqual(manifest.read_bytes(), before)
+
+
+class GeminiSkillMirrorTest(unittest.TestCase):
+    """`--harness gemini` (ADR-0122, T-5114): chỉ gương skill `.agents/skills`, cùng luật hash/`kept-own`/symlink."""
+
+    def setUp(self):
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.target, self.outside = tmp / "proj", tmp / "outside"
+        self.outside.mkdir()
+        for d in ("skills", "agents"):
+            shutil.copytree(ROOT / ".claude" / d, self.target / ".claude" / d)
+
+    def run_hosts(self, hosts: list[str]) -> str:
+        err = io.StringIO()
+        with redirect_stderr(err):
+            install.install_codex_harness(self.target, hosts)
+        return err.getvalue()
+
+    def files(self, sub: str) -> set[str]:
+        root = self.target / sub
+        return (
+            {p.relative_to(self.target).as_posix() for p in root.rglob("*") if p.is_file()} if root.is_dir() else set()
+        )
+
+    def skill_paths(self) -> set[str]:
+        return {f".agents/skills/{p.parent.name}/SKILL.md" for p in SKILLS.glob("*/SKILL.md")}
+
+    def test_gemini_only_mirrors_skills_without_agents_or_hooks(self):
+        log = self.run_hosts(["gemini"])
+        self.assertEqual(self.files(".agents"), self.skill_paths())
+        for rel in self.skill_paths():
+            name = Path(rel).parent.name
+            self.assertEqual((self.target / rel).read_bytes(), (SKILLS / name / "SKILL.md").read_bytes())
+        self.assertFalse((self.target / ".codex").exists())
+        self.assertIn("skill mirror (.agents/skills) cho gemini", log)
+        self.assertNotIn("✓ codex:", log)
+        self.assertEqual(set(install.codex_recorded(self.target)), self.skill_paths())
+        self.assertNotIn("codex_models", install.load_manifest_doc(self.target))
+
+    def test_codex_and_gemini_same_as_codex_alone(self):
+        self.run_hosts(["codex"])
+        alone = {p: (self.target / p).read_bytes() for p in self.files(".agents") | self.files(".codex")}
+        shutil.rmtree(self.target / ".agents")
+        shutil.rmtree(self.target / ".codex")
+        log = self.run_hosts(["codex", "gemini"])
+        both = {p: (self.target / p).read_bytes() for p in self.files(".agents") | self.files(".codex")}
+        self.assertEqual(alone, both)
+        self.assertIn("✓ codex:", log)
+        self.assertIn("cho codex,gemini", log)
+
+    def test_gemini_then_codex_keeps_mirror_and_copies_agents(self):
+        self.run_hosts(["gemini"])
+        log = self.run_hosts(["codex"])
+        self.assertIn("kept", log)
+        self.assertTrue(any(p.startswith(".codex/agents/") for p in self.files(".codex")))
+        entries = install.codex_plan(self.target, [], ["codex"])
+        self.assertEqual({e["action"] for e in entries}, {"kept"})
+
+    def test_gemini_after_codex_keeps_agent_records(self):
+        self.run_hosts(["codex"])
+        before = install.codex_recorded(self.target)
+        self.run_hosts(["gemini"])
+        self.assertEqual(install.codex_recorded(self.target), before)
+
+    def test_no_gemini_later_leaves_files(self):
+        self.run_hosts(["gemini"])
+        before = install.codex_recorded(self.target)
+        self.assertEqual(self.run_hosts([]), "")
+        self.assertEqual(install.codex_recorded(self.target), before)
+        self.assertTrue(self.skill_paths() <= self.files(".agents"))
+
+    def test_project_edit_is_kept_with_proposal(self):
+        self.run_hosts(["gemini"])
+        mine = self.target / ".agents" / "skills" / "gate" / "SKILL.md"
+        mine.write_text("bản dự án sửa\n", encoding="utf-8")
+        src = self.target / ".claude" / "skills" / "gate" / "SKILL.md"
+        src.write_text(src.read_text(encoding="utf-8") + "thêm\n", encoding="utf-8")
+        self.assertIn(".xtemplates-new", self.run_hosts(["gemini"]))
+        self.assertEqual(mine.read_text(encoding="utf-8"), "bản dự án sửa\n")
+        self.assertTrue(mine.with_name("SKILL.md.xtemplates-new").is_file())
+
+    def test_symlinked_mirror_not_followed(self):
+        (self.target / ".agents").mkdir()
+        (self.target / ".agents" / "skills").symlink_to(self.outside, target_is_directory=True)
+        entries = install.codex_plan(self.target, [], ["gemini"])
+        self.assertTrue(entries)
+        self.assertFalse({e["action"] for e in entries} & {"copied", "updated"})
+        self.run_hosts(["gemini"])
+        self.assertEqual(list(self.outside.iterdir()), [])
+
+    def test_plan_lists_exactly_skill_paths_and_writes_nothing(self):
+        entries = install.codex_plan(self.target, [], ["gemini"])
+        self.assertEqual({e["path"] for e in entries}, self.skill_paths())
+        self.assertEqual({e["action"] for e in entries}, {"copied"})
+        self.assertFalse((self.target / ".agents").exists())
+        self.assertEqual(install.codex_plan(self.target, [], ["cursor"]), [])
+
+    def test_baseline_without_agents_has_only_skills(self):
+        self.assertEqual(set(install.codex_baseline(self.target, agents=False)), self.skill_paths())
 
 
 class SyncCodexTest(unittest.TestCase):
