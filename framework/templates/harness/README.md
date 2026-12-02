@@ -1,7 +1,7 @@
 ---
 title: Adapter hook cho công cụ agent khác
 kind: index
-updated: 2026-11-27
+updated: 2026-12-02
 ---
 
 # Adapter hook cho công cụ agent khác Claude Code (ADR-0064 lát B)
@@ -31,6 +31,26 @@ thật (2026-11-05: Codex CLI 0.147.0 có trên máy dev nhưng chạy nó tốn
 | [`copilot-xt.json`](copilot-xt.json) | `.github/hooks/xt.json` | `preToolUse` (lỗi = chặn, hết giờ = cho qua); Copilot cũng đọc `.claude/settings.json` — chạy hai lần, quyết định vẫn đúng |
 | [`grok-xt.json`](grok-xt.json) | `.grok/hooks/xt.json` | `PreToolUse` (chỉ deny tường minh chặn); matcher gồm tên thật `run_terminal_command`/`search_replace` (research §9) ngoài bí danh tên Claude — `write_file` vẫn chưa xác minh (2026-11-03); hook `.claude` cũng được nạp khi đã tin cậy |
 | [`opencode-xt.ts`](opencode-xt.ts) | `.opencode/plugins/xt.ts` | plugin `tool.execute.before`, `throw` khi deny; hook có thể không chạy ở `opencode run` (chưa xác minh bản 1.19.5) |
+
+## Ma trận host (T-5118; nguồn: bản đối chiếu host trong research của repo khung ngày 2026-11-28, mục 4.2, mức b; không đi theo vào dự án đích)
+
+Cột "Đã đọc" là bản và ngày. Ngày 2026-12-02 = tra lại hôm nay bằng `gh api repos/<chủ>/<repo>/releases` (bản phát hành GitHub, không phải gói npm) và README Gemini CLI qua `gh api …/readme`; ngày 2026-11-28 = lấy từ research, chưa tra lại. Cột hook và nơi đọc skill của mọi hàng lấy từ research, chưa tra lại hôm nay. Mọi host ngoài Claude Code vẫn **thử nghiệm** (chưa có payload thật, ADR-0064/0068).
+
+| Host | Đã đọc | Sự kiện chặn trước tool | Đọc gì của `.claude/` | Nơi đọc skill | Adapter |
+|---|---|---|---|---|---|
+| Claude Code | 2.1.332 (2026-11-28) | 34 sự kiện; hook lỗi không chặn nếu thiếu `onFailure: "block"` | — (host gốc) | `.claude/skills` | hỗ trợ |
+| Codex CLI | `rust-v0.173.0` (2026-12-02; research: 0.172.0) | `PreToolUse`; `ask` chưa hỗ trợ | không | `.agents/skills` (gương ADR-0082) | thử nghiệm |
+| Cursor | CLI 2026.11.19 (2026-11-28) | `preToolUse` (`deny`, `failClosed`) | `.claude/skills`, `.claude/agents`, hook `.claude/settings.json` | `.claude/skills` thẳng | thử nghiệm |
+| Copilot CLI | 1.0.118 (2026-12-02; research: 1.0.117) | `preToolUse`: lỗi = chặn, hết giờ = cho qua | `.claude/skills`, hook `.claude/settings.json`, `CLAUDE.md`, `AGENTS.md` | `.claude/skills` thẳng | thử nghiệm |
+| Gemini CLI | 0.71.1 (2026-12-02, phát hành 2026-11-24) | `BeforeTool` | không; `AGENTS.md` chỉ khi khai `context.fileName` | `.gemini/skills` hoặc `.agents/skills` (gương ADR-0122, T-5114) | thử nghiệm |
+| OpenCode | GitHub `v2.4.3` (2026-12-02); npm `opencode-ai` 1.19.6 (2026-11-28) | dòng 2.x: `ctx.tool.hook("execute.before", …)`; dòng 1.x: `"tool.execute.before"` | `.claude/skills`; `CLAUDE.md` khi thiếu `AGENTS.md` | `.claude/skills` thẳng | thử nghiệm, chỉ dòng 1.x |
+| Grok CLI | chưa tra lại | `PreToolUse` | hook `.claude` khi đã tin cậy | chưa xác minh | thử nghiệm |
+
+- **Skill:** Cursor, Copilot, OpenCode đọc thẳng `.claude/skills` nên không có gương; Codex và Gemini đọc `.agents/skills` do `install.py` sinh (mục dưới).
+- **OpenCode:** [`opencode-xt.ts`](opencode-xt.ts) viết theo API plugin dòng **1.x**; research ghi plugin V1 không chạy ở V2 (mức b, chưa đọc nguyên văn tài liệu). Dự án dùng OpenCode 2.x hiện **không** có guard qua adapter này tới khi làm xong `T-5119`.
+- **Gemini CLI đổi đối tượng dùng:** README dự án (đọc 2026-12-02) nói dành cho Gemini Code Assist Standard/Enterprise và Code Assist for GitHub; truy cập miễn phí và Google AI Pro/Ultra chuyển sang Antigravity CLI (`agy`) từ 2026-06-18. Antigravity CLI **chưa có adapter** ở khung; `gemini-settings.json` chỉ áp dụng cho `gemini`.
+- **Copilot cloud agent** chỉ đọc `.github/hooks/*.json` và coi `ask` là `deny` (research, chưa tra lại hôm nay).
+- **Còn mở:** hook có chạy ở chế độ không người (`-p`, `codex exec`, `opencode run`) hay không — tài liệu các host chưa nói.
 
 Tệp ở cột "Chép tới" (khi đã cài — tệp có thật; `.codex/hooks.json` luôn) là hàng rào như `.claude/settings.json`
 (AUD-SEC-987/989): Bash ghi/xoá/dời hay git lấy từ rev khác chỉ mục/HEAD → guard chặn (HOOK_BYPASS); sửa bằng
