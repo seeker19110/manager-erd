@@ -6529,15 +6529,8 @@ def _unittest_discovers(p: List[str]) -> bool:
 
 
 SCRIPT_VALUE_SHORT = "cEIOBTmo"  # util-linux script(1) 2.39: cờ ngắn ăn giá trị (`-c CMD`, `-E auto`, `-O f`…)
-SCRIPT_VALUE_LONG = (
-    "--echo",
-    "--log-in",
-    "--log-out",
-    "--log-io",
-    "--log-timing",
-    "--logging-format",
-    "--output-limit",
-)
+SCRIPT_VALUE_LONG: Tuple[str, ...] = ("--echo", "--log-in", "--log-out", "--log-io", "--log-timing")
+SCRIPT_VALUE_LONG += ("--logging-format", "--output-limit")
 
 
 def _script_c_commands(n: List[str]) -> Tuple[List[str], bool]:
@@ -13784,17 +13777,8 @@ WRAPPER_VALUE_FLAGS += ("--env-file", "--extra", "--group", "-c", "--call", "-e"
 # Cờ trình thông dịch ăn giá trị (`python3 -W ignore -m pip`); `-c` là mã nguồn — dừng ở đó như cũ.
 INTERP_VALUE_FLAGS = ("-W", "-X", "-Q")
 # Cờ ăn giá trị theo TỪNG trình quản lý (`-w` của npm là workspace, của pnpm là cờ boolean; `-r` của pip là file).
-NODE_VALUE_FLAGS: Tuple[str, ...] = (
-    "--filter",
-    "-F",
-    "-C",
-    "--dir",
-    "--prefix",
-    "--cwd",
-    "--registry",
-    "--omit",
-    "--include",
-)
+NODE_VALUE_FLAGS: Tuple[str, ...] = ("--filter", "-F", "-C", "--dir", "--prefix", "--cwd", "--registry", "--omit")
+NODE_VALUE_FLAGS += ("--include",)
 NODE_VALUE_FLAGS += ("--loglevel", "--reporter", "--workspace", "--tag", "--save-prefix")
 PIP_VALUE_FLAGS: Tuple[str, ...] = ("-r", "--requirement", "-c", "--constraint", "-e", "--editable", "-t", "--target")
 PIP_VALUE_FLAGS += ("-i", "-f")
@@ -14191,17 +14175,8 @@ def _sensitive_mount(spec: str, root: str = "") -> str:
 
 
 # `docker exec`/`docker compose exec|run`: cờ ăn giá trị trước tên container/dịch vụ (lệnh bên trong vẫn ra mạng thật).
-EXEC_VALUE_FLAGS: Tuple[str, ...] = (
-    "-u",
-    "--user",
-    "-w",
-    "--workdir",
-    "-e",
-    "--env",
-    "--env-file",
-    "--detach-keys",
-    "--entrypoint",
-)
+EXEC_VALUE_FLAGS: Tuple[str, ...] = ("-u", "--user", "-w", "--workdir", "-e", "--env", "--env-file", "--detach-keys")
+EXEC_VALUE_FLAGS += ("--entrypoint",)
 EXEC_VALUE_FLAGS += ("-v", "--volume", "-p", "--publish", "--name", "-l", "--label", "--index")
 COMPOSE_VALUE_FLAGS = ("-f", "--file", "-p", "--project-name", "--profile", "--env-file", "--project-directory")
 # `docker run|create` thêm cờ ăn giá trị trước image (để tìm đúng image rồi lệnh chạy trong container).
@@ -14790,28 +14765,13 @@ REDIRECTS = (">", ">>", ">|", "&>", "&>>", "<>")
 # `--target-directory D` — AUD-SEC-469), viết tắt mơ hồ xét mọi tên khớp (`_long_names`).
 _COPY_LONG = ("backup", "help", "no-target-directory", "suffix", "target-directory", "verbose", "version")
 _CP_MV = ("context", "debug", "force", "interactive", "no-clobber", "strip-trailing-slashes", "update")
-_CP_ONLY: Tuple[str, ...] = (
-    "archive",
-    "attributes-only",
-    "copy-contents",
-    "dereference",
-    "link",
-    "no-dereference",
-    "no-preserve",
-)
+_CP_ONLY: Tuple[str, ...] = ("archive", "attributes-only", "copy-contents", "dereference", "link", "no-dereference")
+_CP_ONLY += ("no-preserve",)
 _CP_ONLY += ("one-file-system", "parents", "preserve", "recursive", "reflink", "remove-destination", "sparse")
 _CP_ONLY += ("keep-directory-symlink",)
 _LN_ONLY = ("directory", "force", "interactive", "logical", "no-dereference", "physical", "relative", "symbolic")
-_INSTALL_ONLY: Tuple[str, ...] = (
-    "compare",
-    "context",
-    "debug",
-    "directory",
-    "group",
-    "mode",
-    "owner",
-    "preserve-context",
-)
+_INSTALL_ONLY: Tuple[str, ...] = ("compare", "context", "debug", "directory", "group", "mode", "owner")
+_INSTALL_ONLY += ("preserve-context",)
 _INSTALL_ONLY += ("preserve-timestamps", "strip", "strip-program", "unprivileged")
 _COPY_VAL = ("suffix", "target-directory")  # bắt buộc giá trị ở cả bốn lệnh
 COPY_OPT_TABLES: Dict[str, OptTable] = {
@@ -23845,7 +23805,16 @@ def _env_split_scripts(tokens: List[str]) -> List[str]:
 # T-2812 (D-155): `bfs`/`gfind` là find; `fd`/`fdfind -x/-X/--exec[-batch] LỆNH… [;]` chạy LỆNH trên kết quả dưới đích
 # tìm (đối số vị trí sau mẫu, `--search-path`, dưới `--base-directory`; không có → `.`) — viết lại cả lệnh thành
 # `find ĐÍCH… -exec LỆNH {} ;` rồi quét: luật find (D-153 gốc/`.git`, hệ thống) áp nguyên. fd không exec: chỉ liệt kê.
-FD_VALUE_SHORT, FD_HOLDERS, FD_TAG = "dEetcjSo", ("{}", "{/}", "{//}", "{.}", "{/.}"), "(T-2812)"
+# Review #994: `-C` = `--base-directory` (fd ≥ 10.4); `{/}`/`{/.}` là tên trơn → tương đối với thư mục đang đứng (đích `.`).
+# bfs trộn cờ/đích/biểu thức (đích sau biểu thức, `-f ĐÍCH`): mọi từ trần không phải giá trị của primary là đích.
+FD_VALUE_SHORT, FD_HOLDERS, FD_TAG = "dEetcjSoC", ("{}", "{/}", "{//}", "{.}", "{/.}"), "(T-2812)"
+BFS_VALUED = frozenset(
+    (
+        "-" + w
+        for w in "name iname path ipath wholename iwholename regex iregex lname ilname type xtype size perm".split()
+    )
+).union(("-" + w for w in "user group uid gid used links inum samefile maxdepth mindepth fstype context".split()))
+BFS_VALUED |= {"-" + w for w in "regextype fprint fprint0 fls printf limit D S f fprintf".split()}
 FD_VALUE_LONG = "max-depth min-depth exact-depth exclude extension type color threads size changed-within owner and "
 FD_VALUE_LONG += "changed-before change-newer-than change-older-than newer older max-results path-separator batch-size "
 FD_VALUE_SET = frozenset((FD_VALUE_LONG + "format ignore-file search-path base-directory").split())
@@ -23871,13 +23840,33 @@ def _fd_as_find(args: List[str]) -> List[str]:
         elif k or name[2:] in FD_VALUE_SET:
             v = rest if rest or eq else str(a.pop(0)) if a else ""
             paths += [v] * (name == "--search-path")
-            base = v if name == "--base-directory" else base
+            base = v if name == "--base-directory" or k and t[k] == "C" else base
         elif t[:1] != "-":
             pos.append(t)
-    roots = [posixpath.join(base, r) for r in paths + pos[1:] or ["."]]
+    bare = any(h in str(w) for s in execs for w in s for h in ("{/}", "{/.}"))  # tên trơn: thư mục đang đứng
+    roots = [posixpath.join(base, r) for r in paths + pos[1:] or ["."]] + ["."] * bare
     subs = [[*s, "{}"] if not any(h in str(w) for w in s for h in FD_HOLDERS) else s for s in execs if s]
     tail = [w for s in subs for w in ("-exec", *("{}" if x in FD_HOLDERS else x for x in s), LitWord(";"))]
     return ["find", *roots, *tail] if subs else []
+
+
+def _bfs_as_find(args: List[str]) -> List[str]:
+    """argv `find ĐÍCH… BIỂU-THỨC` của `bfs ARGS`: từ trần (ngoài giá trị của primary và lệnh `-exec`) và `-f X` là đích."""
+    roots: List[str] = []
+    expr, a = list(roots), list(args)
+    while a:
+        w = a.pop(0)
+        t = str(w)
+        n = len(list(itertools.takewhile(lambda s: str(s) not in FIND_EXEC_END, a))) + 1 if t in FIND_EXEC else 0
+        n = n or (t in BFS_VALUED or t[:6] == "-newer") + (t == "-fprintf")  # số từ đi theo `t`
+        if t == "-f":
+            roots += [str(x) for x in a[:n]]
+        elif n or t[:1] == "-" or t in ("(", ")", "!", ","):
+            expr += [w, *a[:n]]
+        else:
+            roots.append(t)
+        del a[:n]
+    return ["find", *(roots or ["."]), *expr]
 
 
 def _finder_scripts(tokens: List[str]) -> List[str]:
@@ -23888,7 +23877,8 @@ def _finder_scripts(tokens: List[str]) -> List[str]:
         seg = tokens[start:end]
         rest = _strip_prefixes(seg)
         name = posixpath.basename(rest[0]) if rest else ""
-        new = _fd_as_find(rest[1:]) if name in ("fd", "fdfind") else ["find", *rest[1:]] * (name in ("bfs", "gfind"))
+        new = _fd_as_find(rest[1:]) if name in ("fd", "fdfind") else ["find", *rest[1:]] * (name == "gfind")
+        new = _bfs_as_find(rest[1:]) if name == "bfs" else new
         out += [_join_tokens([*tokens[:start], *seg[: len(seg) - len(rest)], *new, *tokens[end:]])] if new else []
         start = end + 1
     return out
