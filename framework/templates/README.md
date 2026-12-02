@@ -1,7 +1,7 @@
 ---
 title: Mẫu tài liệu
 kind: index
-updated: 2026-11-26
+updated: 2026-12-02
 ---
 
 # Mẫu tài liệu
@@ -23,7 +23,7 @@ updated: 2026-11-26
 | [`DESIGN-OPTIONS.md`](DESIGN-OPTIONS.md) | So sánh 2–3 phương án cho cùng tác vụ và ghi lý do chọn | G4 · trước khi dựng prototype |
 | [`TASK-TRIAL.md`](TASK-TRIAL.md) | Biên bản thử tác vụ với số người hoàn thành, thời gian, lỗi thao tác và trợ giúp | G4–G7 · khi thử với người dùng |
 | [`PLAN.md`](PLAN.md) | `docs/autopilot/PLAN.md` — task `T-NNN` ≤1 ngày có `Gate:` máy kiểm (đúng regex `xt.py`), điểm dừng bắt buộc, ngân sách 4 con số, hạn thật | G4–G6 · `xt.py loop init/status`; `PM-PLAN-*` |
-| [`PROGRESS.md`](PROGRESS.md) | `PROGRESS.md` — ≤ 8 KB, 4 mục (Đang làm / Tiếp theo / Quyết định / Bàn giao phiên + SHA tổ tiên HEAD) | Mọi phiên · hook SessionStart; `LOOP-HARNESS-004`/`005` |
+| [`PROGRESS.md`](PROGRESS.md) | `PROGRESS.md` — ≤ 8 800 ký tự, 4 mục (Đang làm / Tiếp theo / Quyết định / Bàn giao phiên + SHA tổ tiên HEAD) | Mọi phiên · hook SessionStart; `LOOP-HARNESS-004`/`005` |
 | [`SPEC.md`](SPEC.md) | `docs/specs/SPEC-<slug>.md` — user story, scenario `S-NNN` Given/When/Then, 8 nhóm ca biên, dữ liệu, lỗi, DoR/DoD, truy vết | G3 · cổng G3; `PM-SPEC-*` |
 | [`ADR.md`](ADR.md) | `docs/adr/NNNN-<slug>.md` — MADR 4.0.0 + hai cột Status / Implementation status; không sửa ADR cũ | G2, G4 · `/adr`; `ARC-ADR-*` |
 | [`THREAT-MODEL.md`](THREAT-MODEL.md) | `docs/THREAT-MODEL.md` — tài sản, ranh giới tin cậy, luồng dữ liệu, bảng STRIDE theo luồng → mức → biện pháp → bằng chứng | G4 · cổng G4, GO/NO-GO; `SEC-TM-*` |

@@ -3,7 +3,7 @@ title: Ngân sách context/token, compaction, bàn giao phiên
 kind: module
 prefix: LOOP-CTX
 applies_to: [all]
-updated: 2026-11-28
+updated: 2026-12-02
 ---
 
 # Ngân sách context/token, compaction, bàn giao phiên
@@ -61,7 +61,7 @@ của `merge-watch`. Chế độ nén của phiên do cấu hình riêng điều
 
 | Vào context | Ở ngoài (đọc khi cần, qua script/subagent) |
 |---|---|
-| `AGENTS.md` (≤ 200 dòng), 4 mục PROGRESS (≤ 8 KB), task hiện tại + Gate, SPEC của task | README dài, tài liệu khung (`.xtemplates/framework/**`, đọc đúng module), log CI, lockfile, dữ liệu mẫu |
+| `AGENTS.md` (≤ 200 dòng), 4 mục PROGRESS (≤ 8 800 ký tự), task hiện tại + Gate, SPEC của task | README dài, tài liệu khung (`.xtemplates/framework/**`, đọc đúng module), log CI, lockfile, dữ liệu mẫu |
 | Diff đang sửa, 20–40 dòng output lệnh | Output lệnh > 40 dòng → ghi file, grep; file > 1 MB không `cat` |
 | Kết quả tóm tắt của subagent (≤ 25 dòng) | Transcript subagent, nội dung web nguyên văn |
 
@@ -77,7 +77,7 @@ của `merge-watch`. Chế độ nén của phiên do cấu hình riêng điều
 
 ## Checklist
 
-- [ ] `LOOP-CTX-001` **MUST** SessionStart chỉ nạp 4 mục của `PROGRESS.md` (Đang làm · Tiếp theo · Quyết định · Bàn giao phiên) để phiên sau tiếp tục; định dạng và độ tươi theo [`LOOP-HARNESS-004`](harness-files.md)/[`LOOP-HARNESS-005`](harness-files.md). → Kiểm: chạy `session-start.sh` với PROGRESS mẫu chỉ in 4 mục đó (cắt ở 8 KB) và tổng `additionalContext` ≤ 9 800 ký tự kể cả khi autopilot đang chạy (vượt 10 000 thì Claude Code thay cả chuỗi bằng đường dẫn tệp và 2 000 ký tự đầu); PROGRESS bị cắt (trần 8 KB hoặc ngân sách tổng) thì có dấu "đã cắt phần cuối" (AUD-HAR-471); khối Autopilot ≤ 2 400 ký tự kể cả khi dòng đầu của `loop status` rất dài và vẫn còn dòng checkpoint (AUD-HAR-473). · Nguồn: stored 03 §6; `.claude/hooks/session-start.sh`
+- [ ] `LOOP-CTX-001` **MUST** SessionStart chỉ nạp 4 mục của `PROGRESS.md` (Đang làm · Tiếp theo · Quyết định · Bàn giao phiên) để phiên sau tiếp tục; định dạng và độ tươi theo [`LOOP-HARNESS-004`](harness-files.md)/[`LOOP-HARNESS-005`](harness-files.md). → Kiểm: chạy `session-start.sh` với PROGRESS mẫu chỉ in 4 mục đó (thiếu chỗ thì cắt theo ngân sách ký tự, ADR-0125) và tổng `additionalContext` ≤ 9 800 ký tự kể cả khi autopilot đang chạy (vượt 10 000 thì Claude Code thay cả chuỗi bằng đường dẫn tệp và 2 000 ký tự đầu); PROGRESS bị cắt (trần 8 800 ký tự hoặc ngân sách tổng) thì có dấu "đã cắt phần cuối" (AUD-HAR-471); khối Autopilot ≤ 2 400 ký tự kể cả khi dòng đầu của `loop status` rất dài và vẫn còn dòng checkpoint (AUD-HAR-473). · Nguồn: stored 03 §6; `.claude/hooks/session-start.sh`
 - [ ] `LOOP-CTX-002` **MUST** Mỗi lần chạy headless hoặc `loop init` khai trần: `--max-iterations`/`--hours` và (headless) `--max-turns` + `--max-budget-usd`. → Kiểm: `.autopilot/state.json` có `max_iterations`, `deadline`; JSON headless có `total_cost_usd`. · Nguồn: [`loop-design.md`](loop-design.md)
 - [ ] `LOOP-CTX-003` **MAY** Ngừng dùng 2026-10-15 — thay bằng `LOOP-CTX-017` (ADR-0009: context lớn không còn là lý do bàn giao; compaction có checkpoint thay thế).
 - [ ] `LOOP-CTX-004` **MUST@L** Không `cat` file > 1 MB hoặc đổ output lệnh > 40 dòng vào context; lọc bằng script rồi đọc phần cần. → Kiểm: `.claude/settings.json`/hook chặn `cat` file lớn hoặc quy ước trong `AGENTS.md`; `xt.py loop record` giữ `output_tail` 40 dòng; cổng commit đỏ (`pre-bash-guard.sh`) ghi cả output vào `<thư mục git>/xt-commit-gate.log` và chỉ trả bước đỏ + khối lỗi + đuôi ≤ 40 dòng + đường dẫn log, ≤ 8 000 ký tự — test `tests/test_hook_gate_output.py`. · Nguồn: stored 03 §8b
@@ -103,7 +103,7 @@ của `merge-watch`. Chế độ nén của phiên do cấu hình riêng điều
 | Bẫy | Hậu quả | Cách tránh |
 |---|---|---|
 | `cat` lockfile/log CI 5 000 dòng "để xem" | Context đầy, compaction mất chi tiết task | Script lọc; đọc tail/grep |
-| PROGRESS phình thành nhật ký 40 KB | SessionStart cắt mất phần quan trọng | 4 mục, ≤ 8 KB; lịch sử để `git log` |
+| PROGRESS phình thành nhật ký 40 KB | SessionStart cắt mất phần quan trọng | 4 mục, ≤ 8 800 ký tự; lịch sử để `git log` |
 | "Cố thêm một task" ở 95% ngân sách | Task dở không bàn giao; phiên sau mò lại | Ngưỡng 80% trần máy → bàn giao |
 | Bàn giao vì context đầy giữa autopilot | Phiên dừng, người phải mở phiên mới — vòng lặp đứng hàng giờ | `--single-session`: compaction + PreCompact checkpoint, làm tiếp |
 | Chạy autopilot ở chế độ hỏi quyền | Lệnh đầu tiên ngoài allowlist làm phiên đứng chờ người bấm | `claude --permission-mode auto`; Stop hook cảnh báo |
@@ -130,7 +130,7 @@ của `merge-watch`. Chế độ nén của phiên do cấu hình riêng điều
 
 - ADR-0009 (`docs/adr/0009-single-session-autopilot.md` của repo khung): một phiên đến khi xong — chủ repo yêu cầu 2026-10-15.
 - Claude Code hooks reference — PreCompact (`trigger`, exit 2 chặn nén), SessionStart (`source: compact`), `permission_mode` trong input Stop: <https://code.claude.com/docs/en/hooks.md> — xác minh 2026-10-15.
-- Harness thật: `.claude/hooks/pre-compact.sh`, `.claude/hooks/session-start.sh` (nạp 4 mục PROGRESS, cắt 8 KB), `.claude/skills/handover/SKILL.md`, `scripts/xt.py` (`output_tail` 40 dòng, `max_iterations`, `deadline`) — đọc 2026-10-13.
+- Harness thật: `.claude/hooks/pre-compact.sh`, `.claude/hooks/session-start.sh` (nạp 4 mục PROGRESS, cắt theo ngân sách ký tự, ADR-0125), `.claude/skills/handover/SKILL.md`, `scripts/xt.py` (`output_tail` 40 dòng, `max_iterations`, `deadline`) — đọc 2026-10-13.
 - Claude Code docs — env vars `CLAUDE_CODE_AUTO_COMPACT_WINDOW` (100 000–1 000 000), `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` (1–100, chỉ hạ), `MAX_THINKING_TOKENS`: <https://code.claude.com/docs/en/env-vars> · hooks PreCompact: <https://code.claude.com/docs/en/hooks> · headless `--max-turns`/`--max-budget-usd`/`total_cost_usd`: <https://code.claude.com/docs/en/headless> — xác minh 2026-10-13 (`research/2026-10-13-claude-code-hooks-skills.md`).
 - Claude Code docs — effort và thinking (`MAX_THINKING_TOKENS=0` không tắt được thinking trên Opus 5.5/Sonnet 5.5/Haiku 5.5/Fable): <https://code.claude.com/docs/en/model-config.md> · prompt cache (đổi effort giữa phiên làm mất cache ở hầu hết model; ngoại lệ 5.5/Fable 5.1): <https://code.claude.com/docs/en/prompt-caching.md> · frontmatter `effort` của subagent: <https://code.claude.com/docs/en/sub-agents.md> — xác minh 2026-10-21 (`research/2026-10-21-next-level-speed-automation-quality.md` §4.1).
 - Anthropic, *Effective context engineering for AI agents* (2025-09-29): <https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents> — theo `research/2026-10-13-ai-agent-research.md` §1 [F].
