@@ -1,7 +1,7 @@
 ---
 title: Gói sản phẩm (packs) — hợp đồng
 kind: index
-updated: 2026-11-05
+updated: 2026-12-02
 ---
 
 # Gói sản phẩm có phiên bản (ADR-0068 lát B/C)
@@ -13,6 +13,7 @@ updated: 2026-11-05
 | Gói | Stack | Nghiệm thu | Ghi chú |
 |---|---|---|---|
 | [`web-api-ts`](web-api-ts/README.md) | Node 24 · pnpm 12 · TypeScript · Postgres 17 (RLS) · kysely · vitest · biome | `.github/workflows/pack-web-api.yml` của khung | API nhiều tenant, UI ghi chú và bản dev Compose |
+| [`site-cms-ts`](site-cms-ts/README.md) | Node 24 · pnpm 12 · Astro (tĩnh) · Decap CMS (git) · proxy OAuth GitHub · vitest · biome | `pnpm test` của starter (CI khung: T-5058) | Site giới thiệu + tin tức, ADR-0109 |
 
 ## Cấu trúc một gói
 
