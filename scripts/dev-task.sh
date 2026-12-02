@@ -45,7 +45,7 @@
 #          Actions in `::error::` nêu khoá cần điền và ví dụ theo stack. typecheck/build rỗng vẫn được (không bắt buộc).
 #   setup = cài toolchain/phụ thuộc cho job CI (mẫu `framework/templates/ci.yml`): chạy khoá `setup` (vd `npm ci`). Chỉ
 #          lệnh khai báo, không tự dò; vắng/rỗng → log "không khai setup", exit 0; guard cấm lệnh → exit 126.
-#   CI mẫu (ADR-0039 — 3 job `gate` · `e2e` · `quality`; mọi lệnh vẫn là khoá của xt.yaml, qua guard):
+#   CI mẫu (ADR-0039, ADR-0123 — `gate` · `coverage` · `e2e` · `quality`; mọi lệnh vẫn là khoá của xt.yaml, qua guard):
 #   test-mode = in `shard` khi khai đủ lệnh thật `test_list` · `test_unit` · `test_combine`, không thì `whole` (cho CI tự
 #          tách test thành job shard + job gộp coverage; mẫu không dùng — ngưỡng coverage nằm trong `test` của `gate`).
 #   e2e-mode = in `off` (`e2e` rỗng/no-op), `shard` (lệnh `e2e` dùng $XT_SHARD) hoặc `whole` (chỉ shard 1 chạy cả suite).

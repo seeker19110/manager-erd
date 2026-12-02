@@ -1688,3 +1688,17 @@
 - Chọn: ratio trên loại bắt buộc, present/missing đủ 9 loại; giữ tên per_slice; cost ghi cả khi từ chối trước Gate; outcome sang T-5011
 - Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 (đúng, cách hiểu chặt hơn): không có incident là tin tốt, đưa vào mẫu số làm tỉ lệ phủ tụt khi mọi thứ ổn và T-5011/T-5017 đọc sai nghĩa; present/missing vẫn đủ 9 loại nên không mất thông tin. Cost ghi cả lượt không tới Gate khớp SPEC §2.5 và cost_id chặn đếm trùng; thêm outcome là mở rộng schema nên để T-5011.
 - Đường lùi: Đổi mẫu số về 9 loại trong kind_coverage và SPEC-slice-ledger §2.4; test FLOW-59 và test_kind_coverage_per_slice theo
+
+### D-695 · 2026-12-02T04:14:44+00:00 · T-3996/T-3987: ranh giới cụm đầu tiên khi tách guard.py theo bao đóng nhóm từ xa (git, gh, push)
+
+- Phương án: (1) lõi trọn trước: PR đầu = bộ nạp + lõi 389 định nghĩa (4 311 dòng định nghĩa, 434 hằng, gồm 41 hạt giống bị gọi ngược), PR sau tách cụm từ xa 152 định nghĩa (1 779 dòng, 136 hằng riêng) · (2) lõi lớn dần: PR đầu = lõi của riêng push (229 định nghĩa) + cụm push (7 định nghĩa), rồi mở rộng theo git, gh · (3) một module chứa cả bao đóng 541 định nghĩa
+- Chọn: (1) lõi trọn trước; chấp nhận có điều kiện PR đầu lớn hơn "một cụm nhỏ" của ADR-0090 mục 3: mỗi PR của chuỗi chứng minh luật mới là tập cha của luật cũ (so quyết định thô base với nhánh, ≥ 2 thư mục × 2 chính sách mặc định/`XT_GUARD_POLICY=strict`, 0 lệnh nhẹ hơn) và qua review độc lập vì chạm guard.py
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 (đúng và an toàn): guard là hàng rào bảo mật; phương án 2 đổi ranh giới lõi mỗi PR nên phải rà lặp 73 chỗ `patch.object(guard, …)` thuộc lõi nhiều lần, rủi ro lệch cao hơn một lần rà rõ ràng. Tiêu chí 3 (theo chuẩn): đúng thứ tự ADR-0093 mục 1; phương án 3 trộn lõi với luật từ xa, trái ADR-0093 mục 1 nên loại. Số đo: research/2026-11-23-guard-compile-cost.md mục T-3996.
+- Đường lùi: Quay về phương án 2 bằng quyết định mới nếu PR đầu quá lớn để rà; công cụ đo và báo cáo giữ nguyên
+
+### D-696 · 2026-12-02T12:45:00+00:00 · T-3850: duyệt đề xuất P-1…P-6 và câu hỏi Q-1…Q-4 của ADR-0124 (song song theo file, worker ngoài phiên) sau khi thử thật năm điểm [chặn]
+
+- Phương án: (1) duyệt P-1…P-6 như đề xuất; Q-1 trailer `Xt-Claimed-At` trên commit đầu worker đẩy; Q-2 worktree do agent tạo chỉ chạy tuần tự trừ khi đăng ký chủ động (P-5), sửa SPEC §2.1; Q-3 giữ ref làm lịch sử; Q-4 task guard P-3 đứng trước T-3851 · (2) Q-1 dùng ref đánh dấu riêng có thời điểm · (3) Q-3 mở ngoại lệ guard cho xoá ref `xt/<plan>/*`
+- Chọn: (1) duyệt P-1…P-6 như đề xuất; Q-1 trailer `Xt-Claimed-At` trên commit đầu worker đẩy; Q-2 worktree do agent tạo chỉ chạy tuần tự trừ khi đăng ký chủ động (P-5), sửa SPEC §2.1; Q-3 giữ ref làm lịch sử; Q-4 task guard P-3 (T-5247) đứng trước T-3851; F-131/F-133 chưa Approved
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 (đúng và an toàn): tạo ref cùng tên là phép nguyên tử duy nhất đã thử thật (5/5 vòng một 201, bảy 422), còn ref khác tên rồi liệt kê lại cho hai bên cùng thắng; P-3 bịt lỗ toàn vẹn của harness hiện tại (agent ở worktree ghi được `.autopilot/` của cây chính) nên phải đi trước mọi mã song song. Tiêu chí 2 (đường lùi): giữ ref làm lịch sử là đảo ngược được và không nới guard; phương án 3 nới guard. Tiêu chí 3 (đơn giản, kiểm được): trailer kiểm lại được từ GitHub, ref không mang dấu thời gian; phương án 2 thêm ref mà guard không cho xoá.
+- Đường lùi: Quyết định mới đổi từng P/Q; SPEC-factory-parallel giữ Draft ở phần F-131/F-133 cho tới khi T-5247 có mã và §2.3/S-410 sửa xong

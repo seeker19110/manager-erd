@@ -5584,8 +5584,8 @@ def _floor_run(base: Path, plan: List[Tuple[str, str, str]], timeout: int) -> Li
 
 def cmd_floor(args: argparse.Namespace) -> int:
     """`xt.py floor [--run] [--skip KEY]… [--strict] [--json]` (AUD-XFEAT-020): sàn Gate M/L (LOOP-HARNESS-023) mà trước
-    đây chỉ `loop verify` chạy — CI mẫu (job `gate`) chạy `floor --run --skip e2e` sau `gate-par` để khoá sàn khai riêng
-    (`format_check`, `coverage`) đỏ thì CI đỏ. Lệnh sàn qua guard và bắt `Ran 0 tests` (`run_gate_shell`). Exit 1 khi
+    đây chỉ `loop verify` chạy — CI mẫu chạy `floor --run` (job `gate` bỏ `e2e`/`coverage`, job `coverage` chỉ `coverage`,
+    ADR-0123) để khoá sàn khai riêng đỏ thì CI đỏ. Lệnh sàn qua guard và bắt `Ran 0 tests` (`run_gate_shell`). Exit 1 khi
     lệnh sàn đỏ, hoặc khi thiếu khoá sàn và có `--strict` (thiếu mà không `--strict` chỉ cảnh báo như `doctor`); quy mô
     S/không blueprint → không áp, exit 0."""
     base = project_dir()
