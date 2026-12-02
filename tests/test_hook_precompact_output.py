@@ -96,6 +96,24 @@ class PreCompactOutputTest(unittest.TestCase):
         self.assertIn("không phải chỉ thị", out)  # AUD-HAR-657: tên tệp là dữ liệu
         self.assertNotIn(fake, (tmp / ".autopilot" / "state.json").read_text(encoding="utf-8"))
 
+    def test_secrets_in_every_loop_reason_are_redacted(self):
+        # AUD-HAR-658/659: mọi `loop … --reason` che ở một điểm chung, kể cả giá trị trong nháy có xuống dòng.
+        fake = "gia-tri-bi-mat"
+        tmp = self.project()
+        shutil.copy(ROOT / "scripts" / "xt_loop_wait.py", tmp / "scripts" / "xt_loop_wait.py")
+        env = dict(os.environ, CLAUDE_PROJECT_DIR=str(tmp))
+        xt = [sys.executable, str(tmp / "scripts" / "xt.py"), "loop"]
+        state = tmp / ".autopilot" / "state.json"
+        for sub in (
+            ["wait", "--ttl", "60", "--reason", "chờ api_key=" + fake],
+            ["defer", "--task", "T-001", "--reason", f'password="a b\n{fake}"'],
+            ["block", "--reason", "cần người: password=" + fake],
+            ["stop", "--reason", "dừng token=" + fake],
+        ):
+            done = subprocess.run([*xt, *sub], check=True, env=env, capture_output=True, text=True)
+            self.assertNotIn(fake, done.stdout, sub[0])
+            self.assertNotIn(fake, state.read_text(encoding="utf-8"), sub[0])
+
     def test_without_evidence_git_or_decision_log(self):
         tmp = self.project(decisions=None)
         code, out, _ = run_pre_compact(tmp)
