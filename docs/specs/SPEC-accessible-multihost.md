@@ -4,7 +4,7 @@
 |---|---|
 | Task | `T-5111`…`T-5120` của [PLAN-approach-2026-11-28](../autopilot/PLAN-approach-2026-11-28.md) |
 | Trạng thái | Approved for implementation (phiên chính tự duyệt, ADR-0008; D-650, D-651, D-652) |
-| Phiên bản | 1 · 2026-11-28 · đường cơ sở `main` `44ee1f8` |
+| Phiên bản | 1.1 (T-5121: §5.3 cửa sổ lỗi lọt và baseline 14 ngày, ACC-116-3, D-702) · 1 · 2026-11-28 · đường cơ sở `main` `44ee1f8` |
 | Căn cứ | [Đối chiếu bản nhận định ngoài](../../research/2026-11-28-external-roadmap-assessment.md) (dữ kiện nguồn sống, mức bằng chứng a/b/c) |
 | Luật sẵn có (không chép lại) | `framework/00-method/conventions.md`, `scripts/AGENTS.md`, `tests/AGENTS.md`, [SPEC-slice-ledger](SPEC-slice-ledger.md), thang L0–L4 ở `framework/11-autonomous-loop/stop-points-and-escalation.md` |
 
@@ -248,8 +248,8 @@ Dữ liệu dựng bằng lệnh thật của khung trong repo tạm (`loop init
   `ok: null` và `reason` ∈ {`no_source`, `no_events`}; mã thoát 0.
 - **ACC-116-2** Given 10 ngày dữ liệu Gate, tỉ lệ xanh lần đầu 90 %, Then `baseline_days` < 56, `ok: false`;
   `first_pass_rate_28d` có `reason: "window_short"`; `eligible` = `"L0"`.
-- **ACC-116-3** Given 60 ngày dữ liệu, xanh lần đầu 75 % trong 28 ngày cuối, không PR nào trong cửa sổ lỗi lọt, mọi PR đã qua
-  14 ngày, Then ba check L1 `ok: true`, `eligible` = `"L1"` (L2 chặn bởi `no_source`).
+- **ACC-116-3** Given 60 ngày dữ liệu, xanh lần đầu 75 % trong 28 ngày cuối, không PR nào trong cửa sổ lỗi lọt, có ít nhất
+  một PR merge trong (now−28, now−14] (D-702; không có thì `escaped_vs_baseline` là `no_events`), mọi PR đã qua 14 ngày, Then ba check L1 `ok: true`, `eligible` = `"L1"` (L2 chặn bởi `no_source`).
 - **ACC-116-4** Như ACC-116-3 nhưng xanh lần đầu 69 %, Then `first_pass_rate_28d.ok` = `false`, `eligible` = `"L0"`.
 - **ACC-116-5** Given `xt.yaml` có `merge_autonomy: L3` và chỉ đủ L1, Then `declared` = `"L3"`, `eligible` = `"L1"`; không tệp
   nào trong repo đổi (so `git status --porcelain` trước và sau).
