@@ -1,7 +1,7 @@
 ---
 title: Vòng lặp tự động (autopilot)
 kind: index
-updated: 2026-11-30
+updated: 2026-12-02
 ---
 
 # 11 — Vòng lặp tự động (autopilot)
@@ -74,7 +74,7 @@ template và `AGENTS.md` chỉ tóm tắt và liên kết, không chép bảng/n
     Exit ≠ 0 → sửa; cùng chữ ký lỗi lần 2 → đổi cách tiếp cận (ghi D-NNN); lần 3 → máy đặt `blocked`
     ([`LOOP-DESIGN-005`](loop-design.md)). Không skip test, không nới cổng ([`LOOP-CI-001`](self-healing-ci.md)).
 12. **Lát xong → một PR** ([`LOOP-DESIGN-020`](loop-design.md), ADR-0014; nhánh riêng từ nhánh đích mới nhất, chồng lên PR
-    chưa merge nếu phụ thuộc): `PROGRESS.md` (≤ 8 KB) vào commit cuối của lát → cổng commit `gate-fast`; CI là cổng đầy đủ
+    chưa merge nếu phụ thuộc): `PROGRESS.md` (≤ 8 800 ký tự) vào commit cuối của lát → cổng commit `gate-fast`; CI là cổng đầy đủ
     (ADR-0041, ADR-0056; chỉ được đẩy một nhánh hoặc PR đáy còn chờ → lát kế làm ở nhánh/worktree cục bộ, mở PR sau khi PR đáy
     merge — [`LOOP-DESIGN-029`](loop-design.md)) → đẩy **một lần**, mở PR nháp (`--draft`; chỉ PR số nhỏ nhất `gh pr ready` — [`LOOP-STOP-031`](stop-points-and-escalation.md)) → `<XT> pr next --pr <N>`, làm đúng `do`; `<XT> merge-watch --pr <N>`
     chạy nền và khi thoát in sẵn kết quả `pr next`; mỗi khi PR đổi (push, CI, review) lại `pr next`. Reviewer **chỉ khi** `pr next` trả
