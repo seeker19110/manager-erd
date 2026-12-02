@@ -441,6 +441,35 @@ class AdapterHostTest(unittest.TestCase):
         self.assertEqual(ad.patch_paths("*** Add File: a" + " " * 200_000 + "x\n"), ["a" + " " * 200_000 + "x"])
         self.assertEqual(ad.patch_paths("*** Add File:" + " \t" * 100_000), [])
 
+    def test_patch_trim_never_weaker_than_hosts_or_old_regex(self):
+        """Review #1010 🔴 (hồi quy bắt ở review): Codex cắt tiêu đề bằng `trim()` của Rust (White_Space, có NEL U+0085,
+        không có BOM) — tập trim của JS thiếu NEL nên `.env\\x85` từng lọt ở host `codex` trong khi bản regex `\\s` cũ
+        chặn. `PATCH_TRIM` là hợp: mọi code point mà `\\s` của bản cũ cắt (cuối đường) đều phải được cắt."""
+        old = re.compile(r"\s")
+        chars = (chr(c) for c in range(0x110000) if not 0xD800 <= c <= 0xDFFF)
+        self.assertEqual([hex(ord(c)) for c in chars if old.match(c) and c not in ad.PATCH_TRIM], [])
+        js_trim = "﻿      　" + "".join(map(chr, range(0x2000, 0x200B)))
+        self.assertEqual([hex(ord(c)) for c in js_trim if c not in ad.PATCH_TRIM], [])  # tập JS đo bằng node
+        b, e, bait = "*** Begin Patch\n", "*** End Patch\n", "*** Add File: docs/a.md\n+x\n"
+        cases = {
+            "NEL cuối đường Add": (b + "*** Add File: .env\x85\n+X=1\n" + e, True),
+            "NEL cuối đường Move to": (b + "*** Update File: docs/a.md\n*** Move to: .env\x85\n" + e, True),
+            "NEL trước tiêu đề sau mồi": (b + bait + "\x85*** Add File: .env\n+X=1\n" + e, True),
+            "U+001C–U+001F cuối đường": (b + "*** Add File: .env\x1c\x1d\x1e\x1f\n+X=1\n" + e, True),
+            "vô hại": (b + bait + e, False),
+        }
+        for host, tool, key in (("codex", "apply_patch", "command"), ("opencode2", "patch", "patchText")):
+            for name, (text, deny) in cases.items():
+                raw = {
+                    "tool": tool,
+                    "args": {key: text},
+                    "tool_name": tool,
+                    "tool_input": {key: text},
+                    "cwd": str(ROOT),
+                }
+                with self.subTest(host=host, case=name):
+                    self.assertEqual(verdict(host, *ad.run(host, raw, self.loader)), deny)
+
     @unittest.skipIf(
         TS_RUNNER is None and not os.environ.get("XT_REQUIRE_BUN"), "cần bun (hoặc node ≥ 22.18) để chạy plugin"
     )

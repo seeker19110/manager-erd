@@ -30,10 +30,12 @@ EDIT_TOOLS = {
 PATCH_TOOLS = {"apply_patch"}  # Codex, OpenCode: đường file nằm trong thân patch
 # Tool patch riêng của host: OpenCode 2.x tên `patch`, khoá `patchText` (mã nguồn tag v2.4.3, research 2026-12-02).
 HOST_PATCH_TOOLS = {"opencode2": frozenset({"patch"})}
-# Parser OpenCode 2.x `trim()` dòng và đường (packages/util/src/patch.ts, tag v2.4.3) → adapter đọc theo dòng, cắt bằng
-# đúng tập khoảng trắng của JS `trim()` (đo bằng node 2026-12-02, gồm NBSP, U+2028, U+3000, BOM U+FEFF) — `\s` của
-# Python khác tập này và regex lười bậc hai với dòng dài (review sau merge #1009).
-JS_TRIM = "\t\n\v\f\r   " + "".join(map(chr, range(0x2000, 0x200B))) + "    　﻿"
+# Tiêu đề patch: OpenCode 2.x `trim()` của JS (packages/util/src/patch.ts, tag v2.4.3; đo bằng node 2026-12-02, có
+# BOM U+FEFF), Codex `trim()` của Rust (White_Space, có NEL U+0085). Adapter đọc theo dòng, cắt bằng HỢP hai tập đó và
+# tập `\s` của Python mà bản regex cũ cắt (thêm U+001C–U+001F) — không yếu hơn host nào, không yếu hơn bản cũ (review
+# sau merge #1009, #1010); regex lười cũ còn chạy bậc hai với dòng dài.
+PATCH_TRIM = "\t\n\v\f\r\x1c\x1d\x1e\x1f \x85\xa0\u1680" + "".join(map(chr, range(0x2000, 0x200B)))
+PATCH_TRIM += "\u2028\u2029\u202f\u205f\u3000\ufeff"
 PATCH_HEADERS = ("*** Add File:", "*** Update File:", "*** Delete File:", "*** Move to:")
 # Khoá đối số: bản đầu theo research §9; khoá thay thế (`cmd`, `file`, `filename`, `paths`, `patch`) là dạng các host
 # từng dùng mà khoá thật chưa xác minh — đọc được thì xét, không trích được lệnh/đường nào → deny UNPARSED, không cho
@@ -100,14 +102,14 @@ def _paths(args: Dict[str, Any]) -> List[str]:
 
 
 def patch_paths(text: str) -> List[str]:
-    """Đường file trong thân patch: mỗi dòng (tách ở `\\n`) cắt `JS_TRIM` hai đầu, mang tiền tố của `PATCH_HEADERS` thì
-    phần sau cắt `JS_TRIM` là đường (khoảng trắng bên trong giữ nguyên; rỗng thì bỏ). Chặt hơn parser OpenCode: dòng
+    """Đường file trong thân patch: mỗi dòng (tách ở `\\n`) cắt `PATCH_TRIM` hai đầu, mang tiền tố của `PATCH_HEADERS` thì
+    phần sau cắt `PATCH_TRIM` là đường (khoảng trắng bên trong giữ nguyên; rỗng thì bỏ). Chặt hơn parser OpenCode: dòng
     ngữ cảnh ` *** Update File: x` trong hunk cũng bị coi là tiêu đề — chặn nhầm theo hướng an toàn (nợ đã biết)."""
     found: List[str] = []
     for line in text.split("\n"):
-        head = line.strip(JS_TRIM)
+        head = line.strip(PATCH_TRIM)
         for prefix in PATCH_HEADERS:
-            path = head[len(prefix) :].strip(JS_TRIM) if head.startswith(prefix) else ""
+            path = head[len(prefix) :].strip(PATCH_TRIM) if head.startswith(prefix) else ""
             if path:
                 found.append(path)
     return found
