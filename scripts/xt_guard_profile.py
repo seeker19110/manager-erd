@@ -194,6 +194,27 @@ def entry_points(closed: set[str], edges: dict[str, set[str]]) -> list[dict[str,
     return sorted(rows, key=lambda r: (-len(r["into"]), r["name"]))
 
 
+def layer_split(
+    seeds: set[str], closed: set[str], edges: dict[str, set[str]], lines: dict[str, int], top: int
+) -> dict[str, Any]:
+    """Tách bao đóng thành hai tầng không nhập vòng (T-3996, ADR-0093 mục 1): lõi = bao đóng của hàng kèm theo, gồm
+    cả hạt giống mà hàng kèm theo gọi ngược (phải đi cùng lõi, nếu không lõi nhập từ cụm); cụm = phần còn lại, chỉ
+    nhập từ lõi. Hằng chia theo cùng luật: hằng lõi đạt tới thuộc lõi, còn lại là hằng riêng của cụm."""
+    core = transitive_closure((closed & lines.keys()) - seeds, edges)
+    pulled = sorted(core & seeds, key=lambda n: (-lines[n], n))
+    own = closed - core
+    return {
+        "core_defs": len(core & lines.keys()),
+        "core_lines": sum(lines[n] for n in core & lines.keys()),
+        "core_constants": len(core - lines.keys()),
+        "pulled_back": [{"name": n, "lines": lines[n]} for n in pulled][:top],
+        "pulled_total": len(pulled),
+        "cluster_defs": len(own & lines.keys()),
+        "cluster_lines": sum(lines[n] for n in own & lines.keys()),
+        "cluster_constants": sorted(own - lines.keys()),
+    }
+
+
 def closure_report(path: Path, specs: list[str], top: int = DEFAULT_TOP) -> dict[str, Any]:
     tree = ast.parse(path.read_bytes(), str(path))
     defs = top_level_definitions(tree)
@@ -217,6 +238,7 @@ def closure_report(path: Path, specs: list[str], top: int = DEFAULT_TOP) -> dict
         "baggage_total": len(baggage),
         "entry_points": entries[:top],
         "entry_total": len(entries),
+        "split": layer_split(seeds, closed, edges, lines, top),
     }
 
 
@@ -306,6 +328,13 @@ def render_closure(result: dict[str, Any], path: Path) -> str:
         *([f"  {b['name']}  {b['lines']} dòng" for b in result["baggage"]] or ["  (không có)"]),
         f"Điểm vào từ ngoài (định nghĩa ngoài bao đóng đọc vào), {result['entry_total']} định nghĩa:",
         *([f"  {e['name']} -> {', '.join(e['into'])}" for e in result["entry_points"]] or ["  (không có)"]),
+    ]
+    s = result["split"]
+    out += [
+        f"Tách hai tầng: lõi {s['core_defs']} định nghĩa ({s['core_lines']} dòng, {s['core_constants']} hằng); "
+        f"cụm {s['cluster_defs']} định nghĩa ({s['cluster_lines']} dòng, {len(s['cluster_constants'])} hằng riêng)",
+        f"Hạt giống bị hàng kèm theo gọi ngược (phải sang lõi), {s['pulled_total']} định nghĩa:",
+        *([f"  {p['name']}  {p['lines']} dòng" for p in s["pulled_back"]] or ["  (không có)"]),
     ]
     return "\n".join(out)
 
