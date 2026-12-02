@@ -306,9 +306,26 @@ def is_target_project(root: str) -> bool:
 def path_kind(rel: str, root: str) -> str:
     """classify_path + agent/skill/lệnh của Claude Code ở dự án đích là 'capability'."""
     kind = classify_path(rel)
+    if kind != "evidence" and _worktree_evidence(rel, root):
+        return "evidence"
     if not kind and is_target_project(root) and _match_any(rel, TARGET_CAPABILITY_PATTERNS):
         return "capability"
     return kind
+
+
+def _git_common(top: str) -> str:
+    """`git-common-dir` thật của cây gốc `top` chỉ bằng đọc tệp (`.git` thư mục, gitfile + `commondir`); không có → ''."""
+    gitdir = _git_dir_pointer(os.path.join(top, ".git"), b"gitdir: ") or os.path.join(top, ".git")
+    common = _git_dir_pointer(os.path.join(gitdir, "commondir")) or gitdir
+    return _realpath_safe(common) if os.path.isdir(common) else ""
+
+
+def _worktree_evidence(rel: str, root: str) -> bool:
+    """ADR-0124 P-3: `.autopilot/` ở gốc worktree cùng `git-common-dir` với dự án, mọi chiều (glob bung có trần)."""
+    parts = (rel if os.path.isabs(rel) else os.path.join(root, rel)).split("/") if ".autopilot" in rel else []
+    tops = (t for i, p in enumerate(parts) if p == ".autopilot" for t in globmod.iglob("/".join(parts[:i]) or "/"))
+    mine = _git_common(os.path.dirname(_project_dotgit(root))) if parts else ""
+    return bool(mine) and any(_git_common(t) == mine for t in itertools.islice(tops, OUTSIDE_SCAN_MAX))
 
 
 CAPABILITY_WHY = (
