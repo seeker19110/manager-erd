@@ -221,7 +221,9 @@ TEST_ASSERT_RE = re.compile(
 
 
 def rel_path(path: str, root: str) -> str:
-    """Đường dẫn tương đối chuẩn hoá (realpath cả hai phía, bỏ ./ // ..); ngoài gốc → giữ đường dẫn chuẩn hoá."""
+    """Đường tương đối chuẩn hoá (realpath hai phía, bỏ ./ // ..); ngoài gốc → đường chuẩn hoá. `~`, `~user`, `$HOME`,
+    `${HOME}` đầu đường mở như shell, cả khi từng trong nháy (đã bỏ nháy không phân biệt được: chặt hơn — T-5250)."""
+    path = os.path.expanduser(HOME_REF_RE.sub("~", path))
     p = path if os.path.isabs(path) else os.path.join(root, path)
     try:
         rp, rr = os.path.realpath(p), os.path.realpath(root)
@@ -283,10 +285,9 @@ def _glob_is_ledger(rel: str) -> bool:
 
 def classify_path(rel: str) -> str:
     """'secret' | 'gate' | 'evidence' | 'capability' | 'migration' | ''."""
+    # evidence: bằng chứng + trạng thái vòng/giai đoạn — chỉ `xt.py loop|stage …` ghi (AUD-HAR-024, ADR-0058)
     if rel == ".autopilot" or rel.startswith(".autopilot/") or rel in EVIDENCE_LEDGERS or _glob_is_ledger(rel):
-        return (
-            "evidence"  # bằng chứng + trạng thái vòng/giai đoạn: chỉ `xt.py loop|stage …` ghi (AUD-HAR-024, ADR-0058)
-        )
+        return "evidence"
     if _match_any(rel, SECRET_PATTERNS) and not rel.endswith((".example", ".sample", ".template")):
         return "secret"
     if _match_any(rel, GATE_PATTERNS):
@@ -321,11 +322,14 @@ def _git_common(top: str) -> str:
 
 
 def _worktree_evidence(rel: str, root: str) -> bool:
-    """ADR-0124 P-3: `.autopilot/` ở gốc worktree cùng `git-common-dir` với dự án, mọi chiều (glob bung có trần)."""
+    """ADR-0124 P-3: `.autopilot/` ở gốc worktree cùng `git-common-dir`, mọi chiều; đường chữ trước glob (`w[t]`); trần
+    chỉ đếm phần tử glob khớp. Lệnh có `git worktree add|move`: gốc chưa là repo cũng tính (đích mới — T-5250)."""
     parts = (rel if os.path.isabs(rel) else os.path.join(root, rel)).split("/") if ".autopilot" in rel else []
-    tops = (t for i, p in enumerate(parts) if p == ".autopilot" for t in globmod.iglob("/".join(parts[:i]) or "/"))
+    pres = ["/".join(parts[:i]) or "/" for i, p in enumerate(parts) if p == ".autopilot"]
+    tops = itertools.chain(pres, (t for pre in pres if GLOB_RE.search(pre) for t in globmod.iglob(pre)))
     mine = _git_common(os.path.dirname(_project_dotgit(root))) if parts else ""
-    return bool(mine) and any(_git_common(t) == mine for t in itertools.islice(tops, OUTSIDE_SCAN_MAX))
+    ok = {mine, ""} if mine and any(WORKTREE_NEW_RE.search(re.sub(r"[\"'\\]", "", c)) for c in SHADOW.get()) else {mine}
+    return bool(mine) and any(_git_common(t) in ok for t in itertools.islice(tops, OUTSIDE_SCAN_MAX))
 
 
 CAPABILITY_WHY = (
@@ -10022,9 +10026,8 @@ GIT_BUILTINS = frozenset(
     verify-pack verify-tag version whatchanged worktree write-tree""".split()
 )
 ALIAS_MAX_DEPTH = 8  # số tầng alias lồng tối đa (git tự dừng ở vòng; guard không dựa vào đó)
-ALIAS_SECONDS = (
-    5.0  # ngân sách thời gian TỔNG của mọi lần đọc bảng alias trong MỘT quyết định (cả lệnh lồng, find -exec)
-)
+# ngân sách thời gian TỔNG của mọi lần đọc bảng alias trong MỘT quyết định (cả lệnh lồng, find -exec)
+ALIAS_SECONDS = 5.0
 # Biến của lệnh mà git dùng khi dựng cấu hình — đi cùng lần đọc bảng alias (`GIT_CONFIG` thì chỉ `git config` đọc: bỏ).
 ALIAS_ENV_RE = re.compile(
     r"GIT_CONFIG_(?:COUNT|PARAMETERS|GLOBAL|SYSTEM|NOSYSTEM|KEY_\d+|VALUE_\d+)|HOME|XDG_CONFIG_HOME|GIT_DIR"
@@ -10624,6 +10627,7 @@ def _wipes_root(target: str, root: str, cwd: Optional[str]) -> bool:
 
 GLOB_RE = re.compile(r"[*?\[]")
 HOME_REF_RE = re.compile(r"^(\$HOME|\$\{HOME\})(?=/|$)")
+WORKTREE_NEW_RE = re.compile(r"\bworktree\s+(?:add|move)\b")  # đích của lệnh chưa là worktree lúc guard xét
 
 
 def _glob_wipes_root(base: str, pat: str, deeper: bool, root: str) -> bool:
@@ -17017,8 +17021,7 @@ def _target_kind(target: str, root: str) -> str:
     return path_kind(rel, root) or ("gate" if _dir_holds_gate(rel, root) else "")
 
 
-# D-097: giữ trần lượt đọc thư mục (`/tmp` có thể chứa hàng chục nghìn mục).
-OUTSIDE_SCAN_MAX = 256
+OUTSIDE_SCAN_MAX = 256  # D-097: giữ trần lượt đọc thư mục (`/tmp` có thể chứa hàng chục nghìn mục)
 
 
 def _outside_names(d: str) -> Optional[List[str]]:
@@ -21054,9 +21057,8 @@ INTERP_RUNNERS = {
     *(("conda", "run"), ("mamba", "run"), ("micromamba", "run"), ("pixi", "run")),
     *(("pipx", "run"), ("uvx",), ("uv", "tool", "run")),
 }
-INTERP_RUNNER_DEPTH = (
-    8  # số lớp chạy hộ lồng được bóc (`uv run npx node -e …`); sâu hơn → không coi là trình thông dịch
-)
+# số lớp chạy hộ lồng được bóc (`uv run npx node -e …`); sâu hơn → không coi là trình thông dịch
+INTERP_RUNNER_DEPTH = 8
 # Lệnh con nhận script làm đối số: `deno eval '…'` (review #186 lần 3)
 INTERP_EVAL_SUBCMDS = {"deno": "eval"}
 PERL_E_FLAG_RE = re.compile(r"-[a-zA-DF-Z]+[eE]")  # cờ gộp `-ne`, `-pe`, `-lne`: đối số kế tiếp là script
@@ -21318,9 +21320,8 @@ def _nfkc(script: str) -> str:
 
 
 JS_INTERP_RE = re.compile(r"\$\{[^{}`]*\}|\$\{")
-JS_INTERP_WORD = (
-    "$(xt-js-expr)"  # `${…}` của template JS là giá trị tính lúc chạy — như thay lệnh với shell (T-3951 A4)
-)
+# `${…}` của template JS là giá trị tính lúc chạy — như thay lệnh với shell (T-3951 A4)
+JS_INTERP_WORD = "$(xt-js-expr)"
 
 
 def _literal(m: "re.Match[str]") -> str:
