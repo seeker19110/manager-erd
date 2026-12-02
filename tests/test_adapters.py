@@ -26,19 +26,38 @@ import xt_adapter as ad
 sys.path.insert(0, str(ROOT / "tests"))
 from nonet import guard_loader, isolate_network
 
+
+def _ts_runner() -> str | None:
+    """Trình chạy TypeScript cho test plugin OpenCode: bun (CI ghim); không có thì node có bóc kiểu sẵn (≥ 22.18)."""
+    if shutil.which("bun"):
+        return "bun"
+    node = shutil.which("node")
+    if node is None:
+        return None
+    r = subprocess.run([node, "-p", "process.features.typescript"], capture_output=True, text=True, timeout=30)
+    return node if r.stdout.strip() in ("strip", "transform") else None
+
+
+TS_RUNNER = _ts_runner()
 ENV = ROOT / ".env"
 LEDGER = ROOT / ".autopilot" / "state.json"
 NOTES = ROOT / "docs" / "notes-khong-co.md"
 
 
 # Hình payload theo host (nghiên cứu 2026-11-02 §9): (khoá tên tool, khoá tham số), tên tool shell/ghi/MCP, khoá phiên.
-KEYS = {"copilot": ("toolName", "toolArgs"), "grok": ("toolName", "toolInput"), "opencode": ("tool", "args")}
+KEYS = {
+    "copilot": ("toolName", "toolArgs"),
+    "grok": ("toolName", "toolInput"),
+    "opencode": ("tool", "args"),
+    "opencode2": ("tool", "args"),
+}
 SHELL_NAME = {
     "gemini": "run_shell_command",
     "cursor": "Shell",
     "copilot": "bash",
     "grok": "run_terminal_command",
     "opencode": "bash",
+    "opencode2": "shell",  # OpenCode 2.x: tool `shell` (mã nguồn tag v2.4.3, research 2026-12-02)
 }
 WRITE_NAME = {
     "gemini": "write_file",
@@ -46,7 +65,10 @@ WRITE_NAME = {
     "copilot": "create",
     "grok": "search_replace",
     "opencode": "write",
+    "opencode2": "write",
 }
+PATH_KEY = {"opencode": "filePath", "opencode2": "path"}
+FIXTURE_V2 = ROOT / "tests" / "fixtures" / "adapters" / "opencode2-execute-before.json"
 # OpenCode đặt tên MCP `<server>_<tool>` (docs OpenCode mcp-servers, đọc 2026-11-02) — review #411: bảng cũ dùng
 # `mcp__github__…` mà OpenCode không phát nên ca "mcp merge" xanh không chứng minh gì.
 MCP_NAME = {
@@ -55,8 +77,15 @@ MCP_NAME = {
     "grok": "github__{}",
     "copilot": "github__{}",
     "opencode": "github_{}",
+    "opencode2": "github_{}",  # chưa xác minh tên MCP ở 2.x — giữ quy ước 1.x
 }
-SESSION_KEY = {"codex": "session_id", "copilot": "sessionId", "grok": "sessionId", "opencode": "sessionID"}
+SESSION_KEY = {
+    "codex": "session_id",
+    "copilot": "sessionId",
+    "grok": "sessionId",
+    "opencode": "sessionID",
+    "opencode2": "sessionID",
+}
 
 
 def _event(host: str, name: str, args: dict, cwd: str) -> dict:
@@ -76,7 +105,7 @@ def _write(host: str, path: Path, cwd: str) -> dict:
     if host == "codex":
         patch = f"*** Begin Patch\n*** Add File: {path.relative_to(ROOT)}\n+x\n*** End Patch\n"
         return _event(host, "apply_patch", {"command": patch}, cwd)
-    key = "filePath" if host == "opencode" else "file_path"
+    key = PATH_KEY.get(host, "file_path")
     return _event(host, WRITE_NAME.get(host, "Write"), {key: str(path), "content": "x"}, cwd)
 
 
@@ -133,7 +162,7 @@ class AdapterHostTest(unittest.TestCase):
     def test_render_allow_shapes(self):
         self.assertEqual(ad.render("cursor", False, ""), ('{"permission": "allow"}', 0))  # JSON hỏng = Cursor chặn
         self.assertEqual(ad.render("gemini", False, ""), ('{"decision": "allow"}', 0))
-        for host in ("codex", "copilot", "grok", "opencode"):
+        for host in ("codex", "copilot", "grok", "opencode", "opencode2"):
             self.assertEqual(ad.render(host, False, ""), ("", 0))
 
     def test_parse_variants(self):
@@ -334,6 +363,75 @@ class AdapterHostTest(unittest.TestCase):
         self.assertIn("DENIED", r.stdout)
         self.assertIn("PUSH_MAIN", r.stdout)
 
+    def test_opencode2_fixture_acc_119_1_2(self):
+        """ACC-119-1/2 (T-5119): sự kiện `execute.before` của OpenCode 2.x (dựng theo mã nguồn tag v2.4.3, không phải
+        payload thật) qua đúng dạng payload mẫu `opencode-v2-xt.ts` gửi → `git push --force` bị chặn kèm lý do của guard,
+        lệnh vô hại cho qua; tool `patch` (khoá `patchText`) chỉ là tool patch ở host `opencode2`."""
+        doc = json.loads(FIXTURE_V2.read_text(encoding="utf-8"))
+        self.assertIn("KHÔNG phải payload thật", doc["nguon"])
+        for case in doc["cases"]:
+            event = case["event"]
+            raw = {"tool": event["tool"], "args": event["input"], "sessionID": event["sessionID"], "cwd": str(ROOT)}
+            with self.subTest(case=case["name"]):
+                out, code = ad.run("opencode2", raw, self.loader)
+                self.assertEqual(code, 0)
+                self.assertEqual(verdict("opencode2", out, code), case["deny"], out)
+                if case["deny"]:
+                    self.assertIn(case["reason"], json.loads(out)["reason"])
+                    self.assertIn("[RULE_DENY]", out)
+        patch = {"patchText": "*** Add File: .env\n+x\n"}
+        self.assertEqual(ad.to_core("opencode", "patch", patch, "/w", "/w"), [])  # 1.x không có tool tên `patch`
+        self.assertEqual(ad.to_core("opencode2", "patch", patch, "/w", "/w")[0]["path"], "/w/.env")
+        self.assertEqual(ad.mcp_name("opencode2", "github_merge_pull_request"), "mcp__github__merge_pull_request")
+
+    @unittest.skipIf(
+        TS_RUNNER is None and not os.environ.get("XT_REQUIRE_BUN"), "cần bun (hoặc node ≥ 22.18) để chạy plugin"
+    )
+    def test_opencode2_plugin_throws_on_deny_and_fails_closed(self):
+        """Mẫu `opencode-v2-xt.ts` với `ctx` giả theo kiểu của `@opencode/plugin` 2.4.3 (gói thật thay bằng bản giả
+        `Plugin.define`): deny → hook ném lỗi mang lý do guard; adapter lỗi → chặn tool chạy lệnh/ghi, cho qua tool đọc."""
+        work = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (work / ".xtemplates" / "scripts").mkdir(parents=True)
+        (work / ".claude" / "hooks").mkdir(parents=True)
+        os.symlink(ROOT / "scripts" / "xt_adapter.py", work / ".xtemplates" / "scripts" / "xt_adapter.py")
+        os.symlink(ROOT / ".claude" / "hooks" / "guard.py", work / ".claude" / "hooks" / "guard.py")
+        stub = work / "node_modules" / "@opencode" / "plugin"
+        stub.mkdir(parents=True)
+        (stub / "package.json").write_text(
+            '{"name": "@opencode/plugin", "type": "module", "main": "index.js"}', encoding="utf-8"
+        )
+        (stub / "index.js").write_text("export const Plugin = { define: (p) => p }\n", encoding="utf-8")
+        (work / "package.json").write_text('{"type": "module"}', encoding="utf-8")
+        shutil.copy(ROOT / "framework" / "templates" / "harness" / "opencode-v2-xt.ts", work / "xt.ts")
+        (work / "run.ts").write_text(
+            'import plugin from "./xt.ts"\n'
+            "const hookOf = async (project: string) => {\n"
+            "  let hook: any\n"
+            f'  const ctx = {{ location: {{ directory: "{work}", project: {{ directory: project }} }},\n'
+            "    tool: { hook: async (name: string, cb: any) => { if (name === 'execute.before') hook = cb; return { dispose: async () => {} } } } }\n"
+            "  await plugin.setup(ctx as any)\n"
+            "  return hook\n"
+            "}\n"
+            "const call = async (hook: any, tool: string, input: unknown) => {\n"
+            "  try { await hook({ tool, input, sessionID: 's' }); return 'ALLOWED' } catch (e) { return 'DENIED ' + (e as Error).message }\n"
+            "}\n"
+            f'const ok = await hookOf("{work}")\n'
+            f'const broken = await hookOf("{work}/khong-co")\n'
+            "console.log('1 ' + await call(ok, 'shell', { command: 'ls -la' }))\n"
+            "console.log('2 ' + await call(ok, 'shell', { command: 'git push --force origin feat' }))\n"
+            "console.log('3 ' + await call(broken, 'shell', { command: 'ls' }))\n"
+            "console.log('4 ' + await call(broken, 'read', { path: 'README.md' }))\n",
+            encoding="utf-8",
+        )
+        runner = TS_RUNNER or "bun"
+        r = subprocess.run([runner, str(work / "run.ts")], capture_output=True, text=True, timeout=120, cwd=work)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        lines = dict(line.split(" ", 1) for line in r.stdout.splitlines() if line[:1].isdigit())
+        self.assertEqual(lines["1"], "ALLOWED")
+        self.assertTrue(lines["2"].startswith("DENIED") and "push --force" in lines["2"], lines["2"])
+        self.assertIn("[ADAPTER_ERROR]", lines["3"])
+        self.assertEqual(lines["4"], "ALLOWED")
+
 
 class InstallAdaptersTest(unittest.TestCase):
     def setUp(self):
@@ -351,9 +449,11 @@ class InstallAdaptersTest(unittest.TestCase):
         gem.write_text(
             json.dumps({"theme": "x", "hooks": {"BeforeTool": [{"matcher": "a", "hooks": []}]}}), encoding="utf-8"
         )
-        rc, out = self.install("--harness", ",".join(install.ADAPTERS))
+        hosts = [h for h in install.ADAPTERS if h != "opencode2"]  # opencode2 loại trừ opencode (ca riêng dưới)
+        rc, out = self.install("--harness", ",".join(hosts))
         self.assertEqual(rc, 0, out)
-        for host, (_, rel) in install.ADAPTERS.items():
+        for host in hosts:
+            rel = install.ADAPTERS[host][1]
             with self.subTest(host=host):
                 self.assertTrue((self.target / rel).is_file())
                 self.assertIn(f"adapter {host}:", out)
@@ -379,6 +479,53 @@ class InstallAdaptersTest(unittest.TestCase):
         self.assertEqual(gem.read_text(encoding="utf-8"), "{hỏng")
         gem.write_text(json.dumps({"hooks": "lạ"}), encoding="utf-8")
         self.assertIn("(kept)", self.install("--harness", "gemini")[1])
+
+    def test_opencode_and_opencode2_together_exit_2_without_writing(self):
+        """ACC-119-3 (T-5119): hai dòng OpenCode cùng đích `.opencode/plugins/xt.ts` → mã thoát 2, không ghi tệp nào (cả
+        `--plan`, thứ tự nào cũng vậy)."""
+        for harness in ("opencode,opencode2", "opencode2,codex,opencode"):
+            for extra in ((), ("--plan",)):
+                with self.subTest(harness=harness, extra=extra):
+                    rc, out = self.install("--harness", harness, *extra)
+                    self.assertEqual(rc, 2, out)
+                    self.assertIn("chọn một trong opencode", out)
+                    self.assertEqual(list(self.target.iterdir()), [])
+        self.assertIsNone(install.harness_hosts_error(["opencode2", "codex"]))
+        self.assertIn("không biết", install.harness_hosts_error(["opencode3"]) or "")
+
+    def test_opencode_lines_install_their_own_template(self):
+        """ACC-119-4: `--harness opencode` vẫn cài mẫu 1.x byte-trùng; `--harness opencode2` cài mẫu 2.x vào cùng đích,
+        ghi đích vào manifest `adapters` như mọi adapter."""
+        harness = ROOT / "framework" / "templates" / "harness"
+        dst = self.target / ".opencode" / "plugins" / "xt.ts"
+        rc, out = self.install("--harness", "opencode")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(dst.read_bytes(), (harness / "opencode-xt.ts").read_bytes())
+        self.assertEqual(install.ADAPTERS["opencode"], ("opencode-xt.ts", ".opencode/plugins/xt.ts"))
+        other = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        err = io.StringIO()
+        with redirect_stderr(err):
+            rc = install.main([str(other), "--label", "t", "--harness", "opencode2"])
+        self.assertEqual(rc, 0, err.getvalue())
+        self.assertEqual(
+            (other / ".opencode" / "plugins" / "xt.ts").read_bytes(), (harness / "opencode-v2-xt.ts").read_bytes()
+        )
+        manifest = json.loads((other / ".xtemplates" / "manifest.json").read_text(encoding="utf-8"))
+        self.assertIn(".opencode/plugins/xt.ts", manifest["adapters"])
+        # Dự án đang ở 1.x mà cài 2.x: không đè (copy-if-absent) — bản 2.x nằm ở `.xtemplates-new` cho người đổi tay.
+        rc, out = self.install("--harness", "opencode2")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(dst.read_bytes(), (harness / "opencode-xt.ts").read_bytes())
+        self.assertEqual(
+            dst.with_name("xt.ts.xtemplates-new").read_bytes(), (harness / "opencode-v2-xt.ts").read_bytes()
+        )
+
+    def test_readme_labels_opencode2_experimental(self):
+        """ACC-119-5: hàng mẫu 2.x trong README adapter mang nhãn `thử nghiệm`."""
+        readme = (ROOT / "framework" / "templates" / "harness" / "README.md").read_text(encoding="utf-8")
+        rows = [line for line in readme.splitlines() if line.startswith("| [`opencode-v2-xt.ts`]")]
+        self.assertEqual(len(rows), 1)
+        self.assertIn("thử nghiệm", rows[0])
 
 
 class TemplateMatcherTest(unittest.TestCase):

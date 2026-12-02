@@ -206,7 +206,11 @@ class UpgradeTest(ProjectFixture):
         for manifest, options in cases:
             with self.subTest(manifest=manifest):
                 self.assertEqual(dist.install_options(manifest), options)
-        self.assertEqual(dist.ADAPTER_HOSTS, {dst: host for host, (_src, dst) in install.ADAPTERS.items()})
+        # Đích dùng chung (OpenCode 1.x/2.x, T-5119): bot cài lại theo host đầu tiên — mặc định dòng 1.x.
+        first: dict[str, str] = {}
+        for host, (_src, dst) in install.ADAPTERS.items():
+            first.setdefault(dst, host)
+        self.assertEqual(dist.ADAPTER_HOSTS, first)
 
     def test_legacy_model_selection_requires_an_unchanged_managed_agent(self):
         rel = ".codex/agents/executor.toml"

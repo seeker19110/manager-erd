@@ -30,7 +30,8 @@ thật (2026-11-05: Codex CLI 0.147.0 có trên máy dev nhưng chạy nó tốn
 | [`cursor-hooks.json`](cursor-hooks.json) | `.cursor/hooks.json` | `preToolUse` với `failClosed: true`; Cursor cũng nạp `.claude/settings.json` (Third-Party Imports) — hook Claude chạy thêm, không hại |
 | [`copilot-xt.json`](copilot-xt.json) | `.github/hooks/xt.json` | `preToolUse` (lỗi = chặn, hết giờ = cho qua); Copilot cũng đọc `.claude/settings.json` — chạy hai lần, quyết định vẫn đúng |
 | [`grok-xt.json`](grok-xt.json) | `.grok/hooks/xt.json` | `PreToolUse` (chỉ deny tường minh chặn); matcher gồm tên thật `run_terminal_command`/`search_replace` (research §9) ngoài bí danh tên Claude — `write_file` vẫn chưa xác minh (2026-11-03); hook `.claude` cũng được nạp khi đã tin cậy |
-| [`opencode-xt.ts`](opencode-xt.ts) | `.opencode/plugins/xt.ts` | plugin `tool.execute.before`, `throw` khi deny; hook có thể không chạy ở `opencode run` (chưa xác minh bản 1.19.5) |
+| [`opencode-xt.ts`](opencode-xt.ts) | `.opencode/plugins/xt.ts` | OpenCode **1.x** (`--harness opencode`, mặc định): plugin `tool.execute.before`, `throw` khi deny; hook có thể không chạy ở `opencode run` (chưa xác minh bản 1.19.5) |
+| [`opencode-v2-xt.ts`](opencode-v2-xt.ts) | `.opencode/plugins/xt.ts` | OpenCode **2.x** (`--harness opencode2`), **thử nghiệm**, chưa chạy thật trên 2.x: `Plugin.define` của `@opencode/plugin`, `ctx.tool.hook("execute.before")` gửi `xt_adapter.py opencode2`, `throw` khi deny; adapter lỗi → chặn tool chạy lệnh/ghi. Cách chặn đọc từ mã nguồn tag v2.4.3, tài liệu chưa ghi. **Không có hook đầu phiên**: 2.x chưa có hợp đồng như SessionStart nên mẫu không nạp PROGRESS |
 
 ## Ma trận host (T-5118; nguồn: bản đối chiếu host trong research của repo khung ngày 2026-11-28, mục 4.2, mức b; không đi theo vào dự án đích)
 
@@ -43,11 +44,20 @@ Cột "Đã đọc" là bản và ngày. Ngày 2026-12-02 = tra lại hôm nay b
 | Cursor | CLI 2026.11.19 (2026-11-28) | `preToolUse` (`deny`, `failClosed`) | `.claude/skills`, `.claude/agents`, hook `.claude/settings.json` | `.claude/skills` thẳng | thử nghiệm |
 | Copilot CLI | 1.0.118 (2026-12-02; research: 1.0.117) | `preToolUse`: lỗi = chặn, hết giờ = cho qua | `.claude/skills`, hook `.claude/settings.json`, `CLAUDE.md`, `AGENTS.md` | `.claude/skills` thẳng | thử nghiệm |
 | Gemini CLI | 0.71.1 (2026-12-02, phát hành 2026-11-24) | `BeforeTool` | không; `AGENTS.md` chỉ khi khai `context.fileName` | `.gemini/skills` hoặc `.agents/skills` (gương ADR-0122, T-5114) | thử nghiệm |
-| OpenCode | GitHub `v2.4.3` (2026-12-02); npm `opencode-ai` 1.19.6 (2026-11-28) | dòng 2.x: `ctx.tool.hook("execute.before", …)`; dòng 1.x: `"tool.execute.before"` | `.claude/skills`; `CLAUDE.md` khi thiếu `AGENTS.md` | `.claude/skills` thẳng | thử nghiệm, chỉ dòng 1.x |
+| OpenCode | GitHub `v2.4.3` (2026-12-02); npm `opencode-ai` 1.19.6 (2026-11-28) | dòng 2.x: `ctx.tool.hook("execute.before", …)`; dòng 1.x: `"tool.execute.before"` | `.claude/skills`; `CLAUDE.md` khi thiếu `AGENTS.md` | `.claude/skills` thẳng | thử nghiệm (1.x: `opencode`; 2.x: `opencode2`) |
 | Grok CLI | chưa tra lại | `PreToolUse` | hook `.claude` khi đã tin cậy | chưa xác minh | thử nghiệm |
 
 - **Skill:** Cursor, Copilot, OpenCode đọc thẳng `.claude/skills` nên không có gương; Codex và Gemini đọc `.agents/skills` do `install.py` sinh (mục dưới).
-- **OpenCode:** [`opencode-xt.ts`](opencode-xt.ts) viết theo API plugin dòng **1.x**; research ghi plugin V1 không chạy ở V2 (mức b, chưa đọc nguyên văn tài liệu). Dự án dùng OpenCode 2.x hiện **không** có guard qua adapter này tới khi làm xong `T-5119`.
+- **OpenCode — hai dòng, chọn bằng cờ** (`T-5119`; nguồn: research của repo khung ngày 2026-12-02 về plugin OpenCode 2.x, tài liệu qua tóm tắt thứ cấp và mã nguồn tag v2.4.3 đọc nguyên văn; không đi theo vào dự án đích). [`opencode-xt.ts`](opencode-xt.ts) theo API plugin dòng **1.x** (gói `@opencode-ai/plugin`); plugin V1 không chạy ở V2. Dòng **2.x** dùng [`opencode-v2-xt.ts`](opencode-v2-xt.ts) (gói `@opencode/plugin`). Bộ cài **không dò** phiên bản OpenCode: `--harness opencode` (mặc định như trước) hoặc `--harness opencode2`; chọn cả hai → lỗi, mã thoát 2. Khác nhau giữa hai dòng:
+
+  | | 1.x | 2.x |
+  |---|---|---|
+  | Khoá cấu hình plugin trong `opencode.json(c)` | `plugin` | `plugins` (đường cục bộ trỏ tới thư mục) |
+  | Thư mục nạp tự động của dự án | `.opencode/plugins/` (tài liệu v1 ở tag v2.4.3) | `.opencode/plugins/` và `.opencode/plugin/` (mã nguồn quét cả hai) |
+  | Dạng plugin | hàm trả object hook | `export default Plugin.define({ id, setup(ctx) })` |
+  | Chặn tool | `"tool.execute.before"` ném lỗi | `ctx.tool.hook("execute.before")` ném lỗi (theo mã nguồn; tài liệu chỉ ghi `ctx.permission.hook("evaluate")`, hook này không có tên tool hay nguyên lệnh) |
+
+  Cả hai mẫu cài vào `.opencode/plugins/xt.ts` (đường guard rào). Đổi dòng ở dự án đã cài: bộ cài không đè tệp đang có — bản dòng mới nằm ở `xt.ts.xtemplates-new`; người thay tay bằng Edit/Write (guard chặn ghi đường này qua Bash). Bot nâng khung cài lại theo dòng 1.x (manifest chỉ ghi đường đích), nên dự án 2.x nhận bản đề xuất ở `.xtemplates-new`, không bị đè.
 - **Gemini CLI đổi đối tượng dùng:** README dự án (đọc 2026-12-02) nói dành cho Gemini Code Assist Standard/Enterprise và Code Assist for GitHub; truy cập miễn phí và Google AI Pro/Ultra chuyển sang Antigravity CLI (`agy`) từ 2026-06-18. Antigravity CLI **chưa có adapter** ở khung; `gemini-settings.json` chỉ áp dụng cho `gemini`.
 - **Copilot cloud agent** chỉ đọc `.github/hooks/*.json` và coi `ask` là `deny` (research, chưa tra lại hôm nay).
 - **Còn mở:** hook có chạy ở chế độ không người (`-p`, `codex exec`, `opencode run`) hay không — tài liệu các host chưa nói.

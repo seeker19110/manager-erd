@@ -1744,3 +1744,10 @@
 - Chọn: Duyệt: trần 8800/5000 (lấy dòng luật dài hơn, làm tròn xuống, vẫn ≥ 8192); PROGRESS_PRIORITY_CHARS chỉ nằm trong chú thích hook và test ghim từ đó; cảnh báo phần ưu tiên chỉ ở progress-check; sửa thêm LOOP-HARNESS-004 và mẫu PROGRESS.md; chữ '8 KB' ở nơi khác thành task T-5122
 - Lý do (tiêu chí chất lượng cuối): Tiêu chí 1: số làm tròn xuống là cách hiểu chặt hơn và thoả ≥ 8192 của SPEC; không tắt shellcheck và không chạm doctor giữ phạm vi lát nhỏ, đảo ngược được (tiêu chí 2); chữ lỗi thời ở nhiều tệp là nợ tài liệu tách riêng, không trộn vào PR chạm hook
 - Đường lùi: Đổi hằng số ở xt.py và hook theo quyết định mới; ADR-0125 đổi bằng ADR mới
+
+### D-704 · 2026-12-02T13:43:50+00:00 · T-5119: cơ chế chặn của mẫu adapter OpenCode 2.x — ctx.tool.hook execute.before ném lỗi, permission.hook evaluate deny, hay cả hai
+
+- Phương án: (1) A: execute.before gửi {tool,args,sessionID,cwd} cho xt_adapter.py opencode2 rồi throw khi deny; adapter lỗi với tool shell/ghi thì chặn (fail-closed); thêm tool patch cho host opencode2 · (2) B: permission.hook evaluate với effect deny (cách tài liệu ghi) · (3) C: A chính, B lớp phụ
+- Chọn: A: execute.before gửi {tool,args,sessionID,cwd} cho xt_adapter.py opencode2 rồi throw khi deny; adapter lỗi với tool shell/ghi thì chặn (fail-closed); thêm tool patch cho host opencode2
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 (đúng và an toàn): đọc mã nguồn tag v2.4.3 thấy execute.before chặn được bằng ném lỗi; hook permission.evaluate không có tên tool/đối số, shell bị tách thành lệnh con và hook không chạy với tool không gọi assert nên guard mất ngữ cảnh nguyên lệnh (&&, --no-verify) — yếu hơn 1.x và lệch SPEC §8.2.2/ACC-119-1. Tiêu chí 3: A dùng chung nhánh parse với 1.x, đơn giản hơn C. Rủi ro: bằng chứng là mã nguồn ở tag chứ không phải tài liệu; mẫu ghi rõ chưa chạy thật trên OpenCode 2.x
+- Đường lùi: Đổi sang B hoặc C bằng quyết định mới: sửa mẫu opencode-v2-xt.ts, nhánh parse của xt_adapter.py và fixture ACC-119-1/2
