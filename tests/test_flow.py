@@ -16,6 +16,7 @@ Cơ chế xfail (không skip):
 from __future__ import annotations
 
 import contextlib
+import datetime
 import functools
 import io
 import json
@@ -40,6 +41,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import xt
 import xt_flow
 import xt_slice
+from test_merge import pr
 from test_xt import audit_status_text
 from test_xt_cli import TmpRepoCase, run_main
 
@@ -1780,6 +1782,205 @@ class SliceHistoryTest(TmpRepoCase):
     def test_evidence_stamp_of_unreadable_name_is_none(self) -> None:
         self.assertIsNone(xt_slice.evidence_stamp(xt, self.repo, "T-\0"))
         self.assertIsNone(xt_slice.evidence_stamp(xt, self.repo, "T-404"))
+
+
+AUTONOMY_PLAN = "docs/autopilot/PLAN-tc.md"
+AUTONOMY_TASKS = [f"T-{n:04d}" for n in range(100, 116)]
+AUTONOMY_START = datetime.datetime(2026, 9, 1, tzinfo=datetime.timezone.utc)
+AUTONOMY_MORTEM = (
+    "# POST-MORTEM — sự cố {n} · 2026-11-0{n}\n\n| Trường | Giá trị |\n|---|---|\n| Mức | SEV2 |\n\n## 6. Hành động\n"
+    "| Hành động | Loại | Chủ | Hạn | Issue | Trạng thái |\n|---|---|---|---|---|---|\n| vá | vá | a | 2026-12-01 | #1 | mở |\n"
+)
+
+
+class AutonomyTest(TmpRepoCase):
+    """T-5116 (SPEC-accessible-multihost §5, ACC-116-1…9): khối `autonomy` của `xt_flow.py`. Dữ liệu ghi bằng lệnh thật
+    (`loop init/record/defer/resolve`, `pr next`, `incident check`); đồng hồ dịch bằng `xt.now_iso` giả như
+    `test_factory_metrics`. Không đưa sự kiện tay vào bộ tính."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.init_repo()
+        plan = "### Lát A — đo mức tự chủ\n" + "".join(f"- [ ] `{t}` việc {t} — Gate: `true`\n" for t in AUTONOMY_TASKS)
+        files = {"xt.yaml": "merge_autonomy: L3\n", ".gitignore": ".autopilot/\n", AUTONOMY_PLAN: plan}
+        self.head = self.commit_files(files, 1)
+        self.day = 0.0
+        self.enterContext(unittest.mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(self.repo)}))
+        self.enterContext(unittest.mock.patch.object(xt, "now_iso", side_effect=self.clock))
+
+    def clock(self) -> str:
+        return (AUTONOMY_START + datetime.timedelta(days=self.day)).isoformat()
+
+    def ok(self, *argv: str, stdin: str | None = None) -> None:
+        with chdir(self.repo):
+            code, out, err = run_main(*argv, stdin=stdin)
+        self.assertEqual(code, 0, f"{argv}\n{out}\n{err}")
+
+    def record(self, day: float, task: str, green: bool = True) -> None:
+        self.day = day
+        with chdir(self.repo):
+            code, out, err = run_main("loop", "record", "--task", task, "--", "true" if green else "false")
+        self.assertEqual(code, 0 if green else 1, f"{task}\n{out}\n{err}")
+
+    def merged(self, day: float, number: int) -> None:
+        self.day = day
+        doc = pr(number=number, state="MERGED", mergeCommit={"oid": self.head})
+        self.ok("pr", "next", "--json", "--pr-json", "-", stdin=json.dumps(doc))
+
+    def incident(self, day: float, n: int) -> None:
+        self.day = day
+        rel = f"docs/ops/POST-MORTEM-2026-11-0{n}-tc.md"
+        (self.repo / rel).parent.mkdir(parents=True, exist_ok=True)
+        (self.repo / rel).write_text(AUTONOMY_MORTEM.format(n=n), encoding="utf-8")
+        self.ok("incident", "check", rel)
+
+    def seed(self, first_green: int, first_red: int, span: float = 60.0) -> None:
+        """Lượt Gate đầu ở ngày 0, PR merge ở ngày 30; trong 28 ngày cuối: `first_green` task xanh lần đầu, `first_red`
+        task đỏ rồi xanh. Đọc ở ngày `span`."""
+        self.day = 0.0
+        self.ok("loop", "init", "--plan", AUTONOMY_PLAN)
+        self.record(0, AUTONOMY_TASKS[0])
+        self.merged(span / 2, 7)
+        tasks = AUTONOMY_TASKS[1 : 1 + first_green + first_red]
+        for i, task in enumerate(tasks):
+            day = span - 2 - 0.5 * (len(tasks) - 1 - i)
+            if i >= first_green:
+                self.record(day, task, green=False)
+            self.record(day + 0.25, task)
+        self.day = span
+
+    def flow_main(self, *argv: str, project: Path | None = None) -> tuple[int, str]:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = xt_flow.main(["--project", str(project or self.repo), *argv])
+        return code, out.getvalue()
+
+    def autonomy(self, *argv: str) -> dict[str, Any]:
+        code, out = self.flow_main("--json", *argv)
+        self.assertEqual(code, 0)
+        doc = json.loads(out)["autonomy"]
+        assert isinstance(doc, dict)
+        return doc
+
+    def checks(self, doc: dict[str, Any]) -> dict[str, dict[str, Any]]:
+        return {c["id"]: c for c in doc["checks"] + doc["rollback"]["checks"]}
+
+    def test_acc_116_1_no_autopilot_folder_is_l0_with_reasons(self) -> None:
+        doc = self.autonomy()
+        self.assertEqual((doc["schema"], doc["advisory"], doc["eligible"], doc["declared"]), (1, True, "L0", "L3"))
+        self.assertEqual(doc["as_of"], self.clock())
+        for c in doc["checks"]:
+            if c["level"] == "L1":
+                self.assertIsNone(c["ok"], c)
+                self.assertIn(c["reason"], ("no_source", "no_events"))
+        by = self.checks(doc)
+        self.assertEqual(by["governance_approval"]["reason"], "human_only")
+        self.assertEqual(by["change_failure_vs_baseline"]["reason"], "no_events")
+        self.assertEqual(by["intervention_rate"]["reason"], "no_events")
+        self.assertEqual(doc["rollback"], {"triggered": None, "checks": doc["rollback"]["checks"]})
+        self.assertIn("fast_lane_clean_merges: sổ lát chưa ghi làn của PR", doc["missing"])
+        outside = self.tmp / "khong-git"
+        outside.mkdir()
+        code, out = self.flow_main("--json", project=outside)
+        doc = json.loads(out)["autonomy"]
+        self.assertEqual((code, doc["declared"], doc["eligible"]), (0, None, "L0"))
+        self.assertTrue(doc["missing"][0].startswith("declared: "))
+        self.assertIn("khai chưa đọc được", self.flow_main(project=outside)[1])
+
+    def test_acc_116_2_ten_days_is_window_short(self) -> None:
+        self.seed(9, 1, span=10)
+        self.merged(8, 8)  # PR merge chưa qua 14 ngày
+        by = self.checks(self.autonomy())
+        self.assertLess(by["baseline_days"]["value"], 56)
+        self.assertIs(by["baseline_days"]["ok"], False)
+        self.assertEqual(by["first_pass_rate_28d"]["reason"], "window_short")
+        self.assertEqual(by["escaped_vs_baseline"]["reason"], "window_short")
+        self.assertEqual(self.autonomy()["eligible"], "L0")
+
+    def test_acc_116_3_sixty_days_clean_is_l1(self) -> None:
+        self.seed(3, 1)
+        self.ok("loop", "defer", "--task", AUTONOMY_TASKS[-1], "--reason", "chờ chủ dự án")
+        self.ok("loop", "resolve", "--task", AUTONOMY_TASKS[-1], "--reason", "đã ký")
+        doc = self.autonomy()
+        by = self.checks(doc)
+        for cid in ("baseline_days", "first_pass_rate_28d", "escaped_vs_baseline"):
+            self.assertIs(by[cid]["ok"], True, by[cid])
+        self.assertEqual(by["first_pass_rate_28d"]["value"], 0.75)
+        self.assertEqual((by["escaped_vs_baseline"]["value"], by["escaped_vs_baseline"]["threshold"]), (0, 0.0))
+        self.assertEqual(by["intervention_rate"]["value"], 0.25)
+        self.assertEqual(by["fast_lane_clean_merges"]["reason"], "no_source")
+        self.assertEqual((doc["eligible"], doc["rollback"]["triggered"]), ("L1", False))
+
+    def test_acc_116_4_first_pass_below_seventy_percent_is_l0(self) -> None:
+        self.seed(9, 4)
+        by = self.checks(doc := self.autonomy())
+        self.assertEqual(by["first_pass_rate_28d"]["value"], 0.692)
+        self.assertIs(by["first_pass_rate_28d"]["ok"], False)
+        self.assertEqual(doc["eligible"], "L0")
+
+    def tree(self) -> dict[str, bytes]:
+        return {
+            str(p.relative_to(self.repo)): p.read_bytes()
+            for p in sorted(self.repo.rglob("*"))
+            if p.is_file() and ".git" not in p.relative_to(self.repo).parts
+        }
+
+    def test_acc_116_5_declared_l3_eligible_l1_changes_no_file(self) -> None:
+        self.seed(3, 1)
+        before = (self.git("status", "--porcelain"), self.tree())
+        doc = self.autonomy()
+        self.assertEqual((doc["declared"], doc["eligible"]), ("L3", "L1"))
+        self.assertEqual(self.flow_main()[0], 0)
+        self.assertEqual(self.flow_main("--github-summary")[0], 0)
+        self.assertEqual((self.git("status", "--porcelain"), self.tree()), before)
+        (self.repo / "xt.yaml").write_text("merge_autonomy: L4\n", encoding="utf-8")  # nâng tại chỗ: vẫn mức đã commit
+        doc = self.autonomy()
+        self.assertEqual(doc["declared"], "L3")
+        self.assertTrue(any(m.startswith("declared: ") for m in doc["missing"]))
+
+    def test_acc_116_6_two_weeks_of_incidents_lowers_one_level(self) -> None:
+        self.seed(3, 1)
+        self.incident(57, 1)
+        self.day = 60
+        doc = self.autonomy()
+        self.assertEqual((doc["rollback"]["triggered"], doc["eligible"]), (False, "L1"))  # một tuần: chưa lùi
+        self.incident(50, 2)
+        self.day = 60
+        doc = self.autonomy()
+        rollback = self.checks(doc)["escaped_two_weeks"]
+        self.assertEqual((rollback["value"], rollback["threshold"], rollback["triggered"]), (1, 0.0, True))
+        self.assertEqual((doc["rollback"]["triggered"], doc["eligible"]), (True, "L0"))
+
+    def test_runs_older_than_window_have_no_events(self) -> None:
+        self.seed(0, 0, span=40)
+        by = self.checks(self.autonomy())
+        self.assertEqual((by["baseline_days"]["value"], by["baseline_days"]["ok"]), (0.0, False))
+        self.assertEqual(by["first_pass_rate_28d"]["reason"], "no_events")
+        self.assertEqual(by["intervention_rate"]["reason"], "no_events")
+
+    def test_acc_116_7_solo_threshold(self) -> None:
+        self.assertEqual(self.checks(self.autonomy("--solo"))["fast_lane_clean_merges"]["threshold"], 60)
+        self.assertEqual(self.checks(self.autonomy())["fast_lane_clean_merges"]["threshold"], 200)
+
+    def test_acc_116_8_broken_runs_lines_are_skipped(self) -> None:
+        self.seed(3, 1)
+        before = self.autonomy()["checks"]
+        runs = xt.state_dir(self.repo) / xt.RUNS_FILE
+        with runs.open("a", encoding="utf-8") as fh:
+            fh.write('{hỏng\n[1]\n{"task": 1, "exit_code": 0}\n{"task": "T-0100", "exit_code": 0, "started": "x"}\n')
+        self.assertEqual(self.autonomy()["checks"], before)
+
+    def test_acc_116_9_text_and_summary_have_one_autonomy_line(self) -> None:
+        self.seed(3, 1)
+        for argv in ((), ("--github-summary",)):
+            code, out = self.flow_main(*argv)
+            lines = [line for line in out.splitlines() if "Tự chủ (tư vấn)" in line]
+            self.assertEqual((code, len(lines)), (0, 1), out)
+            self.assertEqual(
+                lines[0],
+                "Tự chủ (tư vấn): khai L3 · đủ bằng chứng cho L1 · thiếu: fast_lane_clean_merges, weeks_at_l2, "
+                "change_failure_vs_baseline, governance_approval",
+            )
 
 
 class FlowRegistryTest(unittest.TestCase):
