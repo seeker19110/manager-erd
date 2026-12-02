@@ -9907,7 +9907,7 @@ def _defer_apply(
 
 
 def _loop_defer(args: argparse.Namespace, base: Path) -> int:
-    item, problem = {"reason": _one_line(redact(args.reason)), "at": now_iso()}, ["chưa có state"]
+    item, problem = {"reason": _one_line(args.reason), "at": now_iso()}, ["chưa có state"]
     if update_loop_state(base, lambda cur: _defer_apply(cur, args.task, item, base, problem)) is None:
         print(NO_LOOP_MSG, file=sys.stderr)
         return 2
@@ -10790,6 +10790,7 @@ LOOP_HOOK_CMDS = ("hook-stop", "checkpoint", "wait")  # hook đọc/ghi: gốc t
 
 
 def cmd_loop(args: argparse.Namespace) -> int:
+    vars(args).update({k: redact(_one_line(v)) for k, v in vars(args).items() if k == "reason" and v})  # AUD-HAR-658
     w, base = addon("loop_wait"), project_dir()  # ADR-0120: `loop wait`; lệnh tiến triển xoá khoá chờ
     handler = w.handler(sys.modules[__name__], args.loop_cmd) if w else LOOP_HANDLERS.get(args.loop_cmd)
     return handler(args, base if args.loop_cmd in LOOP_HOOK_CMDS else loop_root(base)) if handler else 2
