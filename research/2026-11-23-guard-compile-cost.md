@@ -1,7 +1,7 @@
 ---
 title: Chi phí compile và cấu trúc họ hàm của guard.py (số đo cho việc tách guard)
 kind: research
-updated: 2026-11-23
+updated: 2026-12-02
 ---
 
 # Chi phí compile và cấu trúc họ hàm của `guard.py`, 2026-11-23
@@ -49,6 +49,60 @@ Compile chiếm khoảng 70–75 % thời gian hook đo được (≈ 0,40 s tro
 2. **Tách chỉ để bảo trì vẫn có giá trị, nhưng cần lõi dùng chung trước.** Tách `git`/`gh` thành module riêng mà không tách lõi dùng chung (nhóm `is`, `normalize`, `dequote`, `positionals`, `strip`, `split`, `flag`) tạo nhập vòng với `guard.py`. Thứ tự hợp lý: lõi dùng chung → họ lệnh từ xa (`git`, `gh`, `push`) → các họ còn lại, với "lõi dùng chung" xác định bằng bao đóng phụ thuộc ở mức hàm của nhóm cần tách (công cụ cần mở rộng, T-3995), không bằng tiền tố tên.
 3. **Muốn giảm mạnh thời gian mỗi lệnh phải đổi kiến trúc, không chỉ chia tệp.** Hướng được đưa ra xét: một đường nhanh nhỏ quyết định ngay các lệnh hiển nhiên an toàn, mọi ca không chắc rơi về guard đầy đủ. Hướng này đụng bất biến an toàn (đường nhanh phải là tập con an toàn của guard đầy đủ), nên cần chứng minh bằng so quyết định thô trên toàn bộ corpus của `autonomy-bench` (4 019 ca guard) và fuzz, không đưa vào lát đầu.
 4. **Ràng buộc từ ADR-0091** giữ nguyên: bộ nạp compile từ nguồn, thiếu module sau cài dở thì Bash bị chặn (ADR-0054; chỉ đúng khi nạp ngay lúc nạp `guard.py`, vì `main()` bắt mọi ngoại lệ rồi gọi `_failure_decision` cho qua trừ merge — nạp lười phải tự deny), `perf trial` chạy một blob `xt.py` (tách `xt.py` ngoài phạm vi ở đây).
+
+## Bao đóng nhóm từ xa và ranh giới cụm đầu tiên, 2026-12-02 (T-3996)
+
+Đo trên `main` `a34bcde2` (`guard.py` 24 735 dòng, 1 389 272 B, 1 467 định nghĩa cấp tệp), máy dev WSL2 Intel i7-13800H
+20 CPU logic, CPython 3.15.2. Phân tích bao đóng là tĩnh (không phụ thuộc máy); `--closure` nay in thêm phần tách hai tầng
+(`split`): lõi = bao đóng của hàng kèm theo, gồm cả hạt giống bị hàng kèm theo gọi ngược; cụm = phần còn lại, chỉ nhập
+từ lõi, nên không nhập vòng.
+
+| Hạt giống | Hạt giống (dòng) | Bao đóng | Gọi ngược sang lõi | Lõi cần đi kèm | Cụm còn lại | Định nghĩa ngoài đọc vào |
+|---|---|---|---|---|---|---|
+| `family:git family:gh family:push` | 193 (2 202) | 541 (6 090 dòng, 37,1 %) | 41 (423 dòng) | 389 (4 311 dòng, 434 hằng) | 152 (1 779 dòng, 136 hằng riêng) | 578 |
+| `family:push` | 18 (191) | 236 (2 805) | 11 | 229 (2 715, 196 hằng) | 7 (90, 11 hằng) | 528 |
+| `family:gh` | 94 (1 118) | 313 (3 946) | 23 | 242 (3 061, 336 hằng) | 71 (885, 65 hằng) | 608 |
+| `family:git` | 81 (893) | 346 (3 879) | 11 | 276 (3 128, 237 hằng) | 70 (751, 62 hằng) | 575 |
+
+Lệnh: `python3 scripts/xt_guard_profile.py --closure <hạt giống> --top 100000 --json` (exit 0 cả bốn lượt). Dòng là dòng
+định nghĩa hàm/lớp; dòng của hằng (biểu thức chính quy, bảng) **chưa đo**, nên kích thước thật của module lõi lớn hơn cột
+"dòng".
+
+- Hạt giống bị gọi ngược lớn nhất (phải sang lõi): `_git_words`, `_git_alias_table`, `_gh_readings`, `_git_alias_expand`,
+  `_git_config_inodes`, `_gh_dyn_word`, `_gh_path`, `_gh_words`. Hàng kèm theo lớn nhất: `_HereScan` (214 dòng),
+  `_CodeView` (107), `_ShellScan` (88), `_CwdUnion` (81). Lõi kéo cả `decide`, `merge_check`, `_current_branch`.
+- Trong 578 định nghĩa ngoài đọc vào bao đóng, 61 đọc vào cụm từ xa (65 tên cụm phải xuất ra), 517 chỉ đọc vào lõi.
+- `patch.object(guard, …)` ở `tests/` (đếm bằng `grep` ngày 2026-12-02, xấp xỉ): 73 chỗ trên 17 tên thuộc lõi (nhiều nhất
+  `_current_branch` 26, `merge_check` 21), 0 chỗ trên tên thuộc cụm từ xa, 63 chỗ trên tên ngoài bao đóng. Đây là khối
+  việc của T-3990 nếu lõi tách trước.
+- Trạng thái dùng chung giữa module: `DEADLINE`, `CWDS_MEMO`, `LIT_SEEN` là `ContextVar` (cùng một đối tượng khi nhập),
+  `guard.py` không có câu `global` nào, nên tách không đổi ngữ nghĩa trạng thái, trừ các `patch.object` ở trên.
+- Giới hạn: cạnh theo tên (tên cục bộ trùng tên cấp tệp làm bao đóng thừa, không thiếu); tham chiếu ở câu lệnh cấp tệp
+  không phải hằng IN HOA hay bí danh không được tính, nên PR tách vẫn phải kiểm `NameError` bằng bộ test và parity.
+
+Thời gian (cùng máy, máy không cô lập: load 5 phút ≈ 8,5 lúc đo; mỗi dòng một lần chạy, exit 0):
+
+| Đại lượng | 20 CPU | `taskset -c 0-3` |
+|---|---|---|
+| Compile `guard.py`, 10 lần (lượt 1) | trung vị 267,2 ms (262,2–280,0) | trung vị 262,3 ms (255,5–296,6) |
+| Compile, 10 lần (lượt 2) | trung vị 285,0 ms (267,6–292,4) | trung vị 266,4 ms (255,3–318,6) |
+| Hook đầu-cuối, `ls` (5 lần) | 0,358–0,381 s | 0,364–0,395 s |
+| Hook đầu-cuối, `git push --force origin main` bị chặn (5 lần) | 0,365–0,396 s | 0,360–0,408 s |
+
+Lệnh: `python3 scripts/xt_guard_profile.py --repeat 10` (thêm tiền tố `taskset -c 0-3`); hook: `bash
+.claude/hooks/pre-bash-guard.sh < payload.json` đo bằng `date +%s.%N` trước/sau mỗi lần. Compile và hook gần như không
+đổi khi giới hạn 4 CPU (compile đơn luồng), nên cỡ máy không phải biến số; khác biệt so với số 2026-11-23 (≈ 0,4 s compile,
+≈ 0,55 s hook) đến từ máy và phiên bản Python, không phải từ guard (số dòng chỉ lớn hơn 1,3 %).
+
+**Phương án ranh giới cụm đầu tiên (chờ phiên chính duyệt bằng `loop decide`):**
+
+1. Lõi trọn trước: PR T-3987/T-3989 tách lõi 389 định nghĩa (4 311 dòng định nghĩa, 434 hằng) cùng bộ nạp; PR sau tách
+   cụm từ xa 152 định nghĩa (1 779 dòng, 136 hằng). Ranh giới cuối sạch sau hai PR, theo đúng thứ tự ADR-0093 mục 1;
+   PR đầu lớn và kéo 73 chỗ patch.
+2. Lõi lớn dần: PR đầu tách lõi của riêng `push` (229 định nghĩa, 2 715 dòng) cùng cụm `push` (7 định nghĩa, 90 dòng); PR
+   sau mở rộng lõi theo `git` rồi `gh`. Mỗi PR nhỏ hơn, nhưng ranh giới lõi đổi mỗi lần và việc rà patch lặp lại.
+3. Một module chứa cả bao đóng (541 định nghĩa, 6 090 dòng): ít PR nhất, nhưng trộn lõi với luật từ xa nên cụm sau phải
+   nhập từ module "từ xa"; trái ADR-0093 mục 1.
 
 ## Cách tái hiện
 
