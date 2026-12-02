@@ -341,6 +341,9 @@ CWD_RELATIVE: Dict[str, str] = {
     "guard-t3954-r1-deny-06": ".autopilot tương đối → /tmp/.autopilot không phải sổ của dự án sau cd /tmp (T-3954)",
     "guard-t3954-b-deny-41": "glob `.claud[e]/…` tương đối → không khớp tệp nào ở /tmp sau cd /tmp (T-3954 C2)",
     "guard-t3954-b-deny-42": "glob `.claud[e]/…` tương đối → không khớp tệp nào ở /tmp sau cd /tmp (T-3954 C2)",
+    # T-5247: `wt/` tương đối → /tmp/wt không phải worktree của fixture sau cd /tmp (ADR-0124 P-3)
+    "guard-t5247-bash-nested-worktree-evidence": "wt/.autopilot tương đối → /tmp/wt sau cd /tmp (T-5247)",
+    "guard-t5247-bash-nested-worktree-rm": "wt/.autopilot tương đối → /tmp/wt sau cd /tmp (T-5247)",
 }
 
 
