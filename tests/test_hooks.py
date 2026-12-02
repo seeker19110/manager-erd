@@ -981,7 +981,7 @@ class SessionStartUtf8Test(unittest.TestCase):
         import xt
 
         hook = (HOOKS / "session-start.sh").read_text(encoding="utf-8")
-        self.assertEqual(re.findall(r"^PROGRESS_LIMIT_CHARS=(\d+)$", hook, re.M), [str(xt.PROGRESS_MAX_CHARS)])
+        self.assertEqual(re.findall(r"PROGRESS_LIMIT_CHARS=(\d+)", hook), [str(xt.PROGRESS_MAX_CHARS)])
         self.assertEqual(re.findall(r"PROGRESS_PRIORITY_CHARS=(\d+)", hook), [str(xt.PROGRESS_PRIORITY_MAX_CHARS)])
         self.assertNotIn("PROGRESS_LIMIT=", hook)  # bước cắt byte cũ đã bỏ
 
@@ -1105,6 +1105,18 @@ class SessionStartUtf8Test(unittest.TestCase):
         self.assertIn("## Tiếp theo\n- kế\n## Bàn giao phiên\n", ctx)
         self.assertEqual(ctx.count(self.CUT), 1)
         self.assertIn("ữ\n" + self.CUT + "\n\n", ctx)
+
+    def test_session_start_huge_decisions_keeps_handover(self):
+        # Review #1007 🔴: mục Quyết định 20 000 ký tự (> 35 200 byte) từng bị chặn byte trước bước ưu tiên → mất mục Bàn
+        # giao mà không có dấu cắt. Nay bước ghép thấy cả tệp: Quyết định thành dòng trỏ tệp, Bàn giao còn nguyên.
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        handover = "## Bàn giao phiên\n- Commit cuối: `abc1234`"
+        text = "# P\n## Đang làm\n- dở\n## Tiếp theo\n- kế\n## Quyết định\n" + "đ" * 20000 + "\n" + handover + "\n"
+        (tmp / "PROGRESS.md").write_text(text, encoding="utf-8")
+        ctx = self._session_ctx(tmp)
+        self.assertLessEqual(len(ctx), 9800)
+        self.assertIn("## Quyết định\n" + self.QD_LINE + "\n" + handover + "\n\n", ctx)
+        self.assertNotIn(self.CUT, ctx)
 
     def test_session_start_crlf_progress_is_normalised(self):
         # CRLF (soạn trên Windows): hook bỏ "\r" để phép đo khớp `progress-check` (splitlines không đếm "\r").

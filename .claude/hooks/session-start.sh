@@ -10,21 +10,21 @@ set -uo pipefail
 . "$(dirname "$0")/_lib.sh"
 
 # Hai trần của `xt.py progress-check`, đo bằng ký tự (test ghim bằng PROGRESS_MAX_CHARS/PROGRESS_PRIORITY_MAX_CHARS; phép
-# tính ở ADR-0125). Hook không cắt theo hai trần này mà theo ngân sách còn lại: trần ưu tiên chỉ ghi ở dòng chú thích
-# `PROGRESS_PRIORITY_CHARS=5000` để test đọc; trần cả tệp nhân 4 (UTF-8 ≤ 4 byte/ký tự) là chặn trên cho đối số python,
-# nên tệp trong trần không bao giờ bị chặn ở đây.
-PROGRESS_LIMIT_CHARS=8800
-# Chỉ lấy các mục "Đang làm / Tiếp theo / Quyết định / Bàn giao" (và tiêu đề); cắt theo ngân sách làm ở bước ghép cuối.
+# tính ở ADR-0125): PROGRESS_LIMIT_CHARS=8800, PROGRESS_PRIORITY_CHARS=5000. Hook không cắt theo hai trần này mà theo
+# ngân sách còn lại, nên hai số chỉ ghi ở chú thích để test đọc (gán biến không dùng thì shellcheck SC2034 đỏ).
+# Chỉ lấy các mục "Đang làm / Tiếp theo / Quyết định / Bàn giao" (và tiêu đề); không chặn trước theo byte: bước ghép cuối
+# phải thấy cả tệp để nhường mục Quyết định trước khi cắt (chặn byte từng làm mất mục Bàn giao lặng lẽ khi Quyết định
+# phình — review #1007). Nội dung đi qua stdin, không qua đối số, nên không vướng trần độ dài đối số.
 # Chuẩn hoá NFC trước awk: PROGRESS.md dạng NFD (soạn trên macOS) không khớp tên mục → mất cả 4 mục.
 progress_block() {
   [ -f "$XT_ROOT/PROGRESS.md" ] || return 0
-  local prog cap=$((PROGRESS_LIMIT_CHARS * 4))
+  local prog
   prog="$(python3 -I -S -c 'import sys, unicodedata; sys.stdout.write(unicodedata.normalize("NFC", sys.stdin.read()))' \
     < "$XT_ROOT/PROGRESS.md" 2>/dev/null | awk '
     /^## /{keep = ($0 ~ /Đang làm|Tiếp theo|Quyết định|Bàn giao/)}
     NR==1 || keep {print}
-  ' | utf8_head "$cap")"
-  [ -n "$prog" ] || prog="$(utf8_head "$cap" < "$XT_ROOT/PROGRESS.md")"
+  ')"
+  [ -n "$prog" ] || prog="$(cat "$XT_ROOT/PROGRESS.md" 2>/dev/null)"
   printf '%s' "$prog"
 }
 
@@ -104,9 +104,10 @@ if [ -n "$prog" ]; then
   # LANG: `${#rest}` đếm byte khi locale trống). Thiếu chỗ thì (ADR-0125): (1) thay thân mục Quyết định bằng một dòng trỏ
   # tệp; (2) cắt đuôi mục Tiếp theo, giữ nguyên dòng 1, Đang làm và Bàn giao; (3) vẫn vượt (không có mục Tiếp theo, hoặc
   # Đang làm/Bàn giao tự quá dài) thì cắt từ cuối như cũ. Cắt thì nối một dấu để phiên sau biết còn phần chưa đọc.
-  ctx="$(python3 -I -S -c '
+  ctx="$(printf '%s' "$prog" | python3 -I -S -c '
 import sys
-prog, rest = "\n".join(sys.argv[1].splitlines()), sys.argv[2]  # CRLF → LF: đếm như `progress-check` (splitlines)
+prog = sys.stdin.buffer.read().decode("utf-8", "replace")
+prog, rest = "\n".join(prog.splitlines()), sys.argv[1]  # CRLF → LF: đếm như `progress-check` (splitlines)
 head = "===== PROGRESS.md (trạng thái phiên trước) =====\n"
 note = "\n[đã cắt phần cuối PROGRESS.md — đọc cả tệp]"
 skip = "[mục Quyết định không nạp vì thiếu chỗ — đọc PROGRESS.md]"
@@ -130,7 +131,7 @@ if len(prog) > budget and nxt:
 if len(prog) > budget:
     prog = prog[: max(budget - len(note), 0)] + note
 sys.stdout.buffer.write((head + prog + "\n\n" + rest).encode("utf-8", "replace"))
-' "$prog" "$rest" 2>/dev/null)" || ctx="$rest"
+' "$rest" 2>/dev/null)" || ctx="$rest"
 fi
 
 context_output SessionStart "$ctx"

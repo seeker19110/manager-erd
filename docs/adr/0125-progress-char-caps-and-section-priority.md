@@ -4,7 +4,7 @@
 - **Thay một phần:** [ADR-0091](0091-progress-hook-cap-and-split-constraints.md), chỉ quyết định 1 (trần `PROGRESS.md` và
   hook 8 192 byte, cắt từ cuối). Quyết định 2, 3 và phần "Ràng buộc bổ sung cho ADR-0090" giữ nguyên.
 - **Trạng thái triển khai:** Đã triển khai: `scripts/xt.py` (`PROGRESS_MAX_CHARS`, `PROGRESS_PRIORITY_MAX_CHARS`,
-  `cmd_progress_check`), `.claude/hooks/session-start.sh` (`PROGRESS_LIMIT_CHARS`, bước ghép PROGRESS), `tests/test_hooks.py`
+  `cmd_progress_check`), `.claude/hooks/session-start.sh` (chú thích hai trần, bước ghép PROGRESS), `tests/test_hooks.py`
   (`SessionStartUtf8Test`), `tests/test_xt.py` (`ProgressCheckTest`).
 
 ## Bối cảnh
@@ -25,8 +25,9 @@ vì mỗi ký tự có dấu chiếm 2–3 byte.
    3. Nếu vẫn vượt (không có mục Tiếp theo, hoặc Đang làm và Bàn giao tự chúng quá dài), cắt từ cuối như trước, một dấu.
 
    Đầu ra giữ thứ tự mục như trong tệp.
-2. **Đo bằng ký tự.** Hook bỏ bước cắt 8 192 byte. Chặn trên cho đối số python là `PROGRESS_LIMIT_CHARS × 4` byte: UTF-8 dùng
-   tối đa 4 byte cho một ký tự, nên tệp trong trần không bao giờ bị chặn ở bước này. `progress-check` có hai trần:
+2. **Đo bằng ký tự.** Hook bỏ bước cắt 8 192 byte và không chặn trước theo byte nào: bốn mục đi vào bước ghép qua stdin
+   (không qua đối số, nên không vướng trần độ dài đối số), để bước 1.1 thấy cả tệp. Chặn byte trước bước ưu tiên từng làm mất
+   mục Bàn giao mà không có dấu cắt khi mục Quyết định phình (review #1007). `progress-check` có hai trần:
    - `PROGRESS_MAX_CHARS` = **8 800** cho cả tệp. Vượt thì **đỏ**, như trần byte trước đây.
    - `PROGRESS_PRIORITY_MAX_CHARS` = **5 000** cho dòng 1 cộng ba mục ưu tiên. Vượt thì chỉ **cảnh báo** (exit 0): nêu số ký tự
      từng mục và gợi ý dời việc ở Tiếp theo sang PLAN. Luật mới không được làm dự án đích đỏ ngay khi nâng bản; hook vẫn xử lý
@@ -34,9 +35,9 @@ vì mỗi ký tự có dấu chiếm 2–3 byte.
    - Phép đo của `progress-check`: dòng 1 + 1, cộng với mỗi mục khác Quyết định là `len("## <tên>\n<thân>") + 1`. Phép đo
      này không nhỏ hơn số ký tự hook ghép (hook bỏ `\n` cuối tệp và chuẩn hoá NFC), nên phần ưu tiên ≤ trần thì bước 1.2
      không xảy ra.
-3. **Hai trần ở một nơi, test ghim.** Hook giữ dòng `PROGRESS_LIMIT_CHARS=` (dùng cho chặn trên) và ghi
-   `PROGRESS_PRIORITY_CHARS=` trong chú thích, vì hook cắt theo ngân sách thật chứ không theo trần ưu tiên. Shellcheck báo
-   biến gán mà không dùng. Test ghim hai số bằng hằng của `xt.py`.
+3. **Hai trần ở một nơi, test ghim.** Hook ghi `PROGRESS_LIMIT_CHARS=` và `PROGRESS_PRIORITY_CHARS=` trong chú thích, vì
+   hook cắt theo ngân sách thật chứ không theo hai trần này; gán biến mà không dùng thì shellcheck (SC2034) đỏ. Test ghim hai
+   số bằng hằng của `xt.py`.
 
 ## Phép tính hai trần
 
