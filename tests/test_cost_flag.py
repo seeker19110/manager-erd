@@ -131,7 +131,7 @@ class WriteCostTest(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertIn("không ghi được chi phí n", err)
 
-    def test_loop_record_cost_goes_to_the_task_slice_on_green_only(self):
+    def test_loop_record_cost_goes_to_the_task_slice_green_or_red(self):
         xt.write_state({"active": True, "plan": "docs/autopilot/PLAN-x.md"}, self.base)
         spec = "id=hk-1,in=27518,out=900,price_in=0.1,price_out=0.5,source=bảng giá,as_of=2026-11-24"
         rc = run_main("loop", "record", "--task", "T-0010", "--cost", spec, "--", "true")[0]
@@ -145,7 +145,9 @@ class WriteCostTest(unittest.TestCase):
         self.assertNotEqual(
             run_main("loop", "record", "--task", "T-0010", "--cost", "id=red,usd=9", "--", "false")[0], 0
         )
-        self.assertEqual([r["ref"] for r in self.rows() if r["kind"] == "cost"], ["hk-1"])  # lần đỏ không ghi
+        self.assertEqual(
+            [r["ref"] for r in self.rows() if r["kind"] == "cost"], ["hk-1", "red"]
+        )  # T-5010: lần đỏ cũng ghi
 
     def test_loop_record_bad_cost_runs_nothing(self):
         xt.write_state({"active": True, "plan": "docs/autopilot/PLAN-x.md"}, self.base)

@@ -1681,3 +1681,10 @@
 - Chọn: chặn như find (D-153), đưa vào _GATE_BRANCHED, gộp hằng đã chứng minh giống hệt
 - Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 (đúng và an toàn, cách hiểu chặt hơn): guard là hàng rào không hỏi người; chặn oan ở gốc dự án có lối thoát (chạy ở thư mục con, D-153) còn hiểu sai regex fd là lọt xoá. fd -X không phải lệnh thụ động nên không xếp GATE_PASSIVE. Gộp hằng chỉ chấp nhận vì đã import so bản base/nhánh giống hệt và luật mới là tập cha (0 lệnh nhẹ hơn trên 4034 lệnh x 2 thư mục x 2 chính sách).
 - Đường lùi: Revert PR T-2812; hoặc chuyển sang phương án 2 bằng ADR mới sau khi xác minh bảng cờ fd với nguồn sống
+
+### D-694 · 2026-12-02T03:11:40+00:00 · T-5010: mẫu số ratio phủ loại sự kiện của sổ lát tính trên 9 loại hay bỏ loại tuỳ chọn (incident, review)? Và các điểm còn lại (tên trường, cost khi từ chối trước Gate, outcome của lượt)
+
+- Phương án: (1) ratio trên loại bắt buộc, present/missing đủ 9 loại; giữ tên per_slice; cost ghi cả khi từ chối trước Gate; outcome sang T-5011 · (2) giữ ratio trên 9 loại như hiện tại
+- Chọn: ratio trên loại bắt buộc, present/missing đủ 9 loại; giữ tên per_slice; cost ghi cả khi từ chối trước Gate; outcome sang T-5011
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 (đúng, cách hiểu chặt hơn): không có incident là tin tốt, đưa vào mẫu số làm tỉ lệ phủ tụt khi mọi thứ ổn và T-5011/T-5017 đọc sai nghĩa; present/missing vẫn đủ 9 loại nên không mất thông tin. Cost ghi cả lượt không tới Gate khớp SPEC §2.5 và cost_id chặn đếm trùng; thêm outcome là mở rộng schema nên để T-5011.
+- Đường lùi: Đổi mẫu số về 9 loại trong kind_coverage và SPEC-slice-ledger §2.4; test FLOW-59 và test_kind_coverage_per_slice theo

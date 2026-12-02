@@ -9644,7 +9644,7 @@ def _loop_record(args: argparse.Namespace, base: Path) -> int:
     if bad:
         return bad
     rc = loop_record(args.task, cmd, base, args.executor, tick=not args.no_tick)
-    if cost and rc == 0:  # chỉ lần chạy xanh: chi phí của lát ghi một lần cùng bằng chứng của nó
+    if cost:  # cả lượt đỏ: lượt không tới kết quả vẫn tiêu token (SPEC-slice-ledger §2.5); cost_id chống đếm trùng
         plan = (read_state(base) or {}).get("plan")
         sid = slice_of(base / plan, args.task) if isinstance(plan, str) and plan else None
         write_cost(base, sid, "loop record", cost)
