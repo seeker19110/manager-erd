@@ -1660,3 +1660,24 @@
 - Chọn: Ranh giới task của dev-task.sh, ack chỉ từ leader, grow không xét cổng tải
 - Lý do (tiêu chí chất lượng cuối): An toàn: lúc ranh giới không còn worker; chỉ chủ lease đổi lease; grow chỉ trong phần trống nên không tăng tải
 - Đường lùi: Mở rộng người ack ở lát sau nếu cần
+
+### D-691 · 2026-12-01T16:27:09+00:00 · T-5245: khi bật XT_CPU_POLICY=fair mà thiếu xt_resource_policy.py thì xử lý thế nào?
+
+- Phương án: (1) run/probe dừng mã 2 kèm lỗi rõ · (2) chạy như khay tắt kèm cảnh báo
+- Chọn: run/probe dừng mã 2 kèm lỗi rõ
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 (đúng và an toàn, cách hiểu chặt hơn): người bật fair chủ động muốn chính sách; âm thầm hạ về baseline làm số đo T-5244 sai mà không ai biết. Nhất quán với XT_CPU_POLICY sai giá trị.
+- Đường lùi: Đổi nhánh thiếu module sang cảnh báo + chạy khay tắt trong xt_cpu_share.py; thêm test
+
+### D-692 · 2026-12-02T00:07:18+00:00 · T-5228: phần ghi cache của OpenAI (TTL 30 phút/12 giờ) có ánh xạ vào khoá cw5/cw1h của sổ lát không?
+
+- Phương án: (1) giữ không ánh xạ, trả unknown cho phần ghi cache OpenAI cho tới khi mở rộng khoá · (2) thêm khoá cw30m và cw12h ngay
+- Chọn: giữ không ánh xạ, trả unknown cho phần ghi cache OpenAI cho tới khi mở rộng khoá
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 (đúng, cách hiểu chặt hơn): TTL OpenAI không trùng 5 phút/1 giờ của Anthropic, ép vào cw5/cw1h làm sai giá và tỉ lệ trúng; unknown trung thực hơn số sai. Tiêu chí 2: thêm khoá sau là mở rộng schema, không phá dữ liệu cũ; thêm ngay khi chưa có người dùng thật là thiết kế sớm.
+- Đường lùi: Thêm cw30m/cw12h vào SPEC-slice-ledger §2.6 và T-5229; dòng cũ báo độ phủ qua coverage.cache_layers nên không cần di trú
+
+### D-693 · 2026-12-02T01:30:28+00:00 · T-2812 (guard, fd/bfs/gfind): (1) chặn fd -e pyc -X rm ở gốc dự án? (2) đưa fd/fdfind/bfs/gfind vào _GATE_BRANCHED? (3) giữ trần dòng guard.py bằng gộp hằng hay tách module?
+
+- Phương án: (1) chặn như find (D-153), đưa vào _GATE_BRANCHED, gộp hằng đã chứng minh giống hệt · (2) cho qua bộ lọc của fd (hiểu regex fd), xếp GATE_PASSIVE, tách module riêng
+- Chọn: chặn như find (D-153), đưa vào _GATE_BRANCHED, gộp hằng đã chứng minh giống hệt
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 (đúng và an toàn, cách hiểu chặt hơn): guard là hàng rào không hỏi người; chặn oan ở gốc dự án có lối thoát (chạy ở thư mục con, D-153) còn hiểu sai regex fd là lọt xoá. fd -X không phải lệnh thụ động nên không xếp GATE_PASSIVE. Gộp hằng chỉ chấp nhận vì đã import so bản base/nhánh giống hệt và luật mới là tập cha (0 lệnh nhẹ hơn trên 4034 lệnh x 2 thư mục x 2 chính sách).
+- Đường lùi: Revert PR T-2812; hoặc chuyển sang phương án 2 bằng ADR mới sau khi xác minh bảng cờ fd với nguồn sống
