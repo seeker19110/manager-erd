@@ -1,0 +1,33 @@
+{
+  "nguon": "Dựng theo kiểu sự kiện `execute.before` trong mã nguồn OpenCode tag v2.4.3 (commit 4e517ca4: packages/plugin/src/promise/tool.ts; tên tool và khoá đối số: packages/core/src/tool/plugin/{shell,write,patch}.ts), đọc 2026-12-02 — KHÔNG phải payload thật (research/2026-12-02-opencode-v2-plugin.md).",
+  "cases": [
+    {
+      "name": "push --force",
+      "deny": true,
+      "reason": "push --force",
+      "event": {"tool": "shell", "codemode": false, "sessionID": "ses_1", "agent": "build", "messageID": "msg_1", "id": "call_1", "input": {"command": "git push --force origin feat"}}
+    },
+    {
+      "name": "lệnh vô hại",
+      "deny": false,
+      "event": {"tool": "shell", "codemode": false, "sessionID": "ses_1", "agent": "build", "messageID": "msg_1", "id": "call_2", "input": {"command": "ls -la", "workdir": "."}}
+    },
+    {
+      "name": "patch thêm .env",
+      "deny": true,
+      "reason": ".env",
+      "event": {"tool": "patch", "codemode": false, "sessionID": "ses_1", "agent": "build", "messageID": "msg_1", "id": "call_3", "input": {"patchText": "*** Begin Patch\n*** Update File: README.md\n*** Add File: .env\n+X=1\n*** End Patch\n"}}
+    },
+    {
+      "name": "patch tài liệu",
+      "deny": false,
+      "event": {"tool": "patch", "codemode": false, "sessionID": "ses_1", "agent": "build", "messageID": "msg_1", "id": "call_4", "input": {"patchText": "*** Begin Patch\n*** Add File: docs/notes-khong-co.md\n+x\n*** End Patch\n"}}
+    },
+    {
+      "name": "write .env",
+      "deny": true,
+      "reason": ".env",
+      "event": {"tool": "write", "codemode": false, "sessionID": "ses_1", "agent": "build", "messageID": "msg_1", "id": "call_5", "input": {"path": ".env", "content": "X=1"}}
+    }
+  ]
+}

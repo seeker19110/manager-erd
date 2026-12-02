@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Adapter hook cho công cụ agent khác Claude Code (ADR-0064 lát B): `xt_adapter.py codex|gemini|cursor|copilot|grok|
-opencode`. Đọc payload của host ở stdin, đổi sang schema trung lập của guard (`{tool, command|path|tool_name, input, cwd,
-project_dir}`), chạy bộ luật của guard TRONG tiến trình (nạp `.claude/hooks/guard.py` của dự án từ nguồn, như `py_run` —
-AUD-SEC-074), rồi trả quyết định theo giao thức của host. Payload và giao thức từng host: research 2026-11-02 §9.
+opencode|opencode2`. Đọc payload của host ở stdin, đổi sang schema trung lập của guard (`{tool, command|path|tool_name,
+input, cwd, project_dir}`), chạy bộ luật của guard TRONG tiến trình (nạp `.claude/hooks/guard.py` của dự án từ nguồn,
+như `py_run` — AUD-SEC-074), rồi trả quyết định theo giao thức của host. Payload và giao thức từng host: research 2026-11-02 §9.
 
 Lời gọi sửa nhiều file (Codex `apply_patch`) xét từng file — một file bị chặn là chặn cả lời gọi. Không có guard (dự án
 chưa cài harness) → cho qua. Lỗi giữa chừng → `_failure_decision` của guard (fail-open về luồng, merge thì chặn —
@@ -29,6 +29,8 @@ EDIT_TOOLS = {
     *("delete", "notebookedit"),
 }
 PATCH_TOOLS = {"apply_patch"}  # Codex, OpenCode: đường file nằm trong thân patch
+# Tool patch riêng của host: OpenCode 2.x tên `patch`, khoá `patchText` (mã nguồn tag v2.4.3, research 2026-12-02).
+HOST_PATCH_TOOLS = {"opencode2": frozenset({"patch"})}
 PATCH_PATH_RE = re.compile(r"^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+?)\s*$", re.M)
 # Khoá đối số: bản đầu theo research §9; khoá thay thế (`cmd`, `file`, `filename`, `paths`, `patch`) là dạng các host
 # từng dùng mà khoá thật chưa xác minh — đọc được thì xét, không trích được lệnh/đường nào → deny UNPARSED, không cho
@@ -38,7 +40,7 @@ PATH_KEYS = ("file_path", "filePath", "path", "target_file", "file", "filename",
 PATH_LIST_KEYS = ("paths", "files", "file_paths")
 PATCH_KEYS = ("command", "patchText", "input", "patch")
 UNPARSED = "UNPARSED"
-HOSTS = ("codex", "gemini", "cursor", "copilot", "grok", "opencode")
+HOSTS = ("codex", "gemini", "cursor", "copilot", "grok", "opencode", "opencode2")
 
 
 def project_root(cwd: str) -> str:
@@ -76,7 +78,8 @@ def mcp_name(host: str, name: str) -> Optional[str]:
     if host == "gemini" and name.startswith("mcp_") and "_" in name[4:]:
         server, _, tool = name[4:].partition("_")
         return f"mcp__{server}__{tool}"
-    if host == "opencode" and "_" in name.strip("_"):  # review #411 🔴: merge qua MCP từng không được xét
+    # review #411 🔴: merge qua MCP từng không được xét
+    if host in ("opencode", "opencode2") and "_" in name.strip("_"):
         server, _, tool = name.strip("_").partition("_")
         return f"mcp__{server}__{tool}"
     if host in ("grok", "copilot") and "__" in name.strip("_"):
@@ -107,7 +110,7 @@ def to_core(host: str, tool: str, args: Any, cwd: str, root: str) -> List[Core]:
     if low in SHELL_TOOLS:
         cmds = _strings(args, SHELL_KEYS)
         return [{**base, "tool": "bash", "command": cmds[0]}] if cmds else [_unparsed(tool, "lệnh (`command`)")]
-    if low in PATCH_TOOLS:
+    if low in PATCH_TOOLS | HOST_PATCH_TOOLS.get(host, frozenset()):
         found = [p for t in _strings(args, PATCH_KEYS)[:1] for p in PATCH_PATH_RE.findall(t)]
         return [{**base, "tool": "edit", "path": os.path.join(cwd, p)} for p in found] or [
             _unparsed(tool, "đường file")
@@ -121,7 +124,8 @@ def to_core(host: str, tool: str, args: Any, cwd: str, root: str) -> List[Core]:
 
 def parse(host: str, raw: Any) -> Tuple[str, Any, str, str]:
     """(tool, args, cwd, phiên) từ payload của host. Copilot camelCase (`toolName`/`toolArgs`), Grok (`toolName`/
-    `toolInput`), OpenCode (`tool`/`args` do plugin dựng); còn lại kiểu Claude (`tool_name`/`tool_input`)."""
+    `toolInput`), OpenCode 1.x/2.x (`tool`/`args` do plugin dựng, cùng dạng); còn lại kiểu Claude (`tool_name`/
+    `tool_input`)."""
     raw = raw if isinstance(raw, dict) else {}
     tool = raw.get("tool_name") or raw.get("toolName") or raw.get("tool") or ""
     args = raw.get("tool_input", raw.get("toolInput", raw.get("toolArgs", raw.get("args"))))
@@ -175,7 +179,8 @@ def render(host: str, deny: bool, reason: str) -> Tuple[str, int]:
         return json.dumps(
             {"decision": "deny", "reason": reason} if deny else {"decision": "allow"}, ensure_ascii=False
         ), 0
-    return (json.dumps({"decision": "deny", "reason": reason}, ensure_ascii=False) if deny else ""), 0  # grok, opencode
+    # grok, opencode, opencode2
+    return (json.dumps({"decision": "deny", "reason": reason}, ensure_ascii=False) if deny else ""), 0
 
 
 def run(host: str, raw: Any, loader: Callable[[str], Optional[types.ModuleType]] = load_guard) -> Tuple[str, int]:

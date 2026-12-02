@@ -1477,8 +1477,24 @@ ADAPTERS = {
     "copilot": ("copilot-xt.json", ".github/hooks/xt.json"),
     "grok": ("grok-xt.json", ".grok/hooks/xt.json"),
     "opencode": ("opencode-xt.ts", ".opencode/plugins/xt.ts"),
+    # OpenCode dòng 2.x (T-5119): cùng đích với 1.x — guard rào đúng đường này; chọn tường minh, không dò phiên bản.
+    "opencode2": ("opencode-v2-xt.ts", ".opencode/plugins/xt.ts"),
 }
 GEMINI_HOOK_NAME = "xt-guard"
+
+
+def harness_hosts_error(hosts: list[str]) -> str | None:
+    """Lỗi của danh sách `--harness` (None = hợp lệ): host lạ, hoặc hai mẫu cùng ghi một đích (`opencode` và
+    `opencode2` — dự án chọn đúng một dòng OpenCode, T-5119)."""
+    bad = [h for h in hosts if h not in ADAPTERS]
+    if bad:
+        return f"không biết {', '.join(bad)} — chọn trong {', '.join(ADAPTERS)}"
+    if {"opencode", "opencode2"} <= set(hosts):
+        return (
+            "chọn một trong opencode (OpenCode 1.x) hoặc opencode2 (OpenCode 2.x) — hai mẫu cùng đích "
+            ".opencode/plugins/xt.ts"
+        )
+    return None
 
 
 def gemini_merged(dst: Path, src: Path) -> dict[str, Any] | None:
@@ -3483,9 +3499,9 @@ def main(argv: list[str] | None = None) -> int:
         log(f"✗ {new_error}")
         return 2
     hosts = [h for h in a.harness.split(",") if h]
-    bad = [h for h in hosts if h not in ADAPTERS]
-    if bad:
-        log(f"✗ --harness: không biết {', '.join(bad)} — chọn trong {', '.join(ADAPTERS)}")
+    harness_error = harness_hosts_error(hosts)
+    if harness_error:
+        log(f"✗ --harness: {harness_error}")
         return 2
     if a.codex_models is None and "codex" in hosts and not a.new:
         target = Path(a.target).resolve()
