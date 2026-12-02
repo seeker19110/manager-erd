@@ -3,7 +3,7 @@ title: Tài liệu tối thiểu (README · runbook · ADR · CHANGELOG)
 kind: baseline
 prefix: BASE-DOC
 applies_to: [all]
-updated: 2026-11-04
+updated: 2026-12-02
 ---
 
 # Tài liệu tối thiểu (README · runbook · ADR · CHANGELOG)
@@ -43,7 +43,7 @@ updated: 2026-11-04
 - [ ] `BASE-DOC-005` **MUST** Lệnh "cài → chạy → test" trong README được **CI chạy thật** từ clone sạch (smoke) để tài liệu không lệch mã. → Kiểm: job CI `readme-smoke` thực thi đúng các lệnh (trích từ block ```bash có nhãn hoặc từ `xt.yaml`/`runtime.yaml`), exit 0. · Nguồn: P1; evidence-and-sources.md luật 5
 - [ ] `BASE-DOC-006` **MUST** Liên kết nội bộ trong tài liệu trỏ tới file có thật; liên kết ngoài không chết. → Kiểm: `lychee --offline` (nội bộ, chặn merge) + `lychee` có mạng (cron, cảnh báo) = 0 lỗi. · Nguồn: conventions.md §7
 - [ ] `BASE-DOC-007` **MUST** Tài liệu mô tả **giao diện bên ngoài** (API/CLI/SDK/định dạng file/sự kiện) được **sinh từ nguồn sự thật** (OpenAPI/proto/docstring/`--help`) hoặc kiểm khớp bằng test; không có bảng tham số viết tay riêng. → Kiểm: CI chạy generator tài liệu (OpenAPI, `--help`, typedoc…) rồi `git diff --exit-code` trên thư mục docs được sinh. · Nguồn: OpenSSF Badge `documentation_interface`; P5
-- [ ] `BASE-DOC-008` **MUST@M** Có file trạng thái dự án (`PROGRESS.md` theo [`../templates/PROGRESS.md`](../templates/PROGRESS.md), ≤ 8 KB, 4 mục) để phiên sau tiếp tục; SHA/ngày ghi trong đó phải là tổ tiên của HEAD. → Kiểm: `xt.py progress-check` chạy trong CI. Mục sàn; luật đầy đủ ở nhà [`LOOP-HARNESS-004`/`005`](../11-autonomous-loop/harness-files.md). · Nguồn: catalog 21 §8 điểm 9, 23 §2.1
+- [ ] `BASE-DOC-008` **MUST@M** Có file trạng thái dự án (`PROGRESS.md` theo [`../templates/PROGRESS.md`](../templates/PROGRESS.md), ≤ 8 800 ký tự, 4 mục) để phiên sau tiếp tục; SHA/ngày ghi trong đó phải là tổ tiên của HEAD. → Kiểm: `xt.py progress-check` chạy trong CI. Mục sàn; luật đầy đủ ở nhà [`LOOP-HARNESS-004`/`005`](../11-autonomous-loop/harness-files.md). · Nguồn: catalog 21 §8 điểm 9, 23 §2.1
 - [ ] `BASE-DOC-009` **SHOULD** Tài liệu phân loại theo Diátaxis: `docs/tutorials/`, `docs/how-to/`, `docs/reference/`, `docs/explanation/` (hoặc nhãn tương đương trong mục lục); mỗi trang thuộc một loại. → Kiểm: mục lục `docs/README.md` gắn loại cho mỗi trang. · Nguồn: Diátaxis
 - [ ] `BASE-DOC-010` **SHOULD** Mỗi trang tài liệu có `updated: YYYY-MM-DD` (frontmatter) và/hoặc mốc phiên bản áp dụng; trang quá 12 tháng không cập nhật được đánh dấu "cần rà". → Kiểm: script liệt kê trang có `updated` cũ hơn 365 ngày, xuất cảnh báo trong CI. · Nguồn: [`../10-workflow/documentation-workflow.md`](../10-workflow/documentation-workflow.md)
 - [ ] `BASE-DOC-011` **SHOULD** Thay đổi hành vi người dùng thấy, cấu hình, API hay lệnh vận hành phải **đi kèm cập nhật tài liệu trong cùng PR**; PR template có ô "Docs". → Kiểm: CI cảnh báo khi diff chạm `src/**/api|cli|config` mà không chạm `docs/**|README.md|CHANGELOG.md` (trừ nhãn `no-docs` có lý do). · Nguồn: Docs as Code (Write the Docs)
@@ -61,7 +61,7 @@ updated: 2026-11-04
 - **Wiki ngoài repo** "để dễ sửa" → không review, không versioning, lệch mã sau một quý. Docs-as-code.
 - **ADR sửa tại chỗ khi đổi ý** → mất lịch sử vì sao. Viết ADR mới, đánh dấu cái cũ "superseded".
 - **Tài liệu API viết tay cạnh OpenAPI.** Hai nguồn sự thật. Sinh một chiều.
-- **PROGRESS.md thành nhật ký 400 dòng** (khung cũ từng mắc) → tốn ngữ cảnh, không ai đọc. Giữ ≤ 8 KB, 4 mục; lịch sử sang CHANGELOG.
+- **PROGRESS.md thành nhật ký 400 dòng** (khung cũ từng mắc) → tốn ngữ cảnh, không ai đọc. Giữ ≤ 8 800 ký tự, 4 mục; lịch sử sang CHANGELOG.
 - **Runbook viết trước sự cố và không bao giờ chạy thử.** Mỗi alert → một mục runbook đã diễn tập (xem [`../15-operations/incident-response.md`](../15-operations/incident-response.md)).
 - **Trộn tutorial với reference** → người học bị ngợp bảng tham số, người tra bị kể chuyện. Tách theo Diátaxis.
 - **Dán URL staging/IP nội bộ/khoá thử vào docs** — docs là nơi bí mật rò rỉ ít bị quét nhất. Quét docs như quét mã.

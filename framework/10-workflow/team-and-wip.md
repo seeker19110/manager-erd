@@ -3,7 +3,7 @@ title: Đội, WIP, định nghĩa sẵn sàng/hoàn thành, bàn giao
 kind: module
 prefix: WF-TEAM
 applies_to: [all]
-updated: 2026-10-24
+updated: 2026-12-02
 ---
 
 # Đội, WIP, định nghĩa sẵn sàng/hoàn thành, bàn giao
@@ -80,7 +80,7 @@ updated: 2026-10-24
 | FIFO audit | script so `createdAt`/`mergedAt` 30 ngày; ngoại lệ phải có nhãn | CI schedule | Báo cáo |
 | DoR | issue template checklist; nhãn `ready` bắt buộc trước khi link PR; skill agent kiểm DoR đầu task | GitHub + hook | Thiếu → hỏi |
 | DoD | PR template mỗi mục có bằng chứng; `xt.py blueprint-status --strict` cho release | CI | 0 MUST mở |
-| Handover | `xt.py progress-check` (SHA tổ tiên HEAD, ≤ 8 KB, 4 mục) + nhánh tồn tại | pre-push + CI | Exit 0 |
+| Handover | `xt.py progress-check` (SHA tổ tiên HEAD, ≤ 8 800 ký tự, 4 mục) + nhánh tồn tại | pre-push + CI | Exit 0 |
 | Gate SLA | cron nhắc 12h, leo thang 24h, hạ WIP khi > 48h | CI schedule | Thông báo |
 | Dependabot | `groups` + `open-pull-requests-limit ≤ cap/2`, security update tách | GitHub | — |
 | Review phân bố | script % review theo người | CI schedule | Cảnh báo > 70% |
