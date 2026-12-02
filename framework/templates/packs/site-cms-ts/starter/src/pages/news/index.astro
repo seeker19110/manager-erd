@@ -1,0 +1,30 @@
+---
+import Base from "../../layouts/Base.astro";
+import { breadcrumbs } from "../../lib/jsonld.ts";
+import { formatDate, publishedNews } from "../../lib/news.ts";
+import { SITE } from "../../site.ts";
+
+const posts = await publishedNews();
+const crumbs = [
+  { name: "Trang chủ", path: "/" },
+  { name: "Tin tức", path: "/news/" },
+];
+---
+
+<Base title="Tin tức" description={`Tin tức mới nhất của ${SITE.name}.`} jsonLd={[breadcrumbs(SITE.url, crumbs)]}>
+  <nav aria-label="Đường dẫn"><a href="/">Trang chủ</a> › <span>Tin tức</span></nav>
+  <h1>Tin tức</h1>
+  <ul class="cards">
+    {
+      posts.map((post) => (
+        <li class="card">
+          <h2><a href={`/news/${post.id}/`}>{post.data.title}</a></h2>
+          <p class="muted">
+            <time datetime={post.data.date.toISOString()}>{formatDate(post.data.date)}</time>
+          </p>
+          <p>{post.data.description}</p>
+        </li>
+      ))
+    }
+  </ul>
+</Base>

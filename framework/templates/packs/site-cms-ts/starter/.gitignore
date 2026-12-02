@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.astro/
+coverage/
+__pycache__/
+junit.xml
+*.log
+.env
+.env.*

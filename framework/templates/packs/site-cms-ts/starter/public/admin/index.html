@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <!-- Decap CMS ghim đúng bản + SRI (sha384 đo trên cả unpkg và jsDelivr, khớp nhau). Nâng bản: đổi cả URL lẫn
+         integrity và cập nhật test/admin.test.ts. Không script nội tuyến; style-src cần 'unsafe-inline' vì Decap chèn
+         style lúc chạy (emotion). Decap tự bỏ kiểm schema cấu hình khi CSP cấm eval — không cần 'unsafe-eval'. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src https://unpkg.com/decap-cms@3.18.0/dist/decap-cms.js; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://avatars.githubusercontent.com https://raw.githubusercontent.com; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <title>Quản trị nội dung</title>
+    <link href="/admin/config.yml" type="text/yaml" rel="cms-config-url" />
+  </head>
+  <body>
+    <script
+      src="https://unpkg.com/decap-cms@3.18.0/dist/decap-cms.js"
+      integrity="sha384-Vu0vdYOBhK+2KywHCtNZ9sCqpzkwx358AT6pCSg8om/clLoDzpWYF41jrtEk/WMM"
+      crossorigin="anonymous"
+    ></script>
+  </body>
+</html>

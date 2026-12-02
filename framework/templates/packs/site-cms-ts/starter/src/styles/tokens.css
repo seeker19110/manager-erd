@@ -1,0 +1,30 @@
+/* Token chuyển động (UX-VISUAL-001/003): mọi animation/transition của site dùng các biến dưới đây, chỉ animate
+   transform/opacity. Khối reduced-motion đưa thời lượng và quãng dịch về 0 — một chỗ tắt cho cả site
+   (test/motion.test.ts ghim: không thời lượng cứng ngoài tệp này, không `transition: all`, không thuộc tính layout). */
+:root {
+  --motion-duration-fast: 150ms;
+  --motion-duration-base: 300ms;
+  --motion-duration-slow: 600ms;
+  --motion-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --motion-ease-enter: cubic-bezier(0, 0, 0, 1);
+  --motion-distance: 1.5rem;
+
+  --color-bg: #ffffff;
+  --color-fg: #1a1a1a;
+  --color-muted: #555555;
+  --color-accent: #0b5cad;
+  --space-1: 0.5rem;
+  --space-2: 1rem;
+  --space-3: 2rem;
+  --space-4: 4rem;
+  --radius: 0.5rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-duration-fast: 0ms;
+    --motion-duration-base: 0ms;
+    --motion-duration-slow: 0ms;
+    --motion-distance: 0rem;
+  }
+}

@@ -50,36 +50,43 @@ class PackContractTest(unittest.TestCase):
 
     def test_controls_are_known_ids(self):
         corpus = "\n".join(p.read_text(encoding="utf-8") for p in (ROOT / "framework").rglob("*.md"))
-        for cid in json.loads((PACK / "pack.json").read_text(encoding="utf-8"))["controls"]:
-            with self.subTest(cid):
-                self.assertIn(cid, corpus)
+        for pack in packs():
+            for cid in json.loads((pack / "pack.json").read_text(encoding="utf-8"))["controls"]:
+                with self.subTest(pack=pack.name, control=cid):
+                    self.assertIn(cid, corpus)
 
     def test_versions_pinned_exactly_and_lock_matches(self):
-        pkg = json.loads((PACK / "starter" / "package.json").read_text(encoding="utf-8"))
-        lock = (PACK / "starter" / "pnpm-lock.yaml").read_text(encoding="utf-8")
-        for group in ("dependencies", "devDependencies"):
-            for name, version in pkg[group].items():
-                with self.subTest(name):
-                    self.assertRegex(version, EXACT, "ghim đúng phiên bản, không ^/~")
-                    self.assertIn(
-                        f"specifier: {version}",
-                        lock.split(f"'{name}':" if name.startswith("@") else f"{name}:", 1)[1][:200],
-                    )
-        self.assertTrue(pkg["packageManager"].startswith("pnpm@"))
+        for pack in packs():
+            meta = json.loads((pack / "pack.json").read_text(encoding="utf-8"))
+            pkg = json.loads((pack / "starter" / "package.json").read_text(encoding="utf-8"))
+            lock = (pack / "starter" / "pnpm-lock.yaml").read_text(encoding="utf-8")
+            for group in ("dependencies", "devDependencies"):
+                for name, version in pkg[group].items():
+                    with self.subTest(pack=pack.name, dep=name):
+                        self.assertRegex(version, EXACT, "ghim đúng phiên bản, không ^/~")
+                        self.assertIn(
+                            f"specifier: {version}",
+                            lock.split(f"'{name}':" if name.startswith("@") else f"{name}:", 1)[1][:200],
+                        )
+            self.assertEqual(pkg["packageManager"], f"pnpm@{meta['compat']['pnpm']}", pack.name)
 
     def test_xt_yaml_commands_exist_in_package_scripts(self):
-        pkg = json.loads((PACK / "starter" / "package.json").read_text(encoding="utf-8"))
-        meta = json.loads((PACK / "pack.json").read_text(encoding="utf-8"))
-        for key, cmd in meta["xt_yaml"].items():
-            m = re.match(r"pnpm (\w+)", cmd)
-            if m and m[1] not in ("install", "exec"):
-                with self.subTest(key):
-                    self.assertIn(m[1], pkg["scripts"])
+        for pack in packs():
+            pkg = json.loads((pack / "starter" / "package.json").read_text(encoding="utf-8"))
+            meta = json.loads((pack / "pack.json").read_text(encoding="utf-8"))
+            for key, cmd in meta["xt_yaml"].items():
+                m = re.match(r"pnpm (\w+)", cmd)
+                if m and m[1] not in ("install", "exec"):
+                    with self.subTest(pack=pack.name, key=key):
+                        self.assertIn(m[1], pkg["scripts"])
 
     def test_tests_do_not_skip(self):
-        for test in (PACK / "starter" / "test").glob("*.ts"):
-            with self.subTest(test.name):
-                self.assertNotRegex(test.read_text(encoding="utf-8"), r"\.(skip|only|todo)\(|skipIf|runIf")
+        for pack in packs():
+            tests = sorted((pack / "starter" / "test").glob("*.ts"))
+            self.assertTrue(tests, pack.name)
+            for test in tests:
+                with self.subTest(pack=pack.name, test=test.name):
+                    self.assertNotRegex(test.read_text(encoding="utf-8"), r"\.(skip|only|todo)\(|skipIf|runIf")
 
     def test_every_migration_registered_and_reversible(self):
         mig = PACK / "starter" / "src" / "migrations"
@@ -101,6 +108,83 @@ class PackContractTest(unittest.TestCase):
                 self.assertEqual(len(lock.findall(text)), text.count("sql`"), "mọi khối SQL mở bằng giới hạn khoá")
         slice_test = (PACK / "starter" / "test" / "slice.test.ts").read_text(encoding="utf-8")
         self.assertIn('expect(await migrate(raw, "up")).toEqual([]);', slice_test)
+
+
+SITE = PACKS / "site-cms-ts"
+# Host được nhắc trong starter site-cms-ts: tên miền ví dụ (RFC 2606/6761) và dịch vụ công khai mà gói cần thật
+# (GitHub OAuth/API, CDN ghim bản của Decap, schema.org). Thêm host khác = thêm phụ thuộc mạng, phải qua review.
+SITE_HOSTS = {
+    "example.com",
+    "auth.example.com",
+    "site.example.org",
+    "evil.example",
+    "github.com",
+    "api.github.com",
+    "avatars.githubusercontent.com",
+    "raw.githubusercontent.com",
+    "unpkg.com",
+    "schema.org",
+    "proxy.invalid",
+    "127.0.0.1",
+}
+
+
+class SiteCmsPackTest(unittest.TestCase):
+    """T-5057 (ADR-0109): cấu trúc gói `site-cms-ts` — metadata, tệp bắt buộc của từng lớp, Decap ghim bản + SRI, không
+    secret/URL thật. Chạy bộ nghiệm thu (Node) là việc của CI gói (T-5058)."""
+
+    def test_metadata_matches_plan(self):
+        meta = json.loads((SITE / "pack.json").read_text(encoding="utf-8"))
+        self.assertEqual(meta["profiles"], ["static-site", "web-app"])
+        self.assertLessEqual(
+            {"UX-VISUAL-001", "UX-VISUAL-003", "FE-RENDER-010", "FE-RENDER-019", "FE-RENDER-020", "SEC-WEB-007"}
+            | {"BE-AUTH-013"},
+            set(meta["controls"]),
+        )
+        self.assertIn("0109-site-cms-ts-pack.md", (SITE / "README.md").read_text(encoding="utf-8"))
+
+    def test_starter_has_every_layer_and_its_test(self):
+        starter = SITE / "starter"
+        layers = {
+            "src/styles/tokens.css": "test/motion.test.ts",
+            "src/lib/jsonld.ts": "test/jsonld.test.ts",
+            "src/lib/lastmod.ts": "test/lastmod.test.ts",
+            "src/lib/sanitize.ts": "test/sanitize.test.ts",
+            "src/auth/proxy.ts": "test/auth.test.ts",
+            "public/admin/config.yml": "test/admin.test.ts",
+            "src/pages/index.astro": "test/build.test.ts",
+        }
+        for src, test in layers.items():
+            with self.subTest(src):
+                self.assertTrue((starter / src).is_file())
+                self.assertTrue((starter / test).is_file())
+        for rel in ("pnpm-lock.yaml", ".gitignore", "biome.json", "tsconfig.json", "astro.config.ts"):
+            self.assertTrue((starter / rel).is_file(), rel)
+        self.assertIn("prefers-reduced-motion: reduce", (starter / "src/styles/tokens.css").read_text("utf-8"))
+
+    def test_admin_allows_create_edit_delete_without_preview(self):
+        config = (SITE / "starter" / "public" / "admin" / "config.yml").read_text(encoding="utf-8")
+        for line in ("    create: true\n", "    delete: true\n", "    folder: src/content/news\n"):
+            self.assertIn(line, config)
+        self.assertIn("editor:\n  preview: false\n", config)
+
+    def test_decap_is_pinned_with_sri(self):
+        html = (SITE / "starter" / "public" / "admin" / "index.html").read_text(encoding="utf-8")
+        versions = set(re.findall(r"https://unpkg\.com/decap-cms@([^/]+)/dist/decap-cms\.js", html))
+        self.assertEqual(len(versions), 1, versions)
+        self.assertRegex(versions.pop(), EXACT)
+        self.assertRegex(html, r'integrity="sha384-[A-Za-z0-9+/]{64}"')
+
+    def test_no_secret_or_real_host_in_starter(self):
+        """Gói không chứa bí mật hay URL thật: mọi host nằm trong danh sách đã duyệt, không chuỗi giống token GitHub."""
+        for path in sorted((SITE / "starter").rglob("*")):
+            if not path.is_file() or path.name == "pnpm-lock.yaml":
+                continue
+            text = path.read_text(encoding="utf-8")
+            with self.subTest(path.relative_to(SITE).as_posix()):
+                hosts = set(re.findall(r"https?://([a-z0-9.-]+)", text))
+                self.assertLessEqual(hosts, SITE_HOSTS)
+                self.assertNotRegex(text, r"gh[opsu]_[A-Za-z0-9]{20,}|BEGIN [A-Z ]*PRIVATE KEY")
 
 
 # Định danh SQL: thường, trích dẫn `"my table"`, hoặc nội suy `${…}` của mẫu TS; có thể kèm tiền tố schema.
