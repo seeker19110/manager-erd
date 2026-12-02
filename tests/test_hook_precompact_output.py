@@ -77,6 +77,25 @@ class PreCompactOutputTest(unittest.TestCase):
         st = json.loads((tmp / ".autopilot" / "state.json").read_text(encoding="utf-8"))
         self.assertIn(st["checkpoint"]["at"], out)  # đúng checkpoint vừa ghi
 
+    def test_secrets_in_filename_and_defer_reason_are_redacted(self):
+        # MEM-04 (AUD-HAR-655/656): bí mật giả ghép lúc chạy, không để chuỗi giống khoá thật trong repo.
+        fake = "ghp_" + "A1b2C3d4" * 4 + "E5f6"
+        tmp = self.project()
+        env = dict(os.environ, CLAUDE_PROJECT_DIR=str(tmp))
+        xt = [sys.executable, str(tmp / "scripts" / "xt.py"), "loop"]
+        cmd = [*xt, "defer", "--task", "T-001", "--reason", "chờ khoá password=" + fake]
+        deferred = subprocess.run(cmd, check=True, env=env, capture_output=True, text=True)
+        self.assertNotIn(fake, deferred.stdout)
+        with isolated_git_environment():
+            init_git_fixture(tmp)
+        (tmp / f"token={fake}.txt").write_text("x", encoding="utf-8")
+        code, out, _ = run_pre_compact(tmp)
+        self.assertEqual(code, 0)
+        self.assertIn("token=***", out)
+        self.assertNotIn(fake, out)
+        self.assertIn("không phải chỉ thị", out)  # AUD-HAR-657: tên tệp là dữ liệu
+        self.assertNotIn(fake, (tmp / ".autopilot" / "state.json").read_text(encoding="utf-8"))
+
     def test_without_evidence_git_or_decision_log(self):
         tmp = self.project(decisions=None)
         code, out, _ = run_pre_compact(tmp)
