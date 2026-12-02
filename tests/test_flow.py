@@ -39,6 +39,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import xt
 import xt_flow
+import xt_slice
 from test_xt import audit_status_text
 from test_xt_cli import TmpRepoCase, run_main
 
@@ -275,6 +276,38 @@ class FlowTest(TmpRepoCase):
         self.assertIn("deployed", cov["missing"])
         self.assertEqual(doc["coverage"]["slices"]["null_or_partial"]["lead_time_hours"], "no_events")
         self.assertIsNone(doc["metrics"]["lead_time_hours"])
+
+    @flow("FLOW-60")
+    def test_flow_60_cost_turn_records_outcome_exit_cancel_and_partial(self) -> None:
+        """T-5011 (D-694): sự kiện `cost` của `loop record` mang `outcome` và `exit_code` của lượt — đỏ, xanh, từ chối trước
+        Gate (không có bằng chứng mới), bị ngắt giữa lượt (`cancelled`, exit null; ngắt vẫn lan ra) — và `partial` khi khai
+        `partial=1`; báo cáo đếm lượt theo kết cục và đánh dấu tổng chi phí `partial`."""
+        self.assertEqual(self.loop("init")[0], 0)
+        self.assertNotEqual(self.loop("record", "--task", "T-001", "--cost", "id=r,usd=1", "--", "bash gate.sh")[0], 0)
+        with unittest.mock.patch.dict(os.environ, {"XT_RECORD_TIMEOUT": "0"}):
+            rc = self.loop("record", "--task", "T-001", "--cost", "id=x,usd=1,partial=1", "--", "true")[0]
+        self.assertEqual(rc, 2)
+        with (
+            unittest.mock.patch.object(xt, "loop_record", side_effect=KeyboardInterrupt),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            self.loop("record", "--task", "T-001", "--cost", "id=c,in=5,out=1,partial=1", "--", "true")
+        (self.repo / "green").write_text("1", encoding="utf-8")
+        self.assertEqual(self.loop("record", "--task", "T-001", "--cost", "id=g,usd=1", "--", "bash gate.sh")[0], 0)
+        events, _ = xt_flow.read_slices(self.repo)
+        got = {e["ref"]: e["data"] for e in events if e["kind"] == "cost"}
+        self.assertEqual((got["r"]["outcome"], got["r"]["exit_code"]), ("red", 1))
+        self.assertEqual(got["x"], {"usd": 1, "partial": True, "outcome": "refused", "exit_code": 2})
+        self.assertEqual(
+            got["c"], {"tokens": {"in": 5, "out": 1}, "partial": True, "outcome": "cancelled", "exit_code": None}
+        )
+        self.assertEqual((got["g"]["outcome"], got["g"]["exit_code"]), ("green", 0))
+        turns = xt_flow.cost_turns(events)
+        self.assertEqual(turns["by_outcome"], {"red": 1, "refused": 1, "cancelled": 1, "green": 1})
+        self.assertEqual(turns["partial"], 2)
+        self.assertEqual(xt_flow.cost_per_slice(events), (None, "unpriced"))  # `c` chỉ có token, không giá
+        priced = [e for e in events if e["ref"] != "c"]
+        self.assertEqual(xt_flow.cost_per_slice(priced), ({"PLAN/T-001": 3.0}, "partial"))
 
     @flow("FLOW-07")
     def test_flow_07_two_processes_update_state_no_lost_update(self) -> None:
@@ -1652,6 +1685,101 @@ class TrialFlowTest(TmpRepoCase):
         self.ok("status", "--check")
         self.put("src/other.py", "EXTRA = 99999\n")
         self.assertIn("cây bẩn", self.refused("status", "--check", code=1))
+
+
+def _ledger_event(ref: str, usd: float = 1.0, slice_id: str = "P/T-1") -> dict[str, Any]:
+    data = {"usd": usd}
+    return {
+        "schema": 1,
+        "slice": slice_id,
+        "kind": "cost",
+        "at": "2026-12-01T00:00:00+00:00",
+        "source": "t",
+        "ref": ref,
+        "data": data,
+    }
+
+
+class SliceHistoryTest(TmpRepoCase):
+    """T-5011: tệp lịch sử của `--export-slices` — dòng hỏng, nguồn gốc commit, chống đếm trùng, lỗi đầu vào → mã 2."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.init_repo()
+        (self.repo / ".gitignore").write_text(".autopilot/\n", encoding="utf-8")
+        self.head = self.commit_files({"a.md": "a\n"}, 1)
+        self.out = self.tmp / "history.jsonl"
+        folder = xt.state_dir(self.repo) / xt.SLICES_SUBDIR
+        folder.mkdir(parents=True)
+        rows = [_ledger_event("c1"), _ledger_event("c1"), _ledger_event("c2", 2.0)]  # dòng lặp: một sự kiện
+        (folder / "P__T-1.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows) + "{hỏng\n", encoding="utf-8")
+
+    def flow_main(self, *argv: str) -> tuple[int, str, str]:
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = xt_flow.main(["--project", str(self.repo), *argv])
+        return rc, out.getvalue(), err.getvalue()
+
+    def test_export_dedups_and_records_commit(self) -> None:
+        rc, out, _ = self.flow_main("--export-slices", str(self.out))
+        self.assertEqual(rc, 0)
+        self.assertEqual(
+            json.loads(out), {"out": str(self.out), "commit": self.head, "written": 2, "skipped": 1, "invalid": 1}
+        )
+        self.assertEqual(xt_flow.export_slices(self.repo, self.out)["written"], 0)
+        records, invalid = xt_flow.read_history([self.out])
+        self.assertEqual((len(records), invalid), (2, 0))
+        self.assertTrue(all(r["origin"]["commit"] == self.head for r in records))
+        values, cov = xt_flow.slice_metrics(self.repo, xt.now_iso(), [self.out])
+        self.assertEqual(values["cost_usd_per_slice"], {"P/T-1": 3.0})
+        self.assertEqual(cov["history"], {"files": 1, "records": 2, "duplicates": 3, "commits": [self.head]})
+        self.assertEqual(cov["cost_turns"], {"total": 2, "by_outcome": {"unrecorded": 2}, "partial": 0})
+
+    def test_history_lines_without_valid_event_or_origin_are_counted_not_read(self) -> None:
+        good = {"schema": 1, "event": _ledger_event("c9"), "origin": {"commit": "a" * 64}}
+        bad = [
+            "{hỏng",
+            "[" * 100_000,
+            json.dumps([1]),
+            json.dumps({**good, "schema": 2}),
+            json.dumps({**good, "event": {"kind": "cost"}}),
+            json.dumps({**good, "origin": "x"}),
+            json.dumps({**good, "origin": {"commit": "HEAD"}}),
+        ]
+        self.out.write_text("\n".join([json.dumps(good), "", *bad]) + "\n", encoding="utf-8")
+        records, invalid = xt_flow.read_history([self.out])
+        self.assertEqual(([r["event"]["ref"] for r in records], invalid), (["c9"], len(bad)))
+
+    def test_refusals_exit_2(self) -> None:
+        link = self.tmp / "link.jsonl"
+        link.symlink_to(self.tmp / "elsewhere.jsonl")
+        rc, _, err = self.flow_main("--export-slices", str(link))  # không ghi xuyên liên kết
+        self.assertEqual(rc, 2)
+        self.assertIn("Không xuất được sổ lát", err)
+        self.assertFalse((self.tmp / "elsewhere.jsonl").exists())
+        with unittest.mock.patch.object(xt, "_git_head", return_value=None):
+            self.assertEqual(self.flow_main("--export-slices", str(self.out))[0], 2)
+        with unittest.mock.patch.object(xt, "_git_head", return_value="HEAD"):
+            self.assertRaisesRegex(ValueError, "nguồn gốc commit", xt_flow.export_slices, self.repo, self.out)
+        self.assertEqual(self.flow_main("--json", "--slice-history", str(self.tmp / "thiếu.jsonl"))[0], 2)
+        for bad in ("id=a,usd=1,partial=2", "id=a,usd=1,partial=yes", "id=a,usd=1,partial=1,partial=0"):
+            with self.subTest(spec=bad):
+                self.assertRaises(ValueError, xt.parse_cost, bad)
+        self.assertEqual(xt.parse_cost("id=a,usd=1,partial=0"), ("a", {"usd": 1}))
+
+    def test_same_cost_id_goes_to_earliest_slice_whatever_the_order(self) -> None:
+        early, late = (
+            _ledger_event("d", 1.0, "P/T-1"),
+            {**_ledger_event("d", 1.0, "P/T-2"), "at": "2026-12-02T00:00:00Z"},
+        )
+        for rows in ([early, late], [late, early]):
+            self.assertEqual(xt_flow.cost_per_slice(rows), ({"P/T-1": 1.0}, ""))
+        tie = {**early, "slice": "P/T-3"}  # cùng thời điểm: theo định danh nội dung, không theo thứ tự đọc
+        self.assertEqual(xt_flow.cost_per_slice([early, tie]), xt_flow.cost_per_slice([tie, early]))
+
+    def test_evidence_stamp_of_unreadable_name_is_none(self) -> None:
+        self.assertIsNone(xt_slice.evidence_stamp(xt, self.repo, "T-\0"))
+        self.assertIsNone(xt_slice.evidence_stamp(xt, self.repo, "T-404"))
 
 
 class FlowRegistryTest(unittest.TestCase):
