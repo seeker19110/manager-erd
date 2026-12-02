@@ -3395,12 +3395,13 @@ def _slices() -> Any:
         return type("NoSlices", (), {"__getattr__": lambda _self, _name: lambda *_: None})()  # mọi nguồn: no-op
 
 
-COST_KEYS = ("id", "usd", "in", "out", "price_in", "price_out", "source", "as_of")
+COST_KEYS = ("id", "usd", "in", "out", "price_in", "price_out", "source", "as_of", "partial")
 COST_ID_RE = re.compile(r"[A-Za-z0-9._-]{1,64}")
 COST_DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 COST_HELP = (
     "chi phí của lát vào sổ lát (SPEC-slice-ledger): `id=<duy nhất>,usd=<số>` hoặc "
     "`id=<duy nhất>,in=<token>,out=<token>,price_in=<USD/MTok>,price_out=<USD/MTok>,source=<nguồn giá>,as_of=<YYYY-MM-DD>`"
+    "; thêm `partial=1` khi số chỉ là một phần chi phí của lượt"
 )
 COST_PRICE_KEYS = {"price_in": "usd_per_mtok_in", "price_out": "usd_per_mtok_out", "source": "source", "as_of": "as_of"}
 
@@ -3441,16 +3442,17 @@ def parse_cost(spec: str) -> Tuple[str, Dict[str, Any]]:
     `id=…,in=<token vào>,out=<token ra>[,price_in=<USD/MTok>,price_out=<USD/MTok>,source=<nguồn giá>,as_of=<ngày>]`.
     Thiếu một phần giá vẫn ghi (số đo báo `unpriced`, không đoán giá). Sai → ValueError."""
     pairs = _cost_pairs(spec)
-    cost_id = pairs.get("id", "")
-    if not COST_ID_RE.fullmatch(cost_id):
-        raise ValueError("cần id=<định danh duy nhất, chữ-số . _ ->")
+    cost_id, partial = pairs.get("id", ""), pairs.pop("partial", "0")  # partial=1: số chỉ là một phần của lượt (T-5011)
+    if not COST_ID_RE.fullmatch(cost_id) or partial not in ("0", "1"):
+        raise ValueError("cần id=<định danh duy nhất, chữ-số . _ ->; partial chỉ nhận 0 hoặc 1")
+    flag: Dict[str, Any] = {"partial": True} if partial == "1" else {}
     if "usd" in pairs:
         if len(pairs) > 2:
             raise ValueError("`usd` không đi cùng token hay giá")
-        return cost_id, {"usd": _cost_amount(pairs, "usd")}
+        return cost_id, {"usd": _cost_amount(pairs, "usd"), **flag}
     if "in" not in pairs or "out" not in pairs:
         raise ValueError("cần usd=… hoặc cả in=… và out=…")
-    data: Dict[str, Any] = {"tokens": {"in": _cost_amount(pairs, "in"), "out": _cost_amount(pairs, "out")}}
+    data: Dict[str, Any] = {"tokens": {"in": _cost_amount(pairs, "in"), "out": _cost_amount(pairs, "out")}, **flag}
     price = _cost_price(pairs)
     if price:
         data["price"] = price
@@ -3467,12 +3469,6 @@ def _cost_arg(args: argparse.Namespace) -> Tuple[Optional[Tuple[str, Dict[str, A
     except ValueError as exc:
         print(f"✗ --cost: {exc}", file=sys.stderr)
         return None, 2
-
-
-def write_cost(base: Path, slice_id: Optional[str], source: str, cost: Tuple[str, Dict[str, Any]]) -> None:
-    """Sự kiện `cost` vào sổ lát; không có lát hay lỗi ghi → cảnh báo stderr (số đo không chặn luồng, nhưng không im lặng)."""
-    if not slice_id or not slice_append(base, slice_id, "cost", source, cost[0], cost[1]):
-        print(f"⚠ không ghi được chi phí {cost[0]} vào sổ lát (không có lát của task, hoặc lỗi ghi)", file=sys.stderr)
 
 
 def current_slice(base: Path) -> Optional[str]:
@@ -9643,12 +9639,14 @@ def _loop_record(args: argparse.Namespace, base: Path) -> int:
     cost, bad = _cost_arg(args)
     if bad:
         return bad
-    rc = loop_record(args.task, cmd, base, args.executor, tick=not args.no_tick)
-    if cost:  # cả lượt đỏ: lượt không tới kết quả vẫn tiêu token (SPEC-slice-ledger §2.5); cost_id chống đếm trùng
-        plan = (read_state(base) or {}).get("plan")
-        sid = slice_of(base / plan, args.task) if isinstance(plan, str) and plan else None
-        write_cost(base, sid, "loop record", cost)
-    return rc
+    rc: Optional[int] = None
+    turn = _slices().evidence_stamp(sys.modules[__name__], base, args.task)
+    try:
+        rc = loop_record(args.task, cmd, base, args.executor, tick=not args.no_tick)
+        return rc
+    finally:  # mọi kết cục của lượt: xanh, đỏ, từ chối trước Gate, bị huỷ (SPEC-slice-ledger §2.3); cost_id chống đếm trùng
+        if cost:
+            _slices().record_cost(sys.modules[__name__], base, args.task, cost, rc, turn)
 
 
 def _loop_block(args: argparse.Namespace, base: Path) -> int:
@@ -18447,7 +18445,7 @@ def _pr_reviewed(args: argparse.Namespace, base: Path) -> int:
         data = {"why": args.why, "confirmed": args.confirmed, "rejected": args.rejected, "clean": args.clean}
         slice_append(base, sid, "review", "pr reviewed", key, data)
     if cost:  # chi phí lượt rà: ref là cost_id nên chạy lại không đếm trùng
-        write_cost(base, sid, "pr reviewed", cost)
+        _slices().write_cost(sys.modules[__name__], base, sid, "pr reviewed", cost)
     cur = seen[0] if seen else entry
     word = "chưa kết luận (cần review khác)" if args.inconclusive else "sạch" if args.clean else "còn lỗi chặn"
     print(f"✓ PR #{key}: review {word} ở {args.head[:7]}" + (" (đã ghi trước đó — không ghi thêm)" if seen else ""))

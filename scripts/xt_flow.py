@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import datetime
 import math
+import os
 import re
 import sys
 from pathlib import Path
@@ -284,12 +286,8 @@ def bind_release_document(base: Path, doc: Any) -> Doc:
 ESCAPE_WINDOW_DAYS = 14  # cửa sổ quan sát lỗi lọt sau merge (SPEC-slice-ledger §2.4)
 
 
-def _slice_event(line: str) -> Doc | None:
-    try:
-        ev = json.loads(line)
-    except ValueError:
-        return None
-    ok = (
+def _valid_event(ev: Any) -> TypeGuard[Doc]:
+    return (
         isinstance(ev, dict)
         and ev.get("schema") == 1
         and ev.get("kind") in xt.SLICE_KINDS
@@ -297,7 +295,14 @@ def _slice_event(line: str) -> Doc | None:
         and isinstance(ev.get("data"), dict)
         and xt._deploy_utc(ev.get("at")) is not None
     )
-    return ev if ok else None
+
+
+def _slice_event(line: str) -> Doc | None:
+    try:
+        ev = json.loads(line)
+    except (ValueError, RecursionError):  # JSON lồng quá sâu ném RecursionError
+        return None
+    return ev if _valid_event(ev) else None
 
 
 def read_slices(base: Path) -> tuple[list[Doc], int]:
@@ -316,6 +321,82 @@ def read_slices(base: Path) -> tuple[list[Doc], int]:
             events += [ev] if ev else []
             invalid += ev is None
     return events, invalid
+
+
+# Lịch sử xuất (SPEC-slice-ledger §2.7, T-5011): sổ lát là trạng thái máy theo checkout, mất khi xoá worktree hay sang
+# máy khác. `--export-slices` gộp sổ của một checkout vào một tệp JSONL bền (mỗi dòng một sự kiện kèm commit nguồn);
+# `--slice-history` đọc lại ở phiên khác. Một sự kiện là một dù đọc từ nhiều nguồn (định danh = băm nội dung).
+HISTORY_SCHEMA = 1
+COMMIT_RE = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
+
+
+def event_key(ev: Doc) -> str:
+    """Định danh nội dung của sự kiện: cùng dòng ở sổ cục bộ, ở lịch sử, hay xuất hai lần là một sự kiện."""
+    return hashlib.sha256(json.dumps(ev, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
+
+
+def _history_record(line: str) -> Doc | None:
+    try:
+        rec = json.loads(line)
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(rec, dict) or rec.get("schema") != HISTORY_SCHEMA or not _valid_event(rec.get("event")):
+        return None
+    origin = rec.get("origin")
+    commit = origin.get("commit") if isinstance(origin, dict) else None
+    return rec if isinstance(commit, str) and COMMIT_RE.fullmatch(commit) else None
+
+
+def read_history(paths: list[Path]) -> tuple[list[Doc], int]:
+    """(bản ghi hợp lệ của các tệp lịch sử, số dòng hỏng). Tệp nêu rõ mà không đọc được → lỗi (không âm thầm thiếu số)."""
+    records: list[Doc] = []
+    invalid = 0
+    for path in paths:
+        for line in filter(str.strip, path.read_text(encoding="utf-8").splitlines()):
+            rec = _history_record(line)
+            records += [rec] if rec else []
+            invalid += rec is None
+    return records, invalid
+
+
+def merged_events(base: Path, history: list[Path]) -> tuple[list[Doc], int, Doc]:
+    """Sự kiện của sổ cục bộ rồi của lịch sử, mỗi sự kiện một lần; kèm số dòng hỏng và nguồn gốc của lịch sử."""
+    local, invalid = read_slices(base)
+    records, bad = read_history(history)
+    unique: dict[str, Doc] = {}
+    for ev in local + [r["event"] for r in records]:
+        unique.setdefault(event_key(ev), ev)
+    doc = {
+        "files": len(history),
+        "records": len(records),
+        "duplicates": len(local) + len(records) - len(unique),
+        "commits": sorted({r["origin"]["commit"] for r in records}),
+    }
+    return list(unique.values()), invalid + bad, doc
+
+
+def export_slices(base: Path, out: Path) -> Doc:
+    """Gộp sổ lát của checkout `base` vào tệp lịch sử `out` (tạo nếu chưa có, chỉ nối thêm, không theo liên kết): sự kiện
+    đã có trong `out` không ghi lại; mỗi dòng mới kèm `origin.commit` = HEAD của checkout. Không đọc được HEAD → ValueError."""
+    commit = xt._git_head(base)
+    if not commit or not COMMIT_RE.fullmatch(commit):
+        raise ValueError("không đọc được commit HEAD của dự án — bản xuất cần nguồn gốc commit")
+    events, invalid = read_slices(base)
+    known = {event_key(r["event"]) for r in read_history([out])[0]} if out.is_file() else set()
+    origin = {"commit": commit, "exported_at": xt.now_iso()}
+    fd = os.open(out, os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    written = 0
+    try:
+        for ev in events:
+            if (key := event_key(ev)) not in known:
+                known.add(key)
+                rec = {"schema": HISTORY_SCHEMA, "event": ev, "origin": origin}
+                # một lệnh write mỗi dòng trên O_APPEND: hai checkout xuất cùng lúc không xen dòng của nhau
+                os.write(fd, (json.dumps(rec, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8"))
+                written += 1
+    finally:
+        os.close(fd)
+    return {"out": str(out), "commit": commit, "written": written, "skipped": len(events) - written, "invalid": invalid}
 
 
 def _amount(value: Any) -> TypeGuard[float]:
@@ -339,11 +420,9 @@ def _cost_usd(data: Doc) -> float | None:
 
 
 def cost_per_slice(events: list[Doc]) -> tuple[Doc | None, str]:
-    """{lát: USD}; mỗi `cost_id` (ref) tính một lần. Không có sự kiện → `no_source`; một khoản không quy đổi → `unpriced`."""
-    costs: dict[str, Doc] = {}
-    for ev in events:
-        if ev["kind"] == "cost":
-            costs.setdefault(ev["ref"], ev)
+    """{lát: USD}; mỗi `cost_id` (ref) tính một lần. Không có sự kiện → `no_source`; một khoản không quy đổi → `unpriced`;
+    có khoản khai `partial` (số chỉ là một phần của lượt, T-5011) → giá trị kèm `partial` (tổng thấp hơn thật)."""
+    costs = _costs(events)
     if not costs:
         return None, "no_source"
     total: dict[str, float] = {}
@@ -352,7 +431,34 @@ def cost_per_slice(events: list[Doc]) -> tuple[Doc | None, str]:
         if usd is None:
             return None, "unpriced"
         total[ev["slice"]] = total.get(ev["slice"], 0.0) + usd
-    return {k: round(v, 6) for k, v in sorted(total.items())}, ""
+    why = "partial" if any(ev["data"].get("partial") is True for ev in costs.values()) else ""
+    return {k: round(v, 6) for k, v in sorted(total.items())}, why
+
+
+def _costs(events: list[Doc]) -> dict[str, Doc]:
+    """{cost_id: sự kiện sớm nhất} — hoà thời điểm thì theo định danh nội dung: lát nhận khoản không phụ thuộc thứ tự đọc
+    sổ hay thứ tự hai worktree xuất vào lịch sử (T-5011)."""
+    costs: dict[str, Doc] = {}
+    floor = datetime.datetime.min.replace(tzinfo=datetime.timezone.utc)
+    for ev in sorted(
+        (e for e in events if e["kind"] == "cost"), key=lambda e: (xt._deploy_utc(e.get("at")) or floor, event_key(e))
+    ):
+        costs.setdefault(ev["ref"], ev)
+    return costs
+
+
+COST_OUTCOMES = ("green", "red", "refused", "cancelled")
+
+
+def cost_turns(events: list[Doc]) -> Doc:
+    """Lượt có cost (mỗi `cost_id` một lần) theo kết cục `loop record` ghi (T-5011); sự kiện không mang kết cục
+    (`pr reviewed`, dòng trước T-5011) → `unrecorded`. `partial` = số lượt khai chi phí chưa đủ."""
+    costs = [ev["data"] for ev in _costs(events).values()]
+    by_outcome: dict[str, int] = {}
+    for data in costs:
+        key = data.get("outcome") if data.get("outcome") in COST_OUTCOMES else "unrecorded"
+        by_outcome[str(key)] = by_outcome.get(str(key), 0) + 1
+    return {"total": len(costs), "by_outcome": by_outcome, "partial": sum(d.get("partial") is True for d in costs)}
 
 
 def conflicted_rate(events: list[Doc]) -> tuple[float | None, str]:
@@ -429,9 +535,10 @@ def kind_coverage(events: list[Doc]) -> Doc:
     }
 
 
-def slice_metrics(base: Path, as_of: str) -> tuple[Doc, Doc]:
-    """(số đo đọc từ sổ lát, mã lý do cho số `null`, số dòng hỏng và độ phủ loại sự kiện mỗi lát) — SPEC-slice-ledger."""
-    events, invalid = read_slices(base)
+def slice_metrics(base: Path, as_of: str, history: list[Path] | None = None) -> tuple[Doc, Doc]:
+    """(số đo đọc từ sổ lát và lịch sử xuất, mã lý do cho số `null`, số dòng hỏng, độ phủ loại sự kiện mỗi lát, nguồn gốc
+    lịch sử và kết cục các lượt có cost) — SPEC-slice-ledger."""
+    events, invalid, origin = merged_events(base, history or [])
     now = xt._deploy_utc(as_of)
     found = {
         "cost_usd_per_slice": cost_per_slice(events),
@@ -440,7 +547,13 @@ def slice_metrics(base: Path, as_of: str) -> tuple[Doc, Doc]:
         "lead_time_hours": lead_time_hours(events),
     }
     reasons = {k: why for k, (_, why) in found.items() if why}
-    cov = {"invalid_lines": invalid, "null_or_partial": reasons, "per_slice": kind_coverage(events)}
+    cov = {
+        "invalid_lines": invalid,
+        "null_or_partial": reasons,
+        "per_slice": kind_coverage(events),
+        "history": origin,
+        "cost_turns": cost_turns(events),
+    }
     return {k: v for k, (v, _) in found.items()}, cov
 
 
@@ -468,7 +581,7 @@ def report(base: Path, args: argparse.Namespace) -> Doc:
     if isinstance(cost, bool) or not isinstance(cost, (float, int)) or not 0 <= cost <= sys.float_info.max:
         cost = None
     as_of = xt.now_iso()
-    ledger, ledger_cov = slice_metrics(base, as_of)
+    ledger, ledger_cov = slice_metrics(base, as_of, getattr(args, "slice_history", None))
     waiting = {
         key: elapsed(item.get("at"), as_of) if isinstance(item, dict) else None
         for key, item in xt._deferred(state or {}).items()
@@ -520,10 +633,21 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--prs", help="JSON pr next --json của các PR trong đợt")
     parser.add_argument("--release", help="Báo cáo release-check --json đã chạy")
     parser.add_argument("--merged-prs", type=Path, help="Mảng REST pulls có number, created_at, merged_at và labels")
+    parser.add_argument(
+        "--slice-history", type=Path, action="append", help="Tệp lịch sử sổ lát đã xuất, đọc cùng sổ cục bộ (lặp được)"
+    )
     output = parser.add_mutually_exclusive_group()
     output.add_argument("--json", action="store_true")
     output.add_argument("--github-summary", action="store_true", help="Markdown tóm tắt ra stdout cho GitHub Actions")
+    output.add_argument(
+        "--export-slices",
+        type=Path,
+        metavar="TỆP",
+        help="Gộp sổ lát của checkout vào tệp lịch sử (kèm commit) rồi dừng",
+    )
     args = parser.parse_args(argv)
+    if args.export_slices:
+        return _export(args.project.resolve(), args.export_slices)
     try:
         out = report(args.project.resolve(), args)
     except (ValueError, OSError, RecursionError, xt.StageError, xt.DeployError, xt.TrialRefused) as exc:
@@ -541,6 +665,16 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print(f"{out['next']['action']} ({out['next']['owner']}) — {out['next']['reason']}")
         print(f"Gate: {out['metrics']['gate_runs']} lượt ghi nhận. Xem số đo và phạm vi dữ liệu bằng --json.")
+    return 0
+
+
+def _export(base: Path, out: Path) -> int:
+    try:
+        doc = export_slices(base, out)
+    except (ValueError, OSError) as exc:
+        print(f"Không xuất được sổ lát: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(doc, ensure_ascii=False))
     return 0
 
 

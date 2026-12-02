@@ -23,6 +23,35 @@ def append(core: ModuleType, base: Path, sid: str | None, kind: str, source: str
         print(f"⚠ không ghi được sự kiện `{kind}` {ref} vào sổ lát {sid} (lỗi ghi)", file=sys.stderr)
 
 
+def write_cost(core: ModuleType, base: Path, sid: str | None, source: str, cost: tuple[str, Doc]) -> None:
+    """Sự kiện `cost` vào sổ lát; không có lát hay lỗi ghi → cảnh báo stderr (số đo không chặn luồng, nhưng không im lặng)."""
+    if not sid or not core.slice_append(base, sid, "cost", source, cost[0], cost[1]):
+        print(f"⚠ không ghi được chi phí {cost[0]} vào sổ lát (không có lát của task, hoặc lỗi ghi)", file=sys.stderr)
+
+
+def evidence_stamp(core: ModuleType, base: Path, task: str) -> tuple[int, int] | None:
+    """(inode, mtime ns) của bằng chứng task, chụp trước `loop record`: `write_atomic` thay tệp bằng tệp mới nên stamp đổi
+    ⇔ Gate đã chạy và ghi bằng chứng ở lượt này (so mtime với đồng hồ thì sai: đồng hồ tệp của kernel là đồng hồ thô)."""
+    try:
+        st = (core.state_dir(base) / "evidence" / f"{task}.json").stat()
+    except (OSError, ValueError):
+        return None
+    return st.st_ino, st.st_mtime_ns
+
+
+def record_cost(
+    core: ModuleType, base: Path, task: str, cost: tuple[str, Doc], code: int | None, before: tuple[int, int] | None
+) -> None:
+    """`loop record --cost` (SPEC-slice-ledger §2.3, T-5011): sự kiện `cost` vào lát của task kèm kết cục của lượt —
+    `outcome` `green`/`red` (Gate đã chạy), `refused` (từ chối trước Gate, không có bằng chứng mới), `cancelled` (lượt bị
+    ngắt, không có mã thoát) — và `exit_code` (null khi bị ngắt)."""
+    plan = (core.read_state(base) or {}).get("plan")
+    sid = core.slice_of(base / plan, task) if isinstance(plan, str) and plan else None
+    ran = evidence_stamp(core, base, task) != before
+    outcome = "cancelled" if code is None else "refused" if not ran else "green" if code == 0 else "red"
+    write_cost(core, base, sid, "loop record", (cost[0], {**cost[1], "outcome": outcome, "exit_code": code}))
+
+
 def _event(line: str) -> Doc | None:
     try:
         ev = json.loads(line)

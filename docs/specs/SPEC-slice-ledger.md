@@ -4,7 +4,7 @@
 |---|---|
 | ID tính năng | Mục 12 của đề xuất 2026-11-23 — `T-4008` (SPEC này), `T-4009` (ghi và đọc), `T-4010` (baseline) |
 | Trạng thái | Approved for implementation (phiên chính tự duyệt, ADR-0008; PLAN đã duyệt ở D-544) |
-| Phiên bản | 1.3 (T-5010: độ phủ loại sự kiện mỗi lát §2.4, `loop record --cost` ghi cả lượt đỏ §2.3; 1.2, T-5228: lớp token cache §2.6; 1.1, T-5215: hợp đồng đo cohort §2.5) |
+| Phiên bản | 1.4 (T-5011: lịch sử xuất §2.7, kết cục lượt `cost` §2.3, mã `partial` §2.4 — schema duyệt ở D-698; 1.3, T-5010: độ phủ loại sự kiện mỗi lát §2.4, `loop record --cost` ghi cả lượt đỏ §2.3; 1.2, T-5228: lớp token cache §2.6; 1.1, T-5215: hợp đồng đo cohort §2.5) |
 | Luật sẵn có (không chép lại) | `LOOP-ORCH-020` (chỉ tăng agent khi có số), sổ triển khai `docs/ops/DEPLOYS.json`, `xt_flow.report()` |
 | Kế hoạch | [`PLAN-improve-2026-11-23.md`](../autopilot/PLAN-improve-2026-11-23.md) lát 1E |
 
@@ -44,7 +44,7 @@ ghi từ lệnh đã có — không thêm bước tay cho agent:
 | `artefact` | receipt `deploy` | digest | `name` |
 | `deployed` | receipt `deploy` thành công | môi trường | `digest`, `receipt` |
 | `incident` | `incident check` | tệp post-mortem | `severity` (`sev1`…`sev4`), `introduced_by` (số PR hoặc `null`) |
-| `cost` | `loop record --cost`, `pr reviewed --cost` | `cost_id` duy nhất | `usd` hoặc `tokens` + `price` |
+| `cost` | `loop record --cost`, `pr reviewed --cost` | `cost_id` duy nhất | `usd` hoặc `tokens` + `price`; từ `loop record` thêm `outcome`, `exit_code` (T-5011); tuỳ chọn `partial` |
 
 Cú pháp `--cost` (một chuỗi, khoá cách nhau dấu phẩy): `id=<cost_id>,usd=<số>` hoặc
 `id=<cost_id>,in=<token vào>,out=<token ra>[,price_in=<USD/MTok>,price_out=<USD/MTok>,source=<nguồn giá>,as_of=<YYYY-MM-DD>]`.
@@ -52,17 +52,24 @@ Cú pháp `--cost` (một chuỗi, khoá cách nhau dấu phẩy): `id=<cost_id>
 một phần giá vẫn ghi (số đo báo `unpriced`, không đoán giá). `loop record` ghi vào lát của task với mọi kết quả của Gate,
 kể cả đỏ (T-5010: lượt đỏ vẫn tiêu token, §2.5; thử lại cùng `cost_id` tính một lần); `pr reviewed`
 ghi vào lát của `--slice` (mặc định lát của task có bằng chứng mới nhất). Không có lát hay lỗi ghi → cảnh báo stderr, không chặn.
+Kết cục lượt (T-5011, D-694): `loop record` ghi `outcome` = `green` (Gate chạy, exit 0), `red` (Gate chạy, exit khác 0),
+`refused` (từ chối trước khi chạy Gate, không có bằng chứng mới — vd. phụ thuộc chưa xong, `XT_RECORD_TIMEOUT` sai) hoặc
+`cancelled` (lượt bị ngắt, vd. Ctrl-C; ngắt vẫn lan ra) và `exit_code` (null khi `cancelled`). Khoá `partial=1` của `--cost`
+ghi `partial: true`: số khai chỉ là một phần chi phí của lượt; `partial=0` hay bỏ khoá = đủ; giá trị khác → mã thoát 2.
 
 ### 2.4 Số đo (`xt_flow.report()` đọc từ sổ)
 Mỗi số là giá trị **hoặc** `null` kèm mã lý do máy đọc trong `coverage.<số>`: `no_source` (chưa có lệnh nào ghi kind cần),
-`no_events` (có nguồn, lát chưa có sự kiện), `window_open` (cửa sổ quan sát chưa đóng), `unpriced` (có token, thiếu giá).
+`no_events` (có nguồn, lát chưa có sự kiện), `window_open` (cửa sổ quan sát chưa đóng), `unpriced` (có token, thiếu giá),
+`partial` (có giá trị nhưng gồm khoản chỉ đủ một phần, T-5011).
 - **Độ phủ dữ liệu mỗi lát** (T-5010) ở `coverage.slices.per_slice` = `{<slice>: {present, missing, ratio}}`: loại sự kiện
   lát đã có và còn thiếu, đủ 9 loại theo thứ tự bảng §2.3. `ratio` = số loại **bắt buộc** đã có / 7 (làm tròn 4 chữ số);
   hai loại tuỳ chọn `review` và `incident` không vào mẫu số vì lát ổn có thể không có chúng (không có sự cố là tin tốt,
   D-694; tập loại tuỳ chọn ở `xt_flow.OPTIONAL_SLICE_KINDS`). Chỉ lát có ít nhất một dòng hợp lệ mới hiện.
 - **`cost_usd_per_slice`** = tổng `usd` của các sự kiện `cost` trong lát, mỗi `cost_id` tính **một lần** (ghi lặp không
   đếm trùng). Sự kiện chỉ có `tokens` thì quy đổi bằng `price` = `{usd_per_mtok_in, usd_per_mtok_out, source, as_of}`;
-  thiếu `source` hoặc `as_of` → cả số là `null` + `unpriced`, không đoán giá.
+  thiếu `source` hoặc `as_of` → cả số là `null` + `unpriced`, không đoán giá. Có khoản `partial` → giá trị vẫn báo kèm mã
+  `partial` (tổng thấp hơn thật, T-5011). `coverage.slices.cost_turns` = `{total, by_outcome, partial}` đếm lượt (mỗi
+  `cost_id` một lần) theo `outcome`; sự kiện không mang `outcome` (`pr reviewed`, dòng trước T-5011) đếm là `unrecorded`.
 - **Lead time** = `deployed` production đầu tiên − `requirement`, theo đồng hồ. Thời gian các task chạy song song **không
   cộng** thành lead time; tổng thời gian máy (nếu cần) là số riêng.
 - **`ever_conflicted_pr_rate`** = số PR của các lát từng có sự kiện `pr` với `mergeable` = `CONFLICTING` / số PR có ít
@@ -130,6 +137,21 @@ Bổ sung cho §2.3 và §2.4; sự kiện `cost` cũ vẫn hợp lệ. Đây l�
 - **Dòng cũ tương thích**: sự kiện `cost` không có lớp cache vẫn đọc được; các lớp bị coi là *thiếu*, không phải 0.
   `coverage.cache_layers` = `{events_total, events_with_layers}`; tỉ lệ trúng chỉ tính trên các sự kiện có lớp.
 
+### 2.7 Lịch sử xuất qua worktree và phiên (T-5011)
+Sổ ở §2.2 mất khi xoá worktree hay đổi máy; lịch sử xuất là bản bền, đọc lại được ở checkout khác.
+- **Xuất**: `xt_flow.py --project <checkout> --export-slices <tệp>` gộp mọi sự kiện hợp lệ của sổ checkout vào tệp JSONL
+  (tạo 0600 nếu chưa có, chỉ nối thêm, không theo liên kết). Mỗi dòng `{"schema": 1, "event": <sự kiện §2.3 nguyên văn>,
+  "origin": {"commit": <HEAD của checkout>, "exported_at"}}`. Sự kiện đã có trong tệp không ghi lại; không đọc được HEAD
+  → mã thoát 2, không ghi gì. Stdout là JSON `{out, commit, written, skipped, invalid}`.
+- **Định danh sự kiện** = SHA-256 của JSON chuẩn hoá (khoá sắp xếp) của sự kiện: cùng sự kiện từ sổ cục bộ, từ nhiều lần
+  xuất hay nhiều tệp lịch sử là một. `cost_id` vẫn chống đếm trùng khoản chi ở §2.4 (hai worktree khai cùng lượt).
+- **Đọc**: `--slice-history <tệp>` (lặp được) đọc cùng sổ cục bộ; dòng hỏng (JSON sai, sự kiện không hợp lệ, thiếu commit
+  dạng SHA) đếm vào `coverage.invalid_lines`; tệp nêu mà không đọc được → mã thoát 2. `coverage.slices.history` =
+  `{files, records, duplicates, commits}`.
+- **Đồng thời**: mỗi dòng ghi bằng một lệnh `write` trên tệp mở `O_APPEND`, nên hai checkout xuất cùng lúc không xen dòng;
+  xuất trùng do chạy đua vẫn tính một lần khi đọc.
+- **CI**: job `checks` xuất sổ của checkout CI thành artefact `slice-history` (tệp rỗng khi không có sự kiện).
+
 ## 3. Ca biên (Given/When/Then)
 - Given hai lát chạy song song, When cả hai ghi sự kiện, Then mỗi lát một tệp, không merge conflict ở sổ.
 - Given cùng `cost_id` ghi hai lần (thử lại), Then `cost_usd_per_slice` tính một lần.
@@ -166,6 +188,13 @@ Bổ sung cho §2.3 và §2.4; sự kiện `cost` cũ vẫn hợp lệ. Đây l�
   nhất; phát lại cả ba dòng vẫn một `cost_id`.
 - (T-5228) Given sự kiện `cost` cũ chỉ có `in`/`out` cạnh một sự kiện có lớp cache, Then đọc được cả hai,
   `coverage.cache_layers` = `{events_total: 2, events_with_layers: 1}` và tỉ lệ trúng chỉ tính trên sự kiện có lớp.
+
+- (T-5011) Given hai worktree cùng xuất vào một tệp lịch sử, một trong hai xuất lại, và cả hai khai cùng `cost_id`, When
+  checkout mới đọc `--slice-history`, Then mỗi sự kiện và mỗi `cost_id` tính một lần, `history.commits` là HEAD của hai worktree.
+- (T-5011) Given worktree đọc sổ của nó cùng lịch sử đã chứa sổ đó, Then không đếm trùng (`history.duplicates` = số dòng đó).
+- (T-5011) Given lượt `loop record --cost` bị từ chối trước Gate, Then `cost` có `outcome` `refused`, `exit_code` 2; bị ngắt
+  giữa lượt, Then `cancelled`, `exit_code` null.
+- (T-5011) Given một khoản `partial=1`, Then `cost_usd_per_slice` vẫn có giá trị, `null_or_partial` = `partial`.
 
 ## 4. Không làm
 - Không đo năng suất từng agent hay xếp hạng người; không gửi số ra ngoài repo.

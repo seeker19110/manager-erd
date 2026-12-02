@@ -230,7 +230,7 @@ class SliceSourcesE2ETest(SliceSourcesTestBase):
         with unittest.mock.patch.dict(sys.modules, {"xt_slice": None}):
             self.assertIn("thiếu xt_slice.py", self.init())
             self.green()
-        self.assertEqual(self.kinds(), ["cost"])  # `cost` ghi ở xt.py; nguồn của `xt_slice` bỏ qua
+        self.assertFalse(self.folder().exists())  # T-5011: `cost` (kèm kết cục lượt) cũng ghi qua `xt_slice` — bỏ qua
 
     def test_incident_check_without_module_warns_and_keeps_exit_code(self):
         """Rà #956 (🟠): `xt_field` từng import cứng `xt_slice` → thiếu module làm `incident check` exit 1."""

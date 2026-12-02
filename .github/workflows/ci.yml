@@ -320,6 +320,17 @@ jobs:
           if grep -rn "(đang viết)" framework/ ; then echo "::error::Còn chỗ đang viết trong framework/"; exit 1; fi
           echo "OK"
 
+      # T-5011 (SPEC-slice-ledger §2.7): sổ lát là trạng thái máy theo checkout, mất cùng runner — xuất thành lịch sử bền
+      # kèm commit nguồn để phiên sau đọc lại bằng `xt_flow.py --slice-history`. Tệp rỗng khi checkout CI không có sự kiện.
+      - name: Xuất sổ lát thành lịch sử (kèm commit nguồn)
+        run: python3 scripts/xt_flow.py --project . --export-slices "$RUNNER_TEMP/slice-history.jsonl"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: slice-history
+          path: ${{ runner.temp }}/slice-history.jsonl
+          if-no-files-found: error
+          retention-days: 90
+
   # E2E trình duyệt cho app cục bộ `xt.py app` (T-1992, D-133, PRF-WEB-006): 7 màn × 2 viewport (1280×800, 390×844),
   # console sạch, không cuộn ngang, bàn phím, axe-core 4.14.0 (vendored ở tests_e2e/vendor/axe) 0 vi phạm critical/serious.
   # Phụ thuộc CHỈ ở job này (requirements-e2e.txt ghim hash) — bộ test chính, `xt.yaml` gate và runtime vẫn chỉ stdlib.
