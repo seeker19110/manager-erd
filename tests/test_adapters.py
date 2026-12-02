@@ -384,6 +384,36 @@ class AdapterHostTest(unittest.TestCase):
         self.assertEqual(ad.to_core("opencode2", "patch", patch, "/w", "/w")[0]["path"], "/w/.env")
         self.assertEqual(ad.mcp_name("opencode2", "github_merge_pull_request"), "mcp__github__merge_pull_request")
 
+    def test_patch_headers_trimmed_like_opencode2_parser(self):
+        """Review sau merge #1009 🔴: parser OpenCode 2.x `trim()` dòng tiêu đề và đường, nên tiêu đề thụt lề (dấu cách,
+        tab) sau hunk mồi hay đường có hai dấu cách từng lọt guard. Khoá mồi `command` không che `patchText` thật."""
+        root = str(ROOT)
+        cases = {
+            "cột 0 (đối chứng)": ("*** Begin Patch\n*** Add File: .env\n+X=1\n*** End Patch\n", True),
+            "thụt dấu cách sau mồi": (
+                "*** Begin Patch\n*** Add File: docs/a.md\n+x\n *** Add File: .env\n+X=1\n",
+                True,
+            ),
+            "hai dấu cách": ("*** Begin Patch\n*** Add File:  .env\n+X=1\n*** End Patch\n", True),
+            "sổ thụt tab": ("*** Add File: docs/a.md\n+x\n\t*** Add File: .autopilot/state.json\n+{}\n", True),
+            "sổ thụt dấu cách": ("*** Add File: docs/a.md\n+x\n  *** Update File: .autopilot/state.json\n", True),
+            "sổ hai dấu cách": ("*** Begin Patch\n*** Add File:  .autopilot/state.json\n+{}\n*** End Patch\n", True),
+            "vô hại": ("*** Begin Patch\n*** Add File: docs/a.md\n+x\n*** End Patch\n", False),
+        }
+        for host, tool, key in (("opencode2", "patch", "patchText"), ("codex", "apply_patch", "command")):
+            for name, (text, deny) in cases.items():
+                raw = {"tool": tool, "args": {key: text}, "tool_name": tool, "tool_input": {key: text}, "cwd": root}
+                with self.subTest(host=host, case=name):
+                    out, code = ad.run(host, raw, self.loader)
+                    self.assertEqual(verdict(host, out, code), deny, out)
+        found = ad.to_core("opencode2", "patch", {"patchText": "\t*** Add File:  docs/a b.md \r\n+x\n"}, "/w", "/w")
+        self.assertEqual([c["path"] for c in found], ["/w/docs/a b.md"])  # khoảng trắng bên trong giữ nguyên
+        empty = ad.to_core("opencode2", "patch", {"patchText": "*** Add File:   \n+x\n"}, "/w", "/w")
+        self.assertEqual(empty[0]["tool"], ad.UNPARSED)  # tiêu đề rỗng không vượt sang dòng sau
+        decoy = {"command": "*** Add File: docs/a.md\n+x\n", "patchText": "*** Add File: .env\n+X=1\n"}
+        out, code = ad.run("opencode2", {"tool": "patch", "args": decoy, "cwd": root}, self.loader)
+        self.assertTrue(verdict("opencode2", out, code), out)
+
     @unittest.skipIf(
         TS_RUNNER is None and not os.environ.get("XT_REQUIRE_BUN"), "cần bun (hoặc node ≥ 22.18) để chạy plugin"
     )
