@@ -31,7 +31,11 @@ EDIT_TOOLS = {
 PATCH_TOOLS = {"apply_patch"}  # Codex, OpenCode: đường file nằm trong thân patch
 # Tool patch riêng của host: OpenCode 2.x tên `patch`, khoá `patchText` (mã nguồn tag v2.4.3, research 2026-12-02).
 HOST_PATCH_TOOLS = {"opencode2": frozenset({"patch"})}
-PATCH_PATH_RE = re.compile(r"^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+?)\s*$", re.M)
+# Parser OpenCode 2.x `trim()` dòng và đường (packages/util/src/patch.ts): chịu khoảng trắng đầu dòng và quanh đường,
+# không vượt dòng (`[^\S\n]`), khoảng trắng bên trong đường giữ nguyên (review sau merge #1009).
+PATCH_PATH_RE = re.compile(
+    r"^[^\S\n]*\*\*\* (?:Add File|Update File|Delete File|Move to):[^\S\n]*(\S.*?)[^\S\n]*$", re.M
+)
 # Khoá đối số: bản đầu theo research §9; khoá thay thế (`cmd`, `file`, `filename`, `paths`, `patch`) là dạng các host
 # từng dùng mà khoá thật chưa xác minh — đọc được thì xét, không trích được lệnh/đường nào → deny UNPARSED, không cho
 # qua im lặng (AUD-SEC-351).
@@ -111,7 +115,7 @@ def to_core(host: str, tool: str, args: Any, cwd: str, root: str) -> List[Core]:
         cmds = _strings(args, SHELL_KEYS)
         return [{**base, "tool": "bash", "command": cmds[0]}] if cmds else [_unparsed(tool, "lệnh (`command`)")]
     if low in PATCH_TOOLS | HOST_PATCH_TOOLS.get(host, frozenset()):
-        found = [p for t in _strings(args, PATCH_KEYS)[:1] for p in PATCH_PATH_RE.findall(t)]
+        found = [p for t in _strings(args, PATCH_KEYS) for p in PATCH_PATH_RE.findall(t)]
         return [{**base, "tool": "edit", "path": os.path.join(cwd, p)} for p in found] or [
             _unparsed(tool, "đường file")
         ]
