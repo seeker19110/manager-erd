@@ -603,11 +603,16 @@ def first_pass_window(runs: list[Run], now: datetime.datetime) -> tuple[float | 
         return None, "no_events"
     if now - min(starts) < RECENT_DAYS * DAY:
         return None, "window_short"
-    first: dict[str, tuple[datetime.datetime | None, bool]] = {}
+    # Kết cục lượt đầu theo thứ tự ghi (dòng đầu hỏng `started` vẫn giữ lượt đỏ của nó); thời điểm = `started` hợp lệ
+    # đầu tiên của task. Task không có `started` hợp lệ nào thì không đặt được vào cửa sổ.
+    first: dict[str, bool] = {}
+    when: dict[str, datetime.datetime] = {}
     for task, green, started, _ in runs:
-        first.setdefault(task, (started, green))
+        first.setdefault(task, green)
+        if started is not None:
+            when.setdefault(task, started)
     lo = now - RECENT_DAYS * DAY
-    window = [green for started, green in first.values() if started is not None and lo <= started <= now]
+    window = [first[task] for task, started in when.items() if lo <= started <= now]
     if not window:
         return None, "no_events"
     return round(sum(window) / len(window), 3), ""
@@ -620,17 +625,19 @@ def _event_times(events: list[Doc], kind: str) -> dict[str, datetime.datetime]:
 
 
 def escaped_vs_baseline(events: list[Doc], now: datetime.datetime) -> Measured:
-    """Lỗi lọt (`escaped_after_merge`: sự cố trỏ PR trong 14 ngày sau merge) của PR merge trong 28 ngày gần nhất, so
-    trung bình mỗi 28 ngày của 56 ngày trước đó. PR trong cửa sổ gần nhất chưa qua 14 ngày → `window_short`."""
+    """Lỗi lọt (`escaped_after_merge`: sự cố trỏ PR trong 14 ngày sau merge) của PR merge trong 28 ngày gần nhất mà cửa
+    sổ 14 ngày đã đóng (merge trong (now−28, now−14]), so trung bình mỗi 14 ngày (cùng đơn vị, D-702) của 56 ngày trước đó. Không PR merge
+    trong 28 ngày → `no_events`; có nhưng chưa PR nào đóng cửa sổ → `window_short`."""
     merged = _event_times(events, "merged")
-    if not merged:
-        return None, None, "no_events"
     recent_lo, base_lo, window = (
         now - RECENT_DAYS * DAY,
         now - (RECENT_DAYS + BASELINE_DAYS) * DAY,
         ESCAPE_WINDOW_DAYS * DAY,
     )
-    if any(recent_lo < at and at + window > now for at in merged.values()):
+    recent_prs = [at for at in merged.values() if recent_lo < at <= now]
+    if not recent_prs:
+        return None, None, "no_events"
+    if all(at + window > now for at in recent_prs):
         return None, None, "window_short"
     hits = [
         merged[pr]
@@ -640,8 +647,8 @@ def escaped_vs_baseline(events: list[Doc], now: datetime.datetime) -> Measured:
         and pr in merged
         and merged[pr] <= datetime.datetime.fromisoformat(ev["at"]) <= merged[pr] + window
     ]
-    recent = sum(recent_lo < at <= now for at in hits)
-    baseline = sum(base_lo < at <= recent_lo for at in hits) / (BASELINE_DAYS / RECENT_DAYS)
+    recent = sum(recent_lo < at <= now - window for at in hits)
+    baseline = sum(base_lo < at <= recent_lo for at in hits) / (BASELINE_DAYS / ESCAPE_WINDOW_DAYS)  # D-702
     return recent, round(baseline, 4), ""
 
 
@@ -678,7 +685,7 @@ def intervention_rate(state: Doc, runs: list[Run], now: datetime.datetime) -> tu
 
 def escaped_two_weeks(events: list[Doc], now: datetime.datetime) -> Measured:
     """Đường lùi: số sự cố ở tuần ít hơn trong hai tuần (7 ngày cuộn) gần nhất so trung bình tuần của baseline. Mọi sự cố
-    ghi ở sổ lát đều tính, theo thời điểm ghi (`incident check` chưa ghi được PR gây lỗi)."""
+    ghi ở sổ lát đều tính, theo thời điểm ghi, kể cả sự cố không khai `--introduced-by` (D-700)."""
     if not events:
         return None, None, "no_events"
     times = list(_event_times(events, "incident").values())

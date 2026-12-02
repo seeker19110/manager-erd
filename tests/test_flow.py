@@ -1805,11 +1805,12 @@ class AutonomyTest(TmpRepoCase):
         files = {"xt.yaml": "merge_autonomy: L3\n", ".gitignore": ".autopilot/\n", AUTONOMY_PLAN: plan}
         self.head = self.commit_files(files, 1)
         self.day = 0.0
+        self.tz = datetime.timezone.utc
         self.enterContext(unittest.mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(self.repo)}))
         self.enterContext(unittest.mock.patch.object(xt, "now_iso", side_effect=self.clock))
 
     def clock(self) -> str:
-        return (AUTONOMY_START + datetime.timedelta(days=self.day)).isoformat()
+        return (AUTONOMY_START + datetime.timedelta(days=self.day)).astimezone(self.tz).isoformat()
 
     def ok(self, *argv: str, stdin: str | None = None) -> None:
         with chdir(self.repo):
@@ -1827,20 +1828,20 @@ class AutonomyTest(TmpRepoCase):
         doc = pr(number=number, state="MERGED", mergeCommit={"oid": self.head})
         self.ok("pr", "next", "--json", "--pr-json", "-", stdin=json.dumps(doc))
 
-    def incident(self, day: float, n: int) -> None:
+    def incident(self, day: float, n: int, introduced_by: int | None = None) -> None:
         self.day = day
         rel = f"docs/ops/POST-MORTEM-2026-11-0{n}-tc.md"
         (self.repo / rel).parent.mkdir(parents=True, exist_ok=True)
         (self.repo / rel).write_text(AUTONOMY_MORTEM.format(n=n), encoding="utf-8")
-        self.ok("incident", "check", rel)
+        self.ok("incident", "check", rel, *(() if introduced_by is None else ("--introduced-by", str(introduced_by))))
 
     def seed(self, first_green: int, first_red: int, span: float = 60.0) -> None:
-        """Lượt Gate đầu ở ngày 0, PR merge ở ngày 30; trong 28 ngày cuối: `first_green` task xanh lần đầu, `first_red`
-        task đỏ rồi xanh. Đọc ở ngày `span`."""
+        """Lượt Gate đầu ở ngày 0, PR 7 merge ở 2/3 `span` (span 60: ngày 40, cửa sổ 14 ngày đã đóng); trong 28 ngày cuối:
+        `first_green` task xanh lần đầu, `first_red` task đỏ rồi xanh. Đọc ở ngày `span`."""
         self.day = 0.0
         self.ok("loop", "init", "--plan", AUTONOMY_PLAN)
         self.record(0, AUTONOMY_TASKS[0])
-        self.merged(span / 2, 7)
+        self.merged(span * 2 / 3, 7)
         tasks = AUTONOMY_TASKS[1 : 1 + first_green + first_red]
         for i, task in enumerate(tasks):
             day = span - 2 - 0.5 * (len(tasks) - 1 - i)
@@ -1950,6 +1951,50 @@ class AutonomyTest(TmpRepoCase):
         rollback = self.checks(doc)["escaped_two_weeks"]
         self.assertEqual((rollback["value"], rollback["threshold"], rollback["triggered"]), (1, 0.0, True))
         self.assertEqual((doc["rollback"]["triggered"], doc["eligible"]), (True, "L0"))
+
+    def test_escaped_vs_baseline_counts_declared_introducing_pr(self) -> None:
+        """T-5121: `incident check --introduced-by` làm lỗi lọt khác 0 (trước đây `introduced_by` luôn null). Gần nhất chỉ
+        tính PR merge trong (now−28, now−14]; PR còn mở cửa sổ không làm cả check thành `window_short` (review #1004)."""
+        self.seed(3, 1)  # PR 7 merge ngày 40, đọc ở ngày 60
+        self.merged(10, 9)  # baseline (ngày −24, 32]
+        self.merged(55, 11)  # cửa sổ 14 ngày còn mở
+        self.incident(12, 3, introduced_by=9)  # baseline: 1 sự cố / 4 khung 14 ngày (D-702)
+        self.incident(45, 4, introduced_by=7)  # gần nhất: 1
+        self.incident(58, 5, introduced_by=11)  # PR còn mở cửa sổ: không tính
+        self.incident(59, 6, introduced_by=9)  # ngoài 14 ngày sau merge của PR 9: không tính
+        self.incident(44, 1)  # không khai PR: không vào L1 (chỉ đường lùi đếm)
+        self.day = 60
+        by = self.checks(doc := self.autonomy())
+        check = by["escaped_vs_baseline"]
+        self.assertEqual((check["value"], check["threshold"], check["ok"], check["reason"]), (1, 0.25, False, None))
+        self.assertEqual(doc["eligible"], "L0")
+        flow = json.loads(self.flow_main("--json")[1])
+        self.assertEqual(flow["metrics"]["escaped_after_merge"]["by_severity"], {"sev2": 2})  # PR 9 và PR 7
+        self.day = 76  # PR 11 đã đóng cửa sổ nên sự cố của nó vào gần nhất; PR 7 và PR 9 thành baseline
+        check = self.checks(self.autonomy())["escaped_vs_baseline"]
+        self.assertEqual(
+            (check["value"], check["threshold"], check["ok"]), (1, 0.5, False)
+        )  # 2 sự cố / 4 khung 14 ngày
+        self.day = 84  # không PR nào merge trong 28 ngày: thiếu dữ liệu, không tính là đạt
+        check = self.checks(self.autonomy())["escaped_vs_baseline"]
+        self.assertEqual((check["value"], check["ok"], check["reason"]), (None, None, "no_events"))
+
+    def test_first_run_with_non_utc_start_keeps_its_red(self) -> None:
+        """Nợ review #1004: lượt đầu đỏ có `started` không phải UTC không được làm task rơi khỏi tỉ lệ và giấu lượt đỏ;
+        thời điểm lấy từ `started` hợp lệ đầu tiên, kết cục từ lượt đầu theo thứ tự ghi."""
+        self.seed(3, 0)
+        self.assertEqual(self.checks(self.autonomy())["first_pass_rate_28d"]["value"], 1.0)
+        self.tz = datetime.timezone(datetime.timedelta(hours=7))
+        self.record(59, AUTONOMY_TASKS[4], green=False)
+        self.tz = datetime.timezone.utc
+        self.record(59.25, AUTONOMY_TASKS[4])
+        self.tz = datetime.timezone(datetime.timedelta(hours=-5))
+        self.record(59.5, AUTONOMY_TASKS[5], green=False)  # không có `started` UTC nào: không đặt được vào cửa sổ
+        self.tz = datetime.timezone.utc
+        self.day = 60
+        started = [r.get("started") for r in xt.read_runs(self.repo)]
+        self.assertEqual(sum(xt._deploy_utc(s) is None for s in started), 2)  # hai lượt ghi bằng đồng hồ không UTC
+        self.assertEqual(self.checks(self.autonomy())["first_pass_rate_28d"]["value"], 0.75)
 
     def test_runs_older_than_window_have_no_events(self) -> None:
         self.seed(0, 0, span=40)

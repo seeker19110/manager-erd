@@ -23545,6 +23545,7 @@ def build_parser() -> argparse.ArgumentParser:
         ic = inc.add_subparsers(dest="incident_cmd", required=True).add_parser("check")
         ic.add_argument("file")
         ic.add_argument("--json", action="store_true")
+        ic.add_argument("--introduced-by", type=_positive_int, help="số PR gây lỗi (khai tường minh, vào sổ lát)")
         ic.set_defaults(fn=cmd_field_ops)
     pc = ppsub.add_parser("compare", help="so hai bộ mẫu: improved/regressed/neutral/insufficient (exit 0 = improved)")
     pc.add_argument("before")

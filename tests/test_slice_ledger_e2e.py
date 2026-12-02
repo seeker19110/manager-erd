@@ -299,6 +299,34 @@ class SliceSourcesE2ETest(SliceSourcesTestBase):
         self.assertIn("thiếu mức SEV1…SEV4", err)
         self.assertEqual(self.kinds().count("incident"), 1)
 
+    def test_incident_records_declared_introducing_pr(self):
+        """T-5121: `--introduced-by` ghi PR gây lỗi (chuỗi, cùng dạng `ref` của `merged`); khai muộn chỉ cảnh báo."""
+        self.init()
+        self.green()
+        pm = "docs/ops/POST-MORTEM-2026-11-29-cart.md"
+        for bad in ("0", "-3", "#12", "abc"):
+            with self.subTest(bad=bad), self.assertRaises(SystemExit) as caught:
+                run_main("incident", "check", pm, f"--introduced-by={bad}")
+            self.assertEqual(caught.exception.code, 2)
+        self.assertNotIn("incident", self.kinds())
+        self.assertNotIn("sổ lát", self.ok("incident", "check", pm, "--introduced-by", "12"))
+        (row,) = [r for r in self.rows() if r["kind"] == "incident"]
+        self.assertEqual(row["data"], {"severity": "sev2", "introduced_by": "12"})
+        self.assertNotIn("không ghi lại", self.ok("incident", "check", pm, "--introduced-by", "12"))  # cùng PR: im
+        err = self.ok("incident", "check", pm, "--introduced-by", "13")
+        self.assertIn("đã ghi sổ lát trước đó — không ghi lại PR gây lỗi #13", err)
+        self.assertNotIn("không ghi lại", self.ok("incident", "check", pm))  # không khai: không có gì để cảnh báo
+        self.assertEqual(self.kinds().count("incident"), 1)
+
+    def test_late_introducing_pr_after_null_only_warns(self):
+        self.init()
+        self.green()
+        self.incident()
+        err = self.ok("incident", "check", "docs/ops/POST-MORTEM-2026-11-29-cart.md", "--introduced-by", "7")
+        self.assertIn("không ghi lại PR gây lỗi #7", err)
+        (row,) = [r for r in self.rows() if r["kind"] == "incident"]
+        self.assertIsNone(row["data"]["introduced_by"])
+
 
 class SliceModuleEdgeTest(SliceSourcesTestBase):
     def test_requirement_text_is_redacted_and_keeps_unicode(self):

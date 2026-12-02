@@ -1723,3 +1723,17 @@
 - Chọn: Duyệt cách hiểu của executor: declared đọc ref HEAD lấy mức thấp hơn; L1 đếm sự cố có introduced_by khớp PR còn đường lùi đếm mọi sự cố; hai khung 7 ngày cuộn; baseline 56 ngày trước 28 ngày; window_short chỉ khi còn PR chưa qua 14 ngày; khoá triggered cho đường lùi; mở task ghi introduced_by
 - Lý do (tiêu chí chất lượng cuối): Tiêu chí 1: khối chỉ tư vấn (không cấp quyền), cách hiểu 1 là cái duy nhất dựng được ACC-116-5/6 bằng lệnh thật; cách chặt hơn làm ACC-116-6 không thấy hạ mức. Điểm yếu (lỗi lọt luôn 0 vì incident check ghi introduced_by null) được ghi nợ bằng task riêng thay vì ép đo sai
 - Đường lùi: Đổi từng điểm bằng quyết định mới và sửa xt_flow.autonomy_*; khoá autonomy xoá được vì chưa nơi nào buộc đọc
+
+### D-701 · 2026-12-02T10:11:02+00:00 · Chủ dự án bỏ kế hoạch đo baseline trên grant 1/2/3/4 CPU: phạm vi đo còn lại của T-5241/T-5244 và trạng thái chờ trong loop
+
+- Phương án: (1) Bỏ hẳn đo 1/2/3/4 CPU (xác nhận D-680/D-682/D-683); ma trận chỉ còn 6 CPU và máy lớn; gỡ chờ-người T-5242/T-5243 vì đã xong trong PLAN; T-5241/T-5244 giữ phần 6 CPU/máy lớn · (2) Giữ đo 1/2/3/4 CPU như kế hoạch cũ
+- Chọn: Bỏ hẳn đo 1/2/3/4 CPU (xác nhận D-680/D-682/D-683); ma trận chỉ còn 6 CPU và máy lớn; gỡ chờ-người T-5242/T-5243 vì đã xong trong PLAN; T-5241/T-5244 giữ phần 6 CPU/máy lớn
+- Lý do (tiêu chí chất lượng cuối): Chủ dự án quyết định; tiêu chí 1: máy dưới 6 CPU không điều phối (D-683) nên số đo ở đó không ảnh hưởng mặc định nào, chỉ tốn giờ (gate-fast 1 CPU ~36 phút); sổ loop không còn chờ một việc đã bỏ
+- Đường lùi: Mở lại bằng quyết định mới: khôi phục dòng 1/2/3/4 trong T-5241/T-5244 và nhánh C ≤ 4 của SPEC-resource-budget §mode
+
+### D-702 · 2026-12-02T10:41:13+00:00 · T-5121: check L1 escaped_vs_baseline so phần gần nhất (PR merge 14 ngày đã đóng) với baseline trung bình theo 28 ngày — lệch đơn vị, nghiêng về phía đạt; chọn cách cân
+
+- Phương án: (1) (a) giữ như chữ SPEC · (2) (b) quy baseline về cùng đơn vị 14 ngày (tốc độ lỗi lọt trên 14 ngày), sửa dòng SPEC §5.3, ACC-116-3 và ca test mới · (3) (c) cả hai phía cùng cửa sổ 14 ngày đã đóng
+- Chọn: (b) quy baseline về cùng đơn vị 14 ngày (tốc độ lỗi lọt trên 14 ngày), sửa dòng SPEC §5.3, ACC-116-3 và ca test mới
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 (cách hiểu chặt hơn): (a) làm phép so lệch về phía đạt nên cấp mức tự chủ cao hơn thực tế; (b) sửa đúng lệch với thay đổi nhỏ nhất, vẫn giữ baseline 56 ngày ổn định hơn cửa sổ 14 ngày của (c)
+- Đường lùi: Quay về (a) bằng quyết định mới: đổi mẫu số baseline trong xt_flow.escaped_vs_baseline, SPEC §5.3 và giá trị mong đợi ACC-116-3

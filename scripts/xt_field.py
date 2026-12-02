@@ -391,7 +391,7 @@ def incident(core: ModuleType, args: argparse.Namespace) -> int:
             if not exempt and not any(test_exists(root, m[1], m[2]) for m in TEST_REF.finditer(row)):
                 errors.append(line)
         # SPEC-slice-ledger §2.3; qua `_slices()`: thiếu `xt_slice.py` chỉ cảnh báo, mã thoát giữ nguyên
-        core._slices().on_incident(core, root, file.relative_to(root).as_posix(), text)
+        core._slices().on_incident(core, root, file.relative_to(root).as_posix(), text, args.introduced_by)
         print(
             json.dumps({"missing_lines": errors}, ensure_ascii=False)
             if args.json
