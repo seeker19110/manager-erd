@@ -4,7 +4,7 @@
 |---|---|
 | ID tính năng | Mục 12 của đề xuất 2026-11-23 — `T-4008` (SPEC này), `T-4009` (ghi và đọc), `T-4010` (baseline) |
 | Trạng thái | Approved for implementation (phiên chính tự duyệt, ADR-0008; PLAN đã duyệt ở D-544) |
-| Phiên bản | 1.1 (T-5215: hợp đồng đo cohort §2.5) |
+| Phiên bản | 1.2 (T-5228: lớp token cache §2.6; trước đó 1.1, T-5215: hợp đồng đo cohort §2.5) |
 | Luật sẵn có (không chép lại) | `LOOP-ORCH-020` (chỉ tăng agent khi có số), sổ triển khai `docs/ops/DEPLOYS.json`, `xt_flow.report()` |
 | Kế hoạch | [`PLAN-improve-2026-11-23.md`](../autopilot/PLAN-improve-2026-11-23.md) lát 1E |
 
@@ -88,6 +88,43 @@ Bổ sung cho §2.4 khi đo baseline hoặc so cohort; không đổi cách ghi s
 - **Episode `ci-triage`** (xử lý CI đỏ ngoài task) là một khoản riêng `ci_triage`; không cộng chồng vào cost của task nghiệm
   thu mà episode đó chạm tới.
 
+### 2.6 Lớp token cache (T-5228, cho T-5229)
+Bổ sung cho §2.3 và §2.4; sự kiện `cost` cũ vẫn hợp lệ. Đây là hợp đồng ghi và đọc, chưa có mã (T-5229 triển khai).
+- **Bốn lớp loại trừ nhau** trong `data` của `cost`, mỗi lớp đếm token một lần: `cache_read` (đọc cache), `cache_write_5m`
+  (ghi cache 5 phút), `cache_write_1h` (ghi cache 1 giờ), `reasoning`; cùng `in` (token vào thường) và `out` (token ra) ở §2.3.
+  Sổ lưu đúng các số **đã chuẩn hoá** ở bảng dưới, không lưu số thô của nhà cung cấp. Khoá `--cost` mới: `cr`, `cw5`, `cw1h`,
+  `rs` (cùng quy tắc đối số của §2.3: lạ/lặp, âm, không hữu hạn → mã thoát 2). Sự kiện nhận `provider` để chọn dòng của bảng.
+- **Bảng chuẩn hoá** (trường nào đã gồm trường nào). Nguồn: tra bằng `curl` tới trang tài liệu của nhà cung cấp ngày 2026-12-02
+  (`developers.openai.com/api/docs/guides/prompt-caching`, `…/guides/reasoning`;
+  `platform.claude.com/docs/en/build-with-claude/prompt-caching`):
+
+| Nhà cung cấp | Trường thô | Đã gồm | Chuẩn hoá về lớp loại trừ |
+|---|---|---|---|
+| Anthropic | `input_tokens`, `cache_read_input_tokens`, `cache_creation_input_tokens` (`cache_creation.ephemeral_5m_input_tokens`, `…_1h_…`) | token vào **không** gồm cache; tổng vào = ba trường cộng lại | `in` = `input_tokens`; `cr` = `cache_read_input_tokens`; `cw5`/`cw1h` = hai trường `ephemeral_*` |
+| OpenAI | `input_tokens`, `input_tokens_details.cached_tokens`, `input_tokens_details.cache_write_tokens_details` (`ttl_30m_tokens`, `ttl_12h_tokens`), `output_tokens`, `output_tokens_details.reasoning_tokens` | `input_tokens` **gồm** đọc và ghi cache (token thường = vào − đọc − ghi); `cached_tokens` không gồm token tính như ghi; `output_tokens` **gồm** reasoning | `in` = vào − `cached_tokens` − tổng ghi; `cr` = `cached_tokens`; `out` = `output_tokens` − `reasoning_tokens`; `rs` = `reasoning_tokens` |
+| Nhà khác | — | chưa xác minh | sổ trả `unknown` cho nhà đó, không đoán |
+
+  OpenAI ghi cache theo TTL 30 phút và 12 giờ, **không** trùng 5 phút và 1 giờ của Anthropic: bản này không ánh xạ hai TTL
+  OpenAI vào `cw5`/`cw1h` (chưa có quyết định khớp), nên sự kiện OpenAI có phần ghi cache thì sổ trả `unknown` cho phần đó
+  tới khi mở rộng khoá. Phần thinking của Anthropic: trang tài liệu thinking chưa tra, nên chưa xác nhận token suy luận nằm
+  trong `output_tokens` — `rs` của Anthropic để trống (chưa xác minh), không tách khỏi `out`.
+- **Reasoning không cộng lại**: `reasoning` đã nằm trong token ra thì sổ lưu `out` đã trừ `rs`; tổng token của sự kiện =
+  `in` + `cr` + `cw5` + `cw1h` + `out` + `rs`, trong đó `out` là phần đã trừ.
+- **Giá theo lớp**: mỗi lớp có giá riêng (`usd_per_mtok_in`, `_cache_read`, `_cache_write_5m`, `_cache_write_1h`, `_out`,
+  `_reasoning`), cả bộ giá có `source` và `as_of`. Lớp có token > 0 mà thiếu giá của chính lớp đó → số tiền của sự kiện
+  `null` + mã `unpriced` (không mượn giá lớp khác, không đoán); lớp 0 token không cần giá. `reasoning` không có giá riêng
+  thì tính theo giá `out` và `source` phải khai điều đó.
+- **Tỉ lệ trúng cache** = `sum(cr)` / `sum(in + cr + cw5 + cw1h)` trên **tổng token vào của cohort**; mẫu số này ghi nguyên
+  văn trong `coverage.cache_hit_denominator`. Cộng token rồi chia một lần, không lấy trung bình tỉ lệ từng sự kiện. Mẫu số 0
+  → `null` + `no_events`.
+- **Gói thuê bao chỉ báo usage**: nguồn là gói thuê bao (không phải API tính theo token) thì sổ ghi token và `plan`, `usd` là
+  `null`; không quy ra tiền bằng bảng giá API và không cộng vào `cost_usd_per_slice`.
+- **Nguồn transcript gộp theo `message.id` rồi mới sinh `cost_id`**: transcript ghi một lượt thành nhiều dòng cùng
+  `message.id` với `usage` tích luỹ; lấy bản lớn nhất của mỗi `message.id` rồi sinh `cost_id` từ `message.id` đã gộp. Không
+  sinh `cost_id` từ từng dòng (đếm lặp token cache); phát lại cùng `message.id` vẫn một `cost_id` (§2.5).
+- **Dòng cũ tương thích**: sự kiện `cost` không có lớp cache vẫn đọc được; các lớp bị coi là *thiếu*, không phải 0.
+  `coverage.cache_layers` = `{events_total, events_with_layers}`; tỉ lệ trúng chỉ tính trên các sự kiện có lớp.
+
 ## 3. Ca biên (Given/When/Then)
 - Given hai lát chạy song song, When cả hai ghi sự kiện, Then mỗi lát một tệp, không merge conflict ở sổ.
 - Given cùng `cost_id` ghi hai lần (thử lại), Then `cost_usd_per_slice` tính một lần.
@@ -106,6 +143,24 @@ Bổ sung cho §2.4 khi đo baseline hoặc so cohort; không đổi cách ghi s
 - (T-5215) Given khoản USD và khoản chỉ có token không giá, Then giữ hai khoản, không cộng.
 - (T-5215) Given cost của subagent đã gộp trong lượt gọi của phiên chính, Then chỉ tính ở một phạm vi.
 - (T-5215) Given episode `ci-triage` chạm task nghiệm thu T, Then cost episode nằm ở `ci_triage`, không cộng vào cost của T.
+- (T-5228, CACHE-04) Given một lượt Anthropic `input_tokens`=100, `cache_read`=900, ghi cache 5 phút=50, Then sổ ghi `in`=100,
+  `cr`=900, `cw5`=50 và tổng vào là 1050, không phải 100.
+- (T-5228) Given một lượt OpenAI `input_tokens`=12000, `cached_tokens`=4000, ghi cache 7000, Then `in`=1000 (12000 − 4000 −
+  7000), không coi 12000 là token thường.
+- (T-5228) Given OpenAI `output_tokens`=1186 gồm `reasoning_tokens`=1024, Then `out`=162, `rs`=1024 và tổng ra 1186, không phải 2210.
+- (T-5228, `unknown`) Given nhà cung cấp chưa tra, hoặc phần ghi cache OpenAI theo TTL 30 phút/12 giờ, Then sổ trả `unknown`
+  cho nhà/phần đó, không ánh xạ vào `cw5`/`cw1h`, không đoán.
+- (T-5228, `unpriced`) Given lớp `cr` có 900 token nhưng bộ giá thiếu giá đọc cache, Then số tiền của sự kiện là `null` +
+  `unpriced`; Given bộ giá thiếu `as_of`, Then cũng `null` + `unpriced`.
+- (T-5228) Given lớp `cw1h` = 0 và bộ giá không có giá `cw1h`, Then không `unpriced`.
+- (T-5228, `no_events`) Given cohort chưa có token vào nào (mẫu số 0), Then tỉ lệ trúng là `null` + `no_events`, không phải 0.
+- (T-5228) Given hai sự kiện: 900 đọc trên 1000 vào, và 0 đọc trên 9000 vào, Then tỉ lệ trúng là 900/10000 = 0,09 (theo tổng
+  token), không phải trung bình 0,45, và `coverage.cache_hit_denominator` nêu mẫu số.
+- (T-5228) Given nguồn là gói thuê bao, Then ghi token và `plan`, `usd` là `null`, không cộng vào `cost_usd_per_slice`.
+- (T-5228) Given transcript có ba dòng cùng `message.id` với `usage` tích luỹ, Then một `cost_id` từ `message.id` với usage lớn
+  nhất; phát lại cả ba dòng vẫn một `cost_id`.
+- (T-5228) Given sự kiện `cost` cũ chỉ có `in`/`out` cạnh một sự kiện có lớp cache, Then đọc được cả hai,
+  `coverage.cache_layers` = `{events_total: 2, events_with_layers: 1}` và tỉ lệ trúng chỉ tính trên sự kiện có lớp.
 
 ## 4. Không làm
 - Không đo năng suất từng agent hay xếp hạng người; không gửi số ra ngoài repo.

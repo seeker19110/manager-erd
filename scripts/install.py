@@ -21,6 +21,7 @@ Kết quả trong dự án đích:
   AGENTS.md, CLAUDE.md, PROGRESS.md, xt.yaml       từ framework/templates (copy-if-absent, bỏ frontmatter YAML; mẫu bọc ```markdown thì lấy phần trong)
   .codex/hooks.json, .agents/skills/<tên>/SKILL.md, .codex/agents/<tên>.toml   chỉ khi --harness codex (ADR-0082): skill/agent
                                 sinh từ .claude/ của dự án, ghi như harness, hash ở `codex_files` của manifest.json
+                                (--harness gemini chỉ sinh .agents/skills, ADR-0122)
 
 File đã có mà khác bản khung (mọi nhóm): còn đúng hash lần cài trước → cập nhật tại chỗ; dự án đã sửa mà mẫu không đổi từ lần
 cài trước → `kept-own` (im lặng); dự án đã sửa và mẫu đổi (hoặc chưa biết hash) → `.xtemplates-new`, ghi hash mẫu MỚI nên chỉ
@@ -1566,6 +1567,7 @@ def install_adapters(target: Path, hosts: list[str]) -> None:
 # án. Ghi như file harness (`classify_bytes`, hash ở `codex_files` của manifest.json). Repo khung: `--sync-codex`.
 CODEX_MANIFEST = "codex_files"
 CODEX_SYNC = "python3 scripts/install.py . --sync-codex"
+MIRROR_HOSTS = ("codex", "gemini")  # host cần gương `.agents/skills`; agent TOML chỉ cho `codex` (ADR-0122)
 CODEX_ROOTS = (".agents", ".codex")  # repo khung: mọi tệp dưới đây phải do bộ sinh tạo (`codex_extras`)
 CODEX_EFFORTS = ("low", "medium", "high", "xhigh", "max")  # `model_reasoning_effort` nhận được ở Codex (research §3)
 CODEX_ADAPTER = ("/.xtemplates/scripts/xt_adapter.py", "/scripts/xt_adapter.py")  # dự án đích → repo khung
@@ -1748,17 +1750,20 @@ def read_regular(path: Path) -> bytes | None:
         return None
 
 
-def codex_jobs(target: Path, *, framework: bool = False) -> list[CodexJob]:
-    """Skill (trừ skill bị lệnh dự án che — `shadowed_skills`) và agent của khung → việc sinh tệp Codex."""
+def codex_jobs(target: Path, *, framework: bool = False, agents: bool = True) -> list[CodexJob]:
+    """Skill (trừ skill bị lệnh dự án che — `shadowed_skills`) và agent của khung → việc sinh tệp Codex. `agents=False`
+    (chỉ `--harness gemini`, ADR-0122): chỉ gương skill `.agents/skills`."""
     claude = SRC / ".claude"
     hidden = set(shadowed_skills(target))
     skills = sorted(p.parent.name for p in (claude / "skills").glob("*/SKILL.md") if p.parent.name not in hidden)
     jobs: list[CodexJob] = [
         (f".claude/skills/{n}/SKILL.md", f".agents/skills/{n}/SKILL.md", render_skill) for n in skills
     ]
-    agents = sorted(p.stem for p in (claude / "agents").glob("*.md"))
+    if not agents:
+        return jobs
+    names = sorted(p.stem for p in (claude / "agents").glob("*.md"))
     agent_renderer = partial(render_agent, framework=framework)
-    return jobs + [(f".claude/agents/{n}.md", f".codex/agents/{n}.toml", agent_renderer) for n in agents]
+    return jobs + [(f".claude/agents/{n}.md", f".codex/agents/{n}.toml", agent_renderer) for n in names]
 
 
 def codex_render(job: CodexJob, read: Callable[[str], bytes | None]) -> bytes | str:
@@ -1781,14 +1786,14 @@ def _framework_mirror_hashes(job: CodexJob, recorded: str | None, raw: bytes | N
     return {sha256(data)} if isinstance(data, bytes) else set()
 
 
-def codex_baseline(target: Path) -> dict[str, set[str]]:
+def codex_baseline(target: Path, agents: bool = True) -> dict[str, set[str]]:
     """Gương Codex có sẵn (dự án tự làm trước khi khung sinh — chưa có `codex_files`) mà là bản khung CHẮC CHẮN thì cập
     nhật tại chỗ (review mục 5): đích → hash chứng minh (`_framework_mirror_hashes`), đọc TRƯỚC bước harness. Agent:
     manifest chỉ giữ hash `.md`, nguồn đã đổi thì không dựng lại được TOML cũ → không nhận."""
     files = load_manifest(target)
     return {
         job[1]: _framework_mirror_hashes(job, files.get(job[0]), read_regular(target / job[0]))
-        for job in codex_jobs(target)
+        for job in codex_jobs(target, agents=agents)
     }
 
 
@@ -1808,12 +1813,16 @@ CodexAction = tuple[str, str, str, bytes, str]  # nguồn, đích, hành động
 
 
 def codex_actions(
-    target: Path, read: Callable[[str], bytes | None], recorded: dict[str, str], baseline: dict[str, set[str]]
+    target: Path,
+    read: Callable[[str], bytes | None],
+    recorded: dict[str, str],
+    baseline: dict[str, set[str]],
+    agents: bool = True,
 ) -> list[CodexAction]:
     """Quyết định cho từng tệp Codex — không ghi gì. Nguồn không sinh được → `skipped-source` kèm lý do. Chưa có hash
     `codex_files` mà gương có sẵn trùng `baseline` → hash đó coi như bản khung đã ghi (cập nhật tại chỗ)."""
     out: list[CodexAction] = []
-    for job in codex_jobs(target):
+    for job in codex_jobs(target, agents=agents):
         data, dst = codex_render(job, read), target / job[1]
         if isinstance(data, str):
             out.append((job[0], job[1], "skipped-source", b"", data))
@@ -1826,28 +1835,38 @@ def codex_actions(
 def codex_plan(target: Path, files: list[dict[str, Any]], hosts: list[str]) -> list[dict[str, str]]:
     """Kế hoạch tệp Codex (`--plan --harness codex`). Nguồn = bản `.claude/` mà bước harness SẼ để lại: file harness
     `copied`/`updated` → bản khung, còn lại → bản đang có ở dự án (như cài thật, chạy sau bước harness)."""
-    if "codex" not in hosts:
+    if not mirror_hosts(hosts):
         return []
     after = {f["path"]: f["action"] for f in files}
 
     def read(rel: str) -> bytes | None:
         return read_regular((SRC if after.get(rel) in ("copied", "updated") else target) / rel)
 
-    actions = codex_actions(target, read, codex_recorded(target), codex_baseline(target))
+    agents = "codex" in hosts
+    actions = codex_actions(target, read, codex_recorded(target), codex_baseline(target, agents), agents)
     return [{"source": s, "path": d, "action": a} | ({"reason": r} if r else {}) for s, d, a, _, r in actions]
+
+
+def mirror_hosts(hosts: list[str]) -> list[str]:
+    """Host cần gương skill `.agents/skills` (ADR-0082, ADR-0122), theo thứ tự `--harness`."""
+    return [h for h in hosts if h in MIRROR_HOSTS]
 
 
 def install_codex_harness(target: Path, hosts: list[str], baseline: dict[str, set[str]] | None = None) -> None:
     """Sinh skill/agent cho Codex khi `--harness` có `codex` (sau bước harness); hash bản khung vào `codex_files`.
-    `baseline` = `codex_baseline` đọc trước bước harness (vắng → không nhận gương có sẵn là bản khung)."""
-    if "codex" not in hosts:
+    `baseline` = `codex_baseline` đọc trước bước harness (vắng → không nhận gương có sẵn là bản khung). Chỉ `gemini` (không
+    `codex`): sinh riêng gương skill, giữ nguyên hash agent đã ghi và lựa chọn model (ADR-0122)."""
+    mirror = mirror_hosts(hosts)
+    if not mirror:
         return
-    # Ghi lựa chọn trước tệp agent: lần chạy lại sau lỗi I/O không phải suy từ các hash cũ đã thay đổi.
-    update_manifest_doc(target, codex_models=CODEX_MODELS)
+    agents = "codex" in hosts
+    if agents:
+        # Ghi lựa chọn trước tệp agent: lần chạy lại sau lỗi I/O không phải suy từ các hash cũ đã thay đổi.
+        update_manifest_doc(target, codex_models=CODEX_MODELS)
     recorded = codex_recorded(target)
     stats: Counter[str] = Counter()
-    hashes: dict[str, str] = {}
-    actions = codex_actions(target, lambda r: read_regular(target / r), recorded, baseline or {})
+    hashes: dict[str, str] = {} if agents else {k: v for k, v in recorded.items() if k.startswith(".codex/")}
+    actions = codex_actions(target, lambda r: read_regular(target / r), recorded, baseline or {}, agents)
     for src, rel, status, data, why in actions:
         dst = target / rel
         if status == "copied":
@@ -1861,7 +1880,16 @@ def install_codex_harness(target: Path, hosts: list[str], baseline: dict[str, se
         if status == "skipped-source":
             log(f"  ⚠ codex: bỏ qua {rel} — nguồn {src}: {why}; giữ nguyên bản đang có")
     record_manifest_paths(target, CODEX_MANIFEST, hashes)
-    log("✓ codex: .agents/skills + .codex/agents: " + " · ".join(f"{k} {v}" for k, v in sorted(stats.items())))
+    log_mirror_summary(mirror, agents, stats)
+
+
+def log_mirror_summary(mirror: list[str], agents: bool, stats: Counter[str]) -> None:
+    """Dòng tổng kết của `install_codex_harness`: dòng Codex cũ khi có `codex`, dòng gương khi có `gemini`."""
+    detail = " · ".join(f"{k} {v}" for k, v in sorted(stats.items()))
+    if agents:
+        log(f"✓ codex: .agents/skills + .codex/agents: {detail}")
+    if "gemini" in mirror:
+        log(f"✓ skill mirror (.agents/skills) cho {','.join(mirror)}: {detail}")
     if stats["updated-new"]:
         log("  ⚠ tệp Codex dự án tự có khác bản khung: bản khung ở `*.xtemplates-new` — gộp tay")
 
@@ -2981,7 +3009,9 @@ def install(
 
     migrate_legacy(target)
     inferred = infer_root_hashes(target)  # mẫu cũ trong .xtemplates/framework/ — trước khi install_framework thay
-    mirrors = codex_baseline(target) if "codex" in (adapters or []) else {}  # gương Codex có sẵn — trước bước harness
+    mirrors = (
+        codex_baseline(target, "codex" in (adapters or [])) if mirror_hosts(adapters or []) else {}
+    )  # gương Codex có sẵn — trước bước harness
     source = distribution().install_source(SRC)
     previous_source = load_manifest_doc(target).get("source")
     if isinstance(previous_source, dict) and previous_source.get("verified") is True and previous_source != source:

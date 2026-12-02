@@ -3281,6 +3281,18 @@ class GitHooksTest(unittest.TestCase):
         self.run_install("--harness", "codex")
         self.assertEqual(json.loads(manifest.read_text(encoding="utf-8"))["adapters"], [".codex/hooks.json"])
 
+    def test_harness_gemini_installs_skill_mirror_only(self):
+        """T-5114 (ADR-0122): `--harness gemini` sinh `.agents/skills` (cả `--plan` lẫn cài thật), không `.codex/agents`."""
+        planned = json.loads(self.run_install("--plan", "--harness", "gemini"))["codex_harness"]
+        self.assertTrue(planned)
+        self.assertTrue(all(e["path"].startswith(".agents/skills/") for e in planned))
+        self.assertFalse((self.target / ".agents").exists())
+        self.run_install("--harness", "gemini")
+        mirrored = sorted(p.parent.name for p in (self.target / ".agents" / "skills").glob("*/SKILL.md"))
+        self.assertEqual(mirrored, sorted(e["path"].split("/")[2] for e in planned))
+        self.assertFalse((self.target / ".codex").exists())
+        self.assertTrue((self.target / ".gemini" / "settings.json").is_file())
+
     def test_hooks_dir_outside_project_not_machine_path(self):
         """AUD-HAR-204/325: `core.hooksPath` tuyệt đối ngoài dự án và ngoài git common dir → `core.hooksPath/<tên>`
         (không ghi đường máy vào kế hoạch/manifest); log vẫn in đường thật."""
