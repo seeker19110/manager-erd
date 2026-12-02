@@ -1146,6 +1146,13 @@
     "AUD-HAR-641",
     "AUD-HAR-645"
    ]
+  },
+  {
+   "reason": "T-5248: che bí mật ở lý do `loop defer` (655) và tên tệp checkpoint trước nén (656) là nội dung ghi state và đầu ra hook PreCompact, không phải quyết định cho/chặn mà corpus mô phỏng; ca hồi quy chạy hook thật trên repo tạm: `python3 -m unittest tests.test_hook_precompact_output`.",
+   "ids": [
+    "AUD-HAR-655",
+    "AUD-HAR-656"
+   ]
   }
  ]
 }

@@ -9907,7 +9907,7 @@ def _defer_apply(
 
 
 def _loop_defer(args: argparse.Namespace, base: Path) -> int:
-    item, problem = {"reason": _one_line(args.reason), "at": now_iso()}, ["chưa có state"]
+    item, problem = {"reason": _one_line(redact(args.reason)), "at": now_iso()}, ["chưa có state"]
     if update_loop_state(base, lambda cur: _defer_apply(cur, args.task, item, base, problem)) is None:
         print(NO_LOOP_MSG, file=sys.stderr)
         return 2
@@ -10292,7 +10292,7 @@ def loop_checkpoint(stdin_text: str, base: Path) -> None:
         "verdict": v["verdict"],
         "task": v.get("task"),
         "head": _git_head(base),
-        "dirty": [line[3:] for line in dirty[:20]],
+        "dirty": [redact(line[3:]) for line in dirty[:20]],
         "last_evidence": _evidence_latest(base),
     }
     mode = _payload_field(stdin_text, "permission_mode")
