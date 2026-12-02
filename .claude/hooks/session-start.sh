@@ -1,18 +1,21 @@
 #!/usr/bin/env bash
 # session-start.sh — SessionStart hook (startup|resume|clear|compact).
-# Nạp NGẮN GỌN trạng thái để phiên tiếp tục đúng chỗ: 4 mục của PROGRESS.md (tối đa 8 KB),
-# verdict autopilot (từ bằng chứng trên đĩa), git branch/dirty/3 commit, và nhắc đọc AGENTS.md.
+# Nạp NGẮN GỌN trạng thái để phiên tiếp tục đúng chỗ: 4 mục của PROGRESS.md, verdict autopilot (từ bằng chứng trên
+# đĩa), git branch/dirty/3 commit, và nhắc đọc AGENTS.md.
 # Tổng additionalContext ≤ 9 800 ký tự: vượt 10 000 thì Claude Code thay cả chuỗi bằng đường dẫn tệp + 2 000 ký tự đầu
 # (AUD-HAR-461), nên khối Autopilot (≤ 2 400)/Git (tên nhánh, repo ≤ 200; log ≤ 1 200)/luật dựng trước, PROGRESS lấy
-# phần ngân sách còn lại. Cần python3 (như `utf8_head`, `context_output`); thiếu thì hook không in gì.
-# Chỉ đọc, không đổi gì. Fail-open.
+# phần ngân sách còn lại theo thứ tự ưu tiên mục (ADR-0125). Cần python3 (như `utf8_head`, `context_output`); thiếu thì
+# hook không in gì. Chỉ đọc, không đổi gì. Fail-open.
 set -uo pipefail
 . "$(dirname "$0")/_lib.sh"
 
-# Chỉ lấy các mục "Đang làm / Tiếp theo / Quyết định / Bàn giao" (và tiêu đề). Cắt 8 KB và cắt theo ngân sách tổng làm
-# ở bước ghép cuối (một dấu cắt duy nhất); ở đây chỉ chặn trên 64 KB để đối số python không quá lớn.
+# Hai trần của `xt.py progress-check`, đo bằng ký tự (test ghim bằng PROGRESS_MAX_CHARS/PROGRESS_PRIORITY_MAX_CHARS; phép
+# tính ở ADR-0125): PROGRESS_LIMIT_CHARS=8800, PROGRESS_PRIORITY_CHARS=5000. Hook không cắt theo hai trần này mà theo
+# ngân sách còn lại, nên hai số chỉ ghi ở chú thích để test đọc (gán biến không dùng thì shellcheck SC2034 đỏ).
+# Chỉ lấy các mục "Đang làm / Tiếp theo / Quyết định / Bàn giao" (và tiêu đề); không chặn trước theo byte: bước ghép cuối
+# phải thấy cả tệp để nhường mục Quyết định trước khi cắt (chặn byte từng làm mất mục Bàn giao lặng lẽ khi Quyết định
+# phình — review #1007). Nội dung đi qua stdin, không qua đối số, nên không vướng trần độ dài đối số.
 # Chuẩn hoá NFC trước awk: PROGRESS.md dạng NFD (soạn trên macOS) không khớp tên mục → mất cả 4 mục.
-PROGRESS_LIMIT=8192  # khớp PROGRESS_MAX_BYTES của `xt.py progress-check` (test ghim hai số bằng nhau)
 progress_block() {
   [ -f "$XT_ROOT/PROGRESS.md" ] || return 0
   local prog
@@ -20,8 +23,8 @@ progress_block() {
     < "$XT_ROOT/PROGRESS.md" 2>/dev/null | awk '
     /^## /{keep = ($0 ~ /Đang làm|Tiếp theo|Quyết định|Bàn giao/)}
     NR==1 || keep {print}
-  ' | utf8_head 65536)"
-  [ -n "$prog" ] || prog="$(utf8_head 65536 < "$XT_ROOT/PROGRESS.md")"
+  ')"
+  [ -n "$prog" ] || prog="$(cat "$XT_ROOT/PROGRESS.md" 2>/dev/null)"
   printf '%s' "$prog"
 }
 
@@ -98,24 +101,37 @@ ctx="$rest"
 prog="$(progress_block)"
 if [ -n "$prog" ]; then
   # Ngân sách PROGRESS = 9 800 trừ phần còn lại, đo bằng ký tự trong Python (đọc UTF-8 tường minh, không phụ thuộc
-  # LANG: `${#rest}` đếm byte khi locale trống). Cắt thì nối dấu để phiên sau biết còn phần chưa đọc.
-  ctx="$(python3 -I -S -c '
+  # LANG: `${#rest}` đếm byte khi locale trống). Thiếu chỗ thì (ADR-0125): (1) thay thân mục Quyết định bằng một dòng trỏ
+  # tệp; (2) cắt đuôi mục Tiếp theo, giữ nguyên dòng 1, Đang làm và Bàn giao; (3) vẫn vượt (không có mục Tiếp theo, hoặc
+  # Đang làm/Bàn giao tự quá dài) thì cắt từ cuối như cũ. Cắt thì nối một dấu để phiên sau biết còn phần chưa đọc.
+  ctx="$(printf '%s' "$prog" | python3 -I -S -c '
 import sys
-prog, rest, limit = sys.argv[1], sys.argv[2], int(sys.argv[3])
+prog = sys.stdin.buffer.read().decode("utf-8", "replace")
+prog, rest = "\n".join(prog.splitlines()), sys.argv[1]  # CRLF → LF: đếm như `progress-check` (splitlines)
 head = "===== PROGRESS.md (trạng thái phiên trước) =====\n"
 note = "\n[đã cắt phần cuối PROGRESS.md — đọc cả tệp]"
+skip = "[mục Quyết định không nạp vì thiếu chỗ — đọc PROGRESS.md]"
 budget = 9800 - len(rest) - len(head) - 2
-raw = prog.encode("utf-8", "replace")
-cut = len(raw) > limit  # trần byte của PROGRESS (một con số với `progress-check`)
-if cut:
-    prog = raw[:limit].decode("utf-8", "ignore")
-if len(prog) + (len(note) if cut else 0) > budget:  # trần tổng ký tự của additionalContext
-    cut = True
-    prog = prog[: max(budget - len(note), 0)]
-if cut:
-    prog += note
+blocks = []
+for line in prog.split("\n"):
+    if line.startswith("## ") or not blocks:
+        blocks.append([])
+    blocks[-1].append(line)
+blocks = ["\n".join(b) for b in blocks]
+if len(prog) > budget:
+    blocks = [b.split("\n", 1)[0] + "\n" + skip if b.startswith("## ") and "Quyết định" in b.split("\n", 1)[0] else b
+              for b in blocks]
+    prog = "\n".join(blocks)
+nxt = [i for i, b in enumerate(blocks) if b.startswith("## ") and "Tiếp theo" in b.split("\n", 1)[0]]
+if len(prog) > budget and nxt:
+    keep = budget - (len(prog) - len(blocks[nxt[0]])) - len(note)
+    if keep >= 0:
+        blocks[nxt[0]] = blocks[nxt[0]][:keep] + note
+        prog = "\n".join(blocks)
+if len(prog) > budget:
+    prog = prog[: max(budget - len(note), 0)] + note
 sys.stdout.buffer.write((head + prog + "\n\n" + rest).encode("utf-8", "replace"))
-' "$prog" "$rest" "$PROGRESS_LIMIT" 2>/dev/null)" || ctx="$rest"
+' "$rest" 2>/dev/null)" || ctx="$rest"
 fi
 
 context_output SessionStart "$ctx"

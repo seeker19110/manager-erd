@@ -1,14 +1,14 @@
 ---
 title: Mẫu PROGRESS
 kind: template
-updated: 2026-10-14
+updated: 2026-12-02
 ---
 
 # Mẫu PROGRESS.md
 
 > **Ai viết:** mọi phiên (người hoặc AI) trước khi kết thúc; hook SessionStart nạp file này cho phiên sau.
-> **Giai đoạn:** suốt G1–G8. **Cổng dùng:** [`LOOP-HARNESS-004`](../11-autonomous-loop/harness-files.md)/[`005`](../11-autonomous-loop/harness-files.md) (≤ 8 KB, đúng 4 mục, SHA là tổ tiên HEAD và của nhánh chính), `/handover`.
-> **Luật:** chỉ 4 mục dưới đây; không chép lịch sử (lịch sử ở `CHANGELOG.md`/git log); không ghi secret; không quá 8192 byte. SHA trong "Bàn giao phiên" phải là tổ tiên của HEAD và đã có trên nhánh chính. Kiểm bằng `xt.py progress-check`.
+> **Giai đoạn:** suốt G1–G8. **Cổng dùng:** [`LOOP-HARNESS-004`](../11-autonomous-loop/harness-files.md)/[`005`](../11-autonomous-loop/harness-files.md) (≤ 8 800 ký tự, đúng 4 mục, SHA là tổ tiên HEAD và của nhánh chính), `/handover`.
+> **Luật:** chỉ 4 mục dưới đây; không chép lịch sử (lịch sử ở `CHANGELOG.md`/git log); không ghi secret; không quá 8 800 ký tự; dòng 1 + Đang làm + Tiếp theo + Bàn giao nên ≤ 5 000 ký tự (thiếu chỗ thì hook nạp mục Quyết định thành một dòng trỏ tệp — ADR-0125). SHA trong "Bàn giao phiên" phải là tổ tiên của HEAD và đã có trên nhánh chính. Kiểm bằng `xt.py progress-check`.
 
 ```markdown
 # PROGRESS.md — <Tên dự án>

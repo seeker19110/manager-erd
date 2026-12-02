@@ -1737,3 +1737,10 @@
 - Chọn: (b) quy baseline về cùng đơn vị 14 ngày (tốc độ lỗi lọt trên 14 ngày), sửa dòng SPEC §5.3, ACC-116-3 và ca test mới
 - Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 (cách hiểu chặt hơn): (a) làm phép so lệch về phía đạt nên cấp mức tự chủ cao hơn thực tế; (b) sửa đúng lệch với thay đổi nhỏ nhất, vẫn giữ baseline 56 ngày ổn định hơn cửa sổ 14 ngày của (c)
 - Đường lùi: Quay về (a) bằng quyết định mới: đổi mẫu số baseline trong xt_flow.escaped_vs_baseline, SPEC §5.3 và giá trị mong đợi ACC-116-3
+
+### D-703 · 2026-12-02T12:48:16+00:00 · T-5120: trần ký tự PROGRESS (8800 tổng, 5000 ưu tiên), cách giữ shellcheck sạch, phạm vi cảnh báo và sửa chữ '8 KB' lan rộng
+
+- Phương án: (1) Duyệt: trần 8800/5000 (lấy dòng luật dài hơn, làm tròn xuống, vẫn ≥ 8192); PROGRESS_PRIORITY_CHARS chỉ nằm trong chú thích hook và test ghim từ đó; cảnh báo phần ưu tiên chỉ ở progress-check; sửa thêm LOOP-HARNESS-004 và mẫu PROGRESS.md; chữ '8 KB' ở nơi khác thành task T-5122 · (2) Export biến hoặc tắt shellcheck có lý do; đưa cảnh báo vào doctor; sửa luôn mọi chỗ '8 KB' trong PR này
+- Chọn: Duyệt: trần 8800/5000 (lấy dòng luật dài hơn, làm tròn xuống, vẫn ≥ 8192); PROGRESS_PRIORITY_CHARS chỉ nằm trong chú thích hook và test ghim từ đó; cảnh báo phần ưu tiên chỉ ở progress-check; sửa thêm LOOP-HARNESS-004 và mẫu PROGRESS.md; chữ '8 KB' ở nơi khác thành task T-5122
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1: số làm tròn xuống là cách hiểu chặt hơn và thoả ≥ 8192 của SPEC; không tắt shellcheck và không chạm doctor giữ phạm vi lát nhỏ, đảo ngược được (tiêu chí 2); chữ lỗi thời ở nhiều tệp là nợ tài liệu tách riêng, không trộn vào PR chạm hook
+- Đường lùi: Đổi hằng số ở xt.py và hook theo quyết định mới; ADR-0125 đổi bằng ADR mới
