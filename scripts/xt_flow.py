@@ -408,8 +408,24 @@ def lead_time_hours(events: list[Doc]) -> tuple[Doc | None, str]:
     return (hours, "") if hours else (None, "no_events")
 
 
+def kind_coverage(events: list[Doc]) -> Doc:
+    """{lát: loại sự kiện có, loại thiếu, tỷ lệ có/tổng loại} — SPEC-slice-ledger §2.4. Lát chưa có dòng hợp lệ nào không
+    hiện (sổ không biết lát đó); thiếu một loại không có nghĩa là lỗi (vd chưa có `incident` là tin tốt)."""
+    seen: dict[str, set[str]] = {}
+    for ev in events:
+        seen.setdefault(ev["slice"], set()).add(ev["kind"])
+    return {
+        sid: {
+            "present": [k for k in xt.SLICE_KINDS if k in kinds],
+            "missing": [k for k in xt.SLICE_KINDS if k not in kinds],
+            "ratio": round(len(kinds) / len(xt.SLICE_KINDS), 4),
+        }
+        for sid, kinds in sorted(seen.items())
+    }
+
+
 def slice_metrics(base: Path, as_of: str) -> tuple[Doc, Doc]:
-    """(số đo đọc từ sổ lát, mã lý do cho số `null` và số dòng hỏng) — SPEC-slice-ledger."""
+    """(số đo đọc từ sổ lát, mã lý do cho số `null`, số dòng hỏng và độ phủ loại sự kiện mỗi lát) — SPEC-slice-ledger."""
     events, invalid = read_slices(base)
     now = xt._deploy_utc(as_of)
     found = {
@@ -419,7 +435,8 @@ def slice_metrics(base: Path, as_of: str) -> tuple[Doc, Doc]:
         "lead_time_hours": lead_time_hours(events),
     }
     reasons = {k: why for k, (_, why) in found.items() if why}
-    return {k: v for k, (v, _) in found.items()}, {"invalid_lines": invalid, "null_or_partial": reasons}
+    cov = {"invalid_lines": invalid, "null_or_partial": reasons, "per_slice": kind_coverage(events)}
+    return {k: v for k, (v, _) in found.items()}, cov
 
 
 def report(base: Path, args: argparse.Namespace) -> Doc:

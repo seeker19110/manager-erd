@@ -4,7 +4,7 @@
 |---|---|
 | ID tính năng | Mục 12 của đề xuất 2026-11-23 — `T-4008` (SPEC này), `T-4009` (ghi và đọc), `T-4010` (baseline) |
 | Trạng thái | Approved for implementation (phiên chính tự duyệt, ADR-0008; PLAN đã duyệt ở D-544) |
-| Phiên bản | 1.2 (T-5228: lớp token cache §2.6; trước đó 1.1, T-5215: hợp đồng đo cohort §2.5) |
+| Phiên bản | 1.3 (T-5010: độ phủ loại sự kiện mỗi lát §2.4, `loop record --cost` ghi cả lượt đỏ §2.3; 1.2, T-5228: lớp token cache §2.6; 1.1, T-5215: hợp đồng đo cohort §2.5) |
 | Luật sẵn có (không chép lại) | `LOOP-ORCH-020` (chỉ tăng agent khi có số), sổ triển khai `docs/ops/DEPLOYS.json`, `xt_flow.report()` |
 | Kế hoạch | [`PLAN-improve-2026-11-23.md`](../autopilot/PLAN-improve-2026-11-23.md) lát 1E |
 
@@ -49,12 +49,16 @@ ghi từ lệnh đã có — không thêm bước tay cho agent:
 Cú pháp `--cost` (một chuỗi, khoá cách nhau dấu phẩy): `id=<cost_id>,usd=<số>` hoặc
 `id=<cost_id>,in=<token vào>,out=<token ra>[,price_in=<USD/MTok>,price_out=<USD/MTok>,source=<nguồn giá>,as_of=<YYYY-MM-DD>]`.
 Đối số sai (khoá lạ/lặp, số âm hay không hữu hạn, `usd` đi cùng token, ngày sai dạng) → mã thoát 2 trước khi chạy gì; thiếu
-một phần giá vẫn ghi (số đo báo `unpriced`, không đoán giá). `loop record` chỉ ghi khi Gate xanh, vào lát của task; `pr reviewed`
+một phần giá vẫn ghi (số đo báo `unpriced`, không đoán giá). `loop record` ghi vào lát của task với mọi kết quả của Gate,
+kể cả đỏ (T-5010: lượt đỏ vẫn tiêu token, §2.5; thử lại cùng `cost_id` tính một lần); `pr reviewed`
 ghi vào lát của `--slice` (mặc định lát của task có bằng chứng mới nhất). Không có lát hay lỗi ghi → cảnh báo stderr, không chặn.
 
 ### 2.4 Số đo (`xt_flow.report()` đọc từ sổ)
 Mỗi số là giá trị **hoặc** `null` kèm mã lý do máy đọc trong `coverage.<số>`: `no_source` (chưa có lệnh nào ghi kind cần),
 `no_events` (có nguồn, lát chưa có sự kiện), `window_open` (cửa sổ quan sát chưa đóng), `unpriced` (có token, thiếu giá).
+- **Độ phủ dữ liệu mỗi lát** (T-5010) ở `coverage.slices.per_slice` = `{<slice>: {present, missing, ratio}}`: loại sự kiện
+  lát đã có và còn thiếu theo thứ tự bảng §2.3, `ratio` = số loại có / 9 (làm tròn 4 chữ số). Chỉ lát có ít nhất một dòng
+  hợp lệ mới hiện. Thiếu một loại không phải lỗi (chưa có `incident` là tin tốt) — số này cho biết số đo nào có nguồn.
 - **`cost_usd_per_slice`** = tổng `usd` của các sự kiện `cost` trong lát, mỗi `cost_id` tính **một lần** (ghi lặp không
   đếm trùng). Sự kiện chỉ có `tokens` thì quy đổi bằng `price` = `{usd_per_mtok_in, usd_per_mtok_out, source, as_of}`;
   thiếu `source` hoặc `as_of` → cả số là `null` + `unpriced`, không đoán giá.

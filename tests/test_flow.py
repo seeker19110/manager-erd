@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import contextlib
 import functools
+import io
 import json
 import multiprocessing
 import os
@@ -37,6 +38,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import xt
+import xt_flow
 from test_xt import audit_status_text
 from test_xt_cli import TmpRepoCase, run_main
 
@@ -251,6 +253,28 @@ class FlowTest(TmpRepoCase):
         self.assertIn("task_runs", st)
         self.assertEqual(st["task_runs"].get("T-001", 0), 0)
         self.assertIn(self.verdict()["verdict"], ("continue", "done"))
+
+    @flow("FLOW-59")
+    def test_flow_59_red_turn_cost_counts_and_report_shows_slice_coverage(self) -> None:
+        """T-5010 (SPEC-slice-ledger §2.5): Given T-001 đỏ hai lượt (một lượt thử lại cùng cost_id) rồi xanh, mỗi lượt
+        `--cost` · Then chi phí lát gồm cả lượt đỏ, cost_id lặp tính một lần; báo cáo luồng nêu loại sự kiện có/thiếu."""
+        self.assertEqual(self.loop("init")[0], 0)
+        for cost_id in ("r1", "r2", "r2"):
+            self.assertNotEqual(
+                self.loop("record", "--task", "T-001", "--cost", f"id={cost_id},usd=0.25", "--", "bash gate.sh")[0], 0
+            )
+        (self.repo / "green").write_text("1", encoding="utf-8")
+        self.assertEqual(self.loop("record", "--task", "T-001", "--cost", "id=g,usd=0.5", "--", "bash gate.sh")[0], 0)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(xt_flow.main(["--project", str(self.repo), "--json"]), 0)
+        doc = json.loads(out.getvalue())
+        self.assertEqual(doc["metrics"]["cost_usd_per_slice"], {"PLAN/T-001": 1.0})
+        cov = doc["coverage"]["slices"]["per_slice"]["PLAN/T-001"]
+        self.assertEqual(cov["present"], ["requirement", "task_green", "cost"])
+        self.assertIn("deployed", cov["missing"])
+        self.assertEqual(doc["coverage"]["slices"]["null_or_partial"]["lead_time_hours"], "no_events")
+        self.assertIsNone(doc["metrics"]["lead_time_hours"])
 
     @flow("FLOW-07")
     def test_flow_07_two_processes_update_state_no_lost_update(self) -> None:

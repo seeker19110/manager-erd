@@ -241,6 +241,41 @@ class SliceReadTest(unittest.TestCase):
         self.assertEqual((values["cost_usd_per_slice"], values["ever_conflicted_pr_rate"]), ({"P/T-1": 2.0}, 1.0))
         self.assertEqual(cov["invalid_lines"], 1)
         self.assertNotIn("cost_usd_per_slice", cov["null_or_partial"])
+        self.assertEqual(cov["per_slice"]["P/T-1"]["present"], ["pr", "cost"])
+
+    def test_metric_without_source_stays_null_with_a_reason(self):
+        """T-5010: mỗi số đo `null` đều có mã lý do; có giá trị thì không mang lý do (trừ `window_open` phần còn mở)."""
+        self.put("P__T-1.jsonl", ev("requirement", "P/T-1", NOW), ev("merged", "5", days_ago(3)))
+        values, cov = xt_flow.slice_metrics(self.base, NOW)
+        for name, value in values.items():
+            with self.subTest(metric=name):
+                self.assertEqual(value is None, name in cov["null_or_partial"])
+        self.assertEqual(
+            cov["null_or_partial"],
+            {
+                "cost_usd_per_slice": "no_source",
+                "ever_conflicted_pr_rate": "no_events",
+                "escaped_after_merge": "window_open",
+                "lead_time_hours": "no_events",
+            },
+        )
+
+    def test_kind_coverage_per_slice(self):
+        """T-5010: độ phủ dữ liệu mỗi lát = loại sự kiện có/thiếu theo thứ tự `SLICE_KINDS`, tỷ lệ trên 9 loại."""
+        self.assertEqual(xt_flow.kind_coverage([]), {})
+        rows = [
+            ev("cost", "c1", NOW),
+            ev("cost", "c2", NOW),  # cùng loại: đếm một lần
+            ev("requirement", "P/T-1", NOW),
+            ev("task_green", "T-2", NOW, "P/T-2"),
+        ]
+        got = xt_flow.kind_coverage(rows)
+        self.assertEqual(list(got), ["P/T-1", "P/T-2"])
+        self.assertEqual(got["P/T-1"]["present"], ["requirement", "cost"])
+        self.assertEqual(got["P/T-1"]["missing"], [k for k in xt.SLICE_KINDS if k not in ("requirement", "cost")])
+        self.assertEqual((got["P/T-1"]["ratio"], got["P/T-2"]["ratio"]), (round(2 / 9, 4), round(1 / 9, 4)))
+        full = xt_flow.kind_coverage([ev(k, "r", NOW) for k in xt.SLICE_KINDS])
+        self.assertEqual((full["P/T-1"]["missing"], full["P/T-1"]["ratio"]), ([], 1.0))
 
 
 if __name__ == "__main__":
