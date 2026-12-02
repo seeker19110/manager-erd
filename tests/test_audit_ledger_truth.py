@@ -15,7 +15,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from nonet import HOOKS, isolate_network
 
 sys.path.insert(0, str(HOOKS))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 import guard
+import xt
 
 ROOT = Path(__file__).resolve().parent.parent
 LEDGER = ROOT / "docs" / "ops" / "AUDIT-STATUS.md"
@@ -41,6 +43,14 @@ def status_of(finding: str) -> str:
         if line.startswith(prefix):
             return line.split("|")[3].strip()
     raise AssertionError(f"{finding} không có trong sổ")
+
+
+class LedgerClosureTest(unittest.TestCase):
+    """AUD-HAR-660: CI không chạy `audit check` nên dòng `đã sửa` thiếu PR/SHA từng lọt; ghim trên sổ thật."""
+
+    def test_closed_rows_of_real_ledger_cite_their_fix(self) -> None:
+        errors, _ = xt.audit_check(LEDGER)
+        self.assertEqual([e for e in errors if "phải ghi PR" in e], [])
 
 
 class LedgerTruthTest(unittest.TestCase):
