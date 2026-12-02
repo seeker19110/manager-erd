@@ -1,0 +1,45 @@
+# Decap CMS (ADR-0109): bài viết là tệp Markdown trong repo; mỗi lần lưu là một commit qua API của git host.
+# Đăng nhập: OAuth của GitHub qua proxy tự host (src/auth/server.ts) — chỉ tài khoản trong ADMIN_USERS và đã bật 2FA.
+# Thay `repo` và `base_url` lúc cài; không ghi client secret vào đây (secret chỉ ở môi trường của proxy).
+backend:
+  name: github
+  repo: OWNER/REPO
+  branch: main
+  base_url: https://auth.example.com
+  auth_endpoint: auth
+
+# Tắt xem trước trong trình soạn: Decap render HTML bài chưa lọc ở khung preview (advisory của Decap); site công khai
+# lọc lúc build (src/lib/sanitize.ts). Muốn bật lại cần bộ lọc HTML riêng cho preview và test tương ứng.
+editor:
+  preview: false
+
+# Tên tệp = đoạn URL bài: chỉ ASCII, bỏ dấu tiếng Việt (khớp khoá lastmod của sitemap).
+slug:
+  encoding: ascii
+  clean_accents: true
+media_folder: public/images/news
+public_folder: /images/news
+
+collections:
+  - name: news
+    label: Tin tức
+    label_singular: Tin
+    folder: src/content/news
+    extension: md
+    format: frontmatter
+    create: true
+    delete: true
+    slug: "{{year}}-{{month}}-{{day}}-{{slug}}"
+    sortable_fields: [date, title]
+    fields:
+      - { name: title, label: Tiêu đề, widget: string, pattern: ["^.{1,120}$", "1–120 ký tự"] }
+      - { name: description, label: Mô tả ngắn, widget: text, pattern: ['^[\s\S]{1,200}$', "1–200 ký tự"] }
+      - { name: date, label: Ngày đăng, widget: datetime }
+      - {
+          name: updated,
+          label: Ngày sửa nội dung,
+          widget: datetime,
+          hint: "Đổi mỗi khi sửa nội dung bài (sitemap lastmod).",
+        }
+      - { name: draft, label: Bản nháp, widget: boolean, default: false, required: false }
+      - { name: body, label: Nội dung, widget: markdown }

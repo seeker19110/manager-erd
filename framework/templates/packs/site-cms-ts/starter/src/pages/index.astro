@@ -1,0 +1,44 @@
+---
+import Base from "../layouts/Base.astro";
+import { organization, website } from "../lib/jsonld.ts";
+import { formatDate, publishedNews } from "../lib/news.ts";
+import { SITE } from "../site.ts";
+
+const latest = (await publishedNews()).slice(0, 3);
+---
+
+<Base
+  title={SITE.name}
+  description={SITE.description}
+  jsonLd={[organization(SITE.name, SITE.url), website(SITE.name, SITE.url)]}
+>
+  <section class="hero">
+    <h1 class="enter">{SITE.name}</h1>
+    <p class="enter muted">{SITE.description}</p>
+  </section>
+
+  <section class="reveal" aria-labelledby="services">
+    <h2 id="services">Dịch vụ</h2>
+    <ul class="cards">
+      <li class="card"><h3>Tư vấn</h3><p>Đánh giá nhu cầu và đề xuất giải pháp.</p></li>
+      <li class="card"><h3>Triển khai</h3><p>Thực hiện theo kế hoạch đã thống nhất.</p></li>
+      <li class="card"><h3>Hỗ trợ</h3><p>Đồng hành sau bàn giao.</p></li>
+    </ul>
+  </section>
+
+  <section class="reveal" aria-labelledby="latest">
+    <h2 id="latest">Tin mới</h2>
+    <ul class="cards">
+      {
+        latest.map((post) => (
+          <li class="card">
+            <a href={`/news/${post.id}/`}>{post.data.title}</a>
+            <p class="muted">
+              <time datetime={post.data.date.toISOString()}>{formatDate(post.data.date)}</time>
+            </p>
+          </li>
+        ))
+      }
+    </ul>
+  </section>
+</Base>

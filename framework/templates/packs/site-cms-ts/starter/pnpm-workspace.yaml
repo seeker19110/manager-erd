@@ -1,0 +1,4 @@
+# Ngoại lệ quét phụ thuộc (BASE-DEP-004): mỗi GHSA thêm vào ignoreGhsas phải ghi lý do, người duyệt và hạn trong PR.
+# Không dùng để hạ ngưỡng `--audit-level`. Danh sách rỗng là trạng thái bình thường; gỡ ngoại lệ ngay khi có bản vá.
+auditConfig:
+  ignoreGhsas: []

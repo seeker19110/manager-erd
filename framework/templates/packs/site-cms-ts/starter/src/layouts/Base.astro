@@ -1,0 +1,47 @@
+---
+import { absolute, type JsonLd, serialize } from "../lib/jsonld.ts";
+import { SITE } from "../site.ts";
+import "../styles/site.css";
+
+interface Props {
+  title: string;
+  description: string;
+  jsonLd: readonly JsonLd[];
+  type?: "website" | "article";
+}
+
+const { title, description, jsonLd, type = "website" } = Astro.props;
+const canonical = absolute(SITE.url, Astro.url.pathname);
+const fullTitle = title === SITE.name ? title : `${title} | ${SITE.name}`;
+---
+
+<!doctype html>
+<html lang={SITE.locale}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <link rel="sitemap" href="/sitemap-index.xml" />
+    <meta property="og:type" content={type} />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:site_name" content={SITE.name} />
+    <meta name="twitter:card" content="summary" />
+    <script type="application/ld+json" is:inline set:html={serialize(jsonLd)} />
+  </head>
+  <body>
+    <header class="site-header">
+      <nav class="container" aria-label="Chính">
+        <a href="/">{SITE.name}</a>
+        <a href="/news/">Tin tức</a>
+      </nav>
+    </header>
+    <main class="container">
+      <slot />
+    </main>
+    <footer class="site-footer container muted">© {SITE.name}</footer>
+  </body>
+</html>
