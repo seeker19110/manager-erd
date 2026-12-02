@@ -44,7 +44,7 @@ Lệnh:
   static-check KIND [PATH…] [--opt K=V]… [--json]
                                 Kiểm tĩnh theo loại (gói xt_checks, ADR-0099): nfc credits tokens motion trace ac-trace sbom vex pii-vn i18n dedup-leak srm llms-txt design-evidence design-outcome eval-report eval-evidence; 0 sạch,
                                 1 có phát hiện, 2 dùng sai.
-  progress-check [FILE]         PROGRESS.md: ≤ 8 KB, đúng 4 mục, SHA ở Bàn giao phiên là tổ tiên HEAD và có trên nhánh chính.
+  progress-check [FILE]         PROGRESS.md: ≤ 8 800 ký tự (dòng 1 + mục ưu tiên > 5 000: cảnh báo), đúng 4 mục, SHA ở Bàn giao phiên là tổ tiên HEAD và có trên nhánh chính.
   prompt-assets-scan [PATH…] [--exempt F] [--patterns F] [--json]
                                 Tài sản prompt: injection, ký tự ẩn, lệnh nguy hiểm, bí mật, bỏ hàng rào, gói/URL không ghim,
                                 system prompt rò rỉ; miễn trừ có reason + expires (SEC-AI-018/028, CMP-LIC-024).
@@ -3952,7 +3952,7 @@ def _stop_write(base: Path, fn: StateFn) -> Optional[Dict[str, Any]]:
 
 # --------------------------------------------------------------------------- progress-check
 
-PROGRESS_MAX_BYTES = 8192  # khớp hook SessionStart: additionalContext ≤ 10 000 ký tự (AUD-HAR-461)
+PROGRESS_MAX_CHARS, PROGRESS_PRIORITY_MAX_CHARS = 8800, 5000  # khớp hook SessionStart; phép tính ở ADR-0125
 PROGRESS_SECTIONS = ("Đang làm", "Tiếp theo", "Quyết định", "Bàn giao phiên")
 SHA_TOKEN_RE = re.compile(r"`([0-9a-fA-F]{7,40})`")
 FENCE_RE = re.compile(r"^\s*(```|~~~)")
@@ -4033,16 +4033,14 @@ def _progress_reachable(repo: Path, sha: str) -> bool:
 
 
 def progress_check(path: Path) -> List[str]:
-    """Luật PROGRESS.md (mẫu templates/PROGRESS.md): ≤ 8 KB, đúng 4 mục, SHA bàn giao là tổ tiên HEAD
-    (hoặc MERGE_HEAD khi đang merge) và nằm trên nhánh chính (squash-merge xoá SHA của nhánh PR → nhánh chính đỏ sau merge).
-
-    Trả danh sách vi phạm; ném OSError khi không đọc được file hoặc không chạy được git.
-    """
-    raw = path.read_bytes()
+    """Luật PROGRESS.md (mẫu templates/PROGRESS.md): ≤ PROGRESS_MAX_CHARS ký tự, đúng 4 mục, SHA bàn giao là tổ tiên HEAD
+    (hoặc MERGE_HEAD khi đang merge) và trên nhánh chính (squash-merge xoá SHA nhánh PR → nhánh chính đỏ sau merge). Trả
+    danh sách vi phạm; ném OSError khi không đọc được file hoặc không chạy được git."""
+    text = path.read_bytes().decode("utf-8", errors="replace")
     errors: List[str] = []
-    if len(raw) > PROGRESS_MAX_BYTES:
-        errors.append(f"{len(raw)} byte > {PROGRESS_MAX_BYTES} — chuyển lịch sử sang CHANGELOG.md/docs/")
-    sections = progress_sections(raw.decode("utf-8", errors="replace"))
+    if len(text) > PROGRESS_MAX_CHARS:
+        errors.append(f"{len(text)} ký tự > {PROGRESS_MAX_CHARS} — chuyển lịch sử sang CHANGELOG.md/docs/")
+    sections = progress_sections(text)
     names = tuple(n for n, _ in sections)
     if names != PROGRESS_SECTIONS:
         errors.append(
@@ -11147,11 +11145,13 @@ def _read(path: str) -> str:
 
 
 def cmd_progress_check(args: argparse.Namespace) -> int:
-    errors = progress_check(Path(args.file))
-    for e in errors:
-        print(f"✗ {args.file}: {e}")
-    if not errors:
-        print(f"✓ {args.file}: ≤ {PROGRESS_MAX_BYTES} byte, đủ 4 mục, SHA bàn giao là tổ tiên HEAD.")
+    errors = progress_check(path := Path(args.file))
+    text = path.read_bytes().decode("utf-8", errors="replace")
+    size = {n: len("\n".join([f"## {n}", *b])) + 1 for n, b in progress_sections(text) if n != PROGRESS_SECTIONS[2]}
+    if (cap := PROGRESS_PRIORITY_MAX_CHARS) < sum(size.values(), len(text.split("\n", 1)[0]) + 1):  # ADR-0125
+        print(f"⚠ {args.file}: dòng 1 + mục ưu tiên > {cap} ký tự {size} — dời việc ở Tiếp theo sang PLAN")
+    ok = f"✓ {args.file}: ≤ {PROGRESS_MAX_CHARS} ký tự, đủ 4 mục, SHA bàn giao là tổ tiên HEAD."
+    print("\n".join(f"✗ {args.file}: {e}" for e in errors) or ok)
     return 1 if errors else 0
 
 

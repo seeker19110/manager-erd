@@ -948,9 +948,7 @@ class SessionStartUtf8Test(unittest.TestCase):
             fixture_git(tmp, "add", f"f{i}")
             fixture_git(tmp, "commit", "-q", "-m", f"c{i} " + "dài " * 100)
         head = "# PROGRESS\n## Đang làm\n"
-        (tmp / "PROGRESS.md").write_text(
-            head + "a" * (xt.PROGRESS_MAX_BYTES - len(head.encode())) + "\n", encoding="utf-8"
-        )
+        (tmp / "PROGRESS.md").write_text(head + "a" * (xt.PROGRESS_MAX_CHARS - len(head)) + "\n", encoding="utf-8")
         # Autopilot đang chạy: `loop status` giả in > 2 400 ký tự, verdict ở đầu và checkpoint ở cuối (F1/F2 của review #728).
         (tmp / ".autopilot").mkdir()
         (tmp / ".autopilot" / "state.json").write_text("{}", encoding="utf-8")
@@ -977,13 +975,144 @@ class SessionStartUtf8Test(unittest.TestCase):
         self.assertIn("checkpoint: CUỐI", ctx)  # F2: đuôi `loop status` còn sau khi cắt giữa
         self.assertIn("đã cắt phần cuối PROGRESS.md", ctx)  # F4: cắt PROGRESS phải có dấu
 
-    def test_session_start_progress_cut_matches_progress_check_cap(self):
-        # Số byte hook cắt phải bằng trần của `progress-check` (một số, hai nơi).
+    def test_session_start_progress_caps_match_progress_check(self):
+        # ACC-120-6 (ADR-0125): hai trần ký tự của hook bằng hằng của `progress-check` (một số, hai nơi).
         sys.path.insert(0, str(ROOT / "scripts"))
         import xt
 
-        limits = re.findall(r"^PROGRESS_LIMIT=(\d+)", (HOOKS / "session-start.sh").read_text(encoding="utf-8"), re.M)
-        self.assertEqual(limits, [str(xt.PROGRESS_MAX_BYTES)])
+        hook = (HOOKS / "session-start.sh").read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r"^PROGRESS_LIMIT_CHARS=(\d+)$", hook, re.M), [str(xt.PROGRESS_MAX_CHARS)])
+        self.assertEqual(re.findall(r"PROGRESS_PRIORITY_CHARS=(\d+)", hook), [str(xt.PROGRESS_PRIORITY_MAX_CHARS)])
+        self.assertNotIn("PROGRESS_LIMIT=", hook)  # bước cắt byte cũ đã bỏ
+
+    # --- T-5120 / ADR-0125: thứ tự ưu tiên mục khi thiếu chỗ ---------------------------------------------------------
+
+    QD_LINE = "[mục Quyết định không nạp vì thiếu chỗ — đọc PROGRESS.md]"
+    CUT = "[đã cắt phần cuối PROGRESS.md — đọc cả tệp]"
+
+    def _git_env(self, tmp: Path, name: int, log: int) -> None:
+        """Repo có nhánh và remote `origin` dài `name` ký tự ASCII, 3 commit (log ≈ `log` ký tự sau `utf8_head`)."""
+        fixture_git(tmp, "init", "--template=", "-q", "-b", "b" * name)
+        for key, value in (("core.hooksPath", os.devnull), ("commit.gpgsign", "false")):
+            fixture_git(tmp, "config", key, value)
+        fixture_git(tmp, "remote", "add", "origin", f"https://example.invalid/o/{'r' * name}.git")
+        for i in range(3):
+            (tmp / f"f{i}").write_text("x", encoding="utf-8")
+            fixture_git(tmp, "add", f"f{i}")
+            fixture_git(tmp, "commit", "-q", "-m", "m" * log)
+        (tmp / ".xtemplates" / "framework").mkdir(parents=True)  # dòng luật dài hơn của dự án đích
+
+    def _worst_case(self, tmp: Path) -> None:
+        # Ca xấu nhất của SPEC mục 9.1: khối Autopilot 2 400 ký tự, nhánh và repo 200 byte, log 1 200 byte.
+        self._git_env(tmp, 200, 2000)
+        (tmp / ".autopilot").mkdir()
+        (tmp / ".autopilot" / "state.json").write_text("{}", encoding="utf-8")
+        (tmp / "scripts").mkdir()
+        (tmp / "scripts" / "xt.py").write_text(
+            "def main():\n    print(" + repr("v" * 12000) + ")\n    return 0\n", encoding="utf-8"
+        )
+
+    @staticmethod
+    def _priority_size(text: str) -> int:
+        # Cùng phép đo của `xt.py progress-check` (ADR-0125): dòng 1 + mỗi mục ưu tiên (tiêu đề + thân) + một xuống dòng.
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import xt
+
+        sizes = [len("\n".join([f"## {n}", *b])) + 1 for n, b in xt.progress_sections(text) if n != "Quyết định"]
+        return len(text.split("\n", 1)[0]) + 1 + sum(sizes)
+
+    def _progress(self, priority: int, decisions: int) -> tuple[str, dict[str, str]]:
+        """PROGRESS tiếng Việt: phần ưu tiên đo đúng `priority` ký tự, thân mục Quyết định `decisions` ký tự."""
+        body = {"Đang làm": "- việc dở ệ\n" * 40, "Tiếp theo": "", "Quyết định": "đ" * decisions + "\n"}
+        body["Bàn giao phiên"] = "- Commit cuối: `abc1234` · nhánh ữ\n" * 10
+
+        def build() -> str:
+            return "# PROGRESS — thử\n" + "".join(f"## {n}\n{b}\n" for n, b in body.items())
+
+        body["Tiếp theo"] = "1. việc kế ạ\n" * 5
+        body["Tiếp theo"] += "ễ" * (priority - self._priority_size(build()) - 1) + "\n"
+        text = build()
+        self.assertEqual(self._priority_size(text), priority)
+        return text, {n: f"## {n}\n{b}" for n, b in body.items()}
+
+    def test_session_start_worst_case_keeps_priority_sections(self):
+        # ACC-120-1: ca xấu nhất, phần ưu tiên đúng trần, Quyết định 3 000 ký tự → ≤ 10 000, ba mục ưu tiên còn nguyên
+        # từng ký tự, mục Quyết định là dòng thay thế, không dấu cắt.
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import xt
+
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self._worst_case(tmp)
+        text, sec = self._progress(xt.PROGRESS_PRIORITY_MAX_CHARS, 3000)
+        (tmp / "PROGRESS.md").write_text(text, encoding="utf-8")
+        ctx = self._session_ctx(tmp)
+        self.assertLessEqual(len(ctx), 9800)
+        block = ctx.split("===== Autopilot =====\n", 1)[1].split("\n\n", 1)[0]
+        self.assertEqual(len(block), 2400)  # khối Autopilot ở mức tối đa thật
+        self.assertIn("r" * 200 + " — " + "b" * 200, ctx)  # dòng gợi ý tên phiên lặp lại repo và nhánh
+        for name in ("Đang làm", "Tiếp theo", "Bàn giao phiên"):
+            self.assertIn(sec[name], ctx)
+        self.assertIn("## Quyết định\n" + self.QD_LINE + "\n## Bàn giao phiên", ctx)
+        self.assertNotIn("đđđ", ctx)
+        self.assertNotIn(self.CUT, ctx)
+
+    def test_session_start_full_progress_without_autopilot_is_not_cut(self):
+        # ACC-120-2: Autopilot tắt, phần Git tham chiếu (nhánh và repo 40 ký tự, log 3 dòng ~300 ký tự), PROGRESS đúng
+        # PROGRESS_MAX_CHARS → nạp nguyên, không cắt, không dòng thay thế.
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import xt
+
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self._git_env(tmp, 40, 91)
+        text, _ = self._progress(xt.PROGRESS_PRIORITY_MAX_CHARS, 0)
+        text = text.replace("## Bàn giao phiên", "đ" * (xt.PROGRESS_MAX_CHARS - len(text)) + "\n## Bàn giao phiên")
+        text = text.replace("đ\n## Bàn giao phiên", "\n## Bàn giao phiên", 1)
+        self.assertEqual(len(text), xt.PROGRESS_MAX_CHARS)
+        (tmp / "PROGRESS.md").write_text(text, encoding="utf-8")
+        ctx = self._session_ctx(tmp)
+        self.assertIn(text.rstrip("\n"), ctx)
+        self.assertNotIn(self.QD_LINE, ctx)
+        self.assertNotIn(self.CUT, ctx)
+        self.assertLessEqual(len(ctx), 9800)
+
+    def test_session_start_priority_overflow_cuts_tail_of_next(self):
+        # ACC-120-3: phần ưu tiên vượt trần 500 ký tự (ca xấu nhất) → Đang làm và Bàn giao còn nguyên, Tiếp theo cắt đuôi
+        # kèm dấu cắt, mục Quyết định là dòng thay thế, tổng ≤ 10 000.
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import xt
+
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self._worst_case(tmp)
+        text, sec = self._progress(xt.PROGRESS_PRIORITY_MAX_CHARS + 500, 3000)
+        (tmp / "PROGRESS.md").write_text(text, encoding="utf-8")
+        ctx = self._session_ctx(tmp)
+        self.assertLessEqual(len(ctx), 9800)
+        self.assertTrue(ctx.startswith("===== PROGRESS.md (trạng thái phiên trước) =====\n# PROGRESS — thử\n"))
+        self.assertIn(sec["Đang làm"], ctx)
+        self.assertIn(sec["Bàn giao phiên"], ctx)
+        self.assertNotIn(sec["Tiếp theo"], ctx)
+        self.assertIn("## Tiếp theo\n1. việc kế ạ\n", ctx)
+        self.assertIn("ễ\n" + self.CUT + "\n## Quyết định\n" + self.QD_LINE + "\n## Bàn giao phiên", ctx)
+        self.assertEqual(ctx.count(self.CUT), 1)
+
+    def test_session_start_oversized_kept_sections_fall_back_to_tail_cut(self):
+        # ADR-0125 bước 3: Đang làm + Bàn giao tự vượt ngân sách (cắt Tiếp theo không đủ) → cắt từ cuối như cũ, một dấu.
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        text = "# P\n## Đang làm\n" + "ệ" * 6000 + "\n## Tiếp theo\n- kế\n## Bàn giao phiên\n" + "ữ" * 6000 + "\n"
+        (tmp / "PROGRESS.md").write_text(text, encoding="utf-8")
+        ctx = self._session_ctx(tmp)
+        self.assertLessEqual(len(ctx), 9800)
+        self.assertIn("## Tiếp theo\n- kế\n## Bàn giao phiên\n", ctx)
+        self.assertEqual(ctx.count(self.CUT), 1)
+        self.assertIn("ữ\n" + self.CUT + "\n\n", ctx)
+
+    def test_session_start_crlf_progress_is_normalised(self):
+        # CRLF (soạn trên Windows): hook bỏ "\r" để phép đo khớp `progress-check` (splitlines không đếm "\r").
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (tmp / "PROGRESS.md").write_bytes("# P\r\n## Đang làm\r\n- dở\r\n".encode())
+        ctx = self._session_ctx(tmp)
+        self.assertIn("# P\n## Đang làm\n- dở\n", ctx)
+        self.assertNotIn("\r", ctx)
 
     def _session_ctx(self, tmp: Path) -> str:
         # AUD-TEST-147: GIT_CEILING_DIRECTORIES chặn git tìm repo ở thư mục cha của TMPDIR (khối Git dài làm ctx chạm trần).
@@ -998,7 +1127,7 @@ class SessionStartUtf8Test(unittest.TestCase):
         return json.loads(r.stdout.decode("utf-8"))["hookSpecificOutput"]["additionalContext"]
 
     def test_session_start_marks_8kb_cut_without_autopilot(self):
-        # AUD-HAR-471: PROGRESS vượt trần 8 KB bị cắt phải có dấu, không dừng giữa từ lặng lẽ.
+        # AUD-HAR-471: PROGRESS vượt ngân sách (12 000 ký tự, không mục Tiếp theo) bị cắt phải có dấu (ADR-0125 bước 3).
         tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
         (tmp / "PROGRESS.md").write_text("# PROGRESS\n## Đang làm\n" + "word " * 2400 + "\n", encoding="utf-8")
         ctx = self._session_ctx(tmp)
@@ -1101,13 +1230,14 @@ class SessionStartUtf8Test(unittest.TestCase):
         block = ctx.split("===== Autopilot =====\n", 1)[1].split("\n\n", 1)[0]
         self.assertEqual(block, "v" + mark + "c")
 
-    def test_session_start_marks_cut_of_progress_just_above_cap(self):
-        # AUD-TEST-146: PROGRESS 8 500 B không autopilot — tổng còn dưới ngân sách, nên dấu chỉ có nếu chính lần cắt 8 KB
-        # đánh dấu (bỏ lần cắt hoặc bỏ dấu đều làm test đỏ).
+    def test_session_start_loads_progress_above_old_byte_cap_whole(self):
+        # AUD-TEST-146 thay bởi ADR-0125: PROGRESS 8 500 B không autopilot — tổng còn dưới ngân sách; hook không còn
+        # bước cắt 8 KB nên nạp nguyên, không dấu cắt.
         tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
         (tmp / "PROGRESS.md").write_text("# PROGRESS\n## Đang làm\n" + "word " * 1700 + "\n", encoding="utf-8")
         ctx = self._session_ctx(tmp)
-        self.assertIn("đã cắt phần cuối PROGRESS.md", ctx)
+        self.assertIn("word " * 1699 + "word", ctx)
+        self.assertNotIn("đã cắt phần cuối PROGRESS.md", ctx)
         self.assertLess(len(ctx), 9800)
 
     def test_session_start_long_branch_is_marked_and_not_hinted(self):

@@ -1381,9 +1381,53 @@ class ProgressCheckTest(unittest.TestCase):
         self.assertEqual(self.check(GOOD_PROGRESS.format(sha=self.base[:7])), [])
 
     def test_progress_too_big(self):
-        errs = self.check(GOOD_PROGRESS.format(sha=self.base) + "x" * (xt.PROGRESS_MAX_BYTES + 1000))
+        errs = self.check(GOOD_PROGRESS.format(sha=self.base) + "x" * (xt.PROGRESS_MAX_CHARS + 1000))
         self.assertEqual(len(errs), 1)
-        self.assertIn(f"> {xt.PROGRESS_MAX_BYTES}", errs[0])
+        self.assertIn(f"ký tự > {xt.PROGRESS_MAX_CHARS}", errs[0])
+
+    def _padded(self, size: int, fill: str = "x") -> str:
+        """PROGRESS hợp lệ dài đúng `size` ký tự: phần đệm nằm ở mục Quyết định (không thuộc phần ưu tiên)."""
+        text = GOOD_PROGRESS.format(sha=self.base)
+        pad = size - len(text) - 1
+        return text.replace("- 2026-10-14 Chọn X.\n", "- 2026-10-14 Chọn X.\n" + fill * pad + "\n")
+
+    def test_progress_cap_counts_characters_not_bytes(self):
+        # ACC-120-5 (ADR-0125): trần đo bằng ký tự; tệp 8 192 byte cũ (thân ASCII, tên mục tiếng Việt) không đỏ khi nâng bản.
+        self.assertGreaterEqual(xt.PROGRESS_MAX_CHARS, 8192)
+        base = GOOD_PROGRESS.format(sha=self.base)
+        ascii_old = self._padded(8192 - (len(base.encode()) - len(base)))  # đệm ASCII: số byte thừa chỉ do tên mục
+        self.assertEqual(len(ascii_old.encode()), 8192)
+        self.assertEqual(self.check(ascii_old), [])
+        at_cap = self._padded(xt.PROGRESS_MAX_CHARS)
+        self.assertEqual((len(at_cap), self.check(at_cap)), (xt.PROGRESS_MAX_CHARS, []))
+        errs = self.check(self._padded(xt.PROGRESS_MAX_CHARS + 1))
+        want = f"{xt.PROGRESS_MAX_CHARS + 1} ký tự > {xt.PROGRESS_MAX_CHARS} — chuyển lịch sử sang CHANGELOG.md/docs/"
+        self.assertEqual(errs, [want])
+        # Tiếng Việt 9 500 byte nhưng ≤ trần ký tự: trước đây đỏ vì đo byte.
+        vi = self._padded(xt.PROGRESS_MAX_CHARS - 2000, "ệ")
+        self.assertGreater(len(vi.encode()), 9500)
+        self.assertEqual(self.check(vi), [])
+
+    def test_progress_priority_cap_only_warns(self):
+        # ACC-120-4 (ADR-0125): dòng 1 + ba mục ưu tiên quá trần → exit 0 kèm cảnh báo nêu số ký tự từng mục.
+        f = self.repo / "PROGRESS.md"
+        long_next = "1. Việc kế. " + "y" * xt.PROGRESS_PRIORITY_MAX_CHARS
+        f.write_text(GOOD_PROGRESS.format(sha=self.base).replace("1. Việc kế.", long_next), encoding="utf-8")
+        r = xt_cli("progress-check", str(f))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        warn, ok = r.stdout.splitlines()
+        self.assertIn(f"mục ưu tiên > {xt.PROGRESS_PRIORITY_MAX_CHARS} ký tự", warn)
+        self.assertIn(f"'Tiếp theo': {len('## Tiếp theo') + 1 + len(long_next) + 2}", warn)  # + dòng trống + "\n"
+        self.assertIn("'Đang làm': ", warn)
+        self.assertIn("'Bàn giao phiên': ", warn)
+        self.assertNotIn("Quyết định", warn)
+        self.assertIn("dời việc ở Tiếp theo sang PLAN", warn)
+        self.assertTrue(ok.startswith("✓ "), ok)
+        # Quyết định dài không tính vào phần ưu tiên: không cảnh báo.
+        f.write_text(self._padded(xt.PROGRESS_MAX_CHARS), encoding="utf-8")
+        r = xt_cli("progress-check", str(f))
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual(r.stdout, f"✓ {f}: ≤ {xt.PROGRESS_MAX_CHARS} ký tự, đủ 4 mục, SHA bàn giao là tổ tiên HEAD.\n")
 
     def test_progress_wrong_sections(self):
         text = GOOD_PROGRESS.format(sha=self.base).replace("## Quyết định", "## Lịch sử")
