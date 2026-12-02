@@ -414,6 +414,33 @@ class AdapterHostTest(unittest.TestCase):
         out, code = ad.run("opencode2", {"tool": "patch", "args": decoy, "cwd": root}, self.loader)
         self.assertTrue(verdict("opencode2", out, code), out)
 
+    def test_patch_headers_use_js_trim_set(self):
+        """Review #1010 🔴: `trim()` của JS bỏ cả BOM U+FEFF, NBSP, U+3000, U+2028, VT/FF mà `\\s` của Python không
+        khớp đúng tập — adapter cắt bằng `JS_TRIM` (đo bằng node). Dòng 200 KB khoảng trắng vẫn ra đúng đường (bản regex
+        lười chạy bậc hai; test không đặt ngưỡng giây — BASE-GATE-005). Nợ đã biết (chặn nhầm, hướng an toàn): dòng ngữ
+        cảnh ` *** Update File: x` trong hunk cũng bị coi là tiêu đề."""
+        b, e, bait = "*** Begin Patch\n", "*** End Patch\n", "*** Add File: docs/a.md\n+x\n"
+        bom = {
+            "BOM trước tiêu đề sau mồi": (b + bait + "﻿*** Add File: .env\n+X=1\n" + e, ".env"),
+            "BOM trước đường": (b + "*** Add File: ﻿.env\n+X=1\n" + e, ".env"),
+            "BOM sau đường": (b + "*** Add File: .env﻿\n+X=1\n" + e, ".env"),
+            "BOM trước đường sổ": (b + "*** Add File: ﻿.autopilot/state.json\n+{}\n" + e, ".autopilot/state.json"),
+            "Move to BOM": (b + "*** Update File: docs/a.md\n*** Move to: ﻿.env\n@@\n-x\n+y\n" + e, ".env"),
+        }
+        for name, (text, path) in bom.items():
+            with self.subTest(case=name):
+                self.assertEqual(ad.patch_paths(text)[-1], path)
+                raw = {"tool": "patch", "args": {"patchText": text}, "cwd": str(ROOT)}
+                self.assertTrue(verdict("opencode2", *ad.run("opencode2", raw, self.loader)))
+        for ws in (" ", "　", " ", "\v\f", " \t  "):
+            with self.subTest(ws=repr(ws)):
+                self.assertEqual(
+                    ad.patch_paths(bait + ws + "*** Add File:" + ws + ".env" + ws + "\n"), ["docs/a.md", ".env"]
+                )
+        self.assertEqual(ad.patch_paths("​*** Add File: .env\n"), [])  # ZWSP: JS trim() không bỏ, OpenCode từ chối
+        self.assertEqual(ad.patch_paths("*** Add File: a" + " " * 200_000 + "x\n"), ["a" + " " * 200_000 + "x"])
+        self.assertEqual(ad.patch_paths("*** Add File:" + " \t" * 100_000), [])
+
     @unittest.skipIf(
         TS_RUNNER is None and not os.environ.get("XT_REQUIRE_BUN"), "cần bun (hoặc node ≥ 22.18) để chạy plugin"
     )

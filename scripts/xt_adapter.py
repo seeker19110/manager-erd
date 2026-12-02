@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import subprocess
 import sys
 import types
@@ -31,11 +30,11 @@ EDIT_TOOLS = {
 PATCH_TOOLS = {"apply_patch"}  # Codex, OpenCode: đường file nằm trong thân patch
 # Tool patch riêng của host: OpenCode 2.x tên `patch`, khoá `patchText` (mã nguồn tag v2.4.3, research 2026-12-02).
 HOST_PATCH_TOOLS = {"opencode2": frozenset({"patch"})}
-# Parser OpenCode 2.x `trim()` dòng và đường (packages/util/src/patch.ts): chịu khoảng trắng đầu dòng và quanh đường,
-# không vượt dòng (`[^\S\n]`), khoảng trắng bên trong đường giữ nguyên (review sau merge #1009).
-PATCH_PATH_RE = re.compile(
-    r"^[^\S\n]*\*\*\* (?:Add File|Update File|Delete File|Move to):[^\S\n]*(\S.*?)[^\S\n]*$", re.M
-)
+# Parser OpenCode 2.x `trim()` dòng và đường (packages/util/src/patch.ts, tag v2.4.3) → adapter đọc theo dòng, cắt bằng
+# đúng tập khoảng trắng của JS `trim()` (đo bằng node 2026-12-02, gồm NBSP, U+2028, U+3000, BOM U+FEFF) — `\s` của
+# Python khác tập này và regex lười bậc hai với dòng dài (review sau merge #1009).
+JS_TRIM = "\t\n\v\f\r   " + "".join(map(chr, range(0x2000, 0x200B))) + "    　﻿"
+PATCH_HEADERS = ("*** Add File:", "*** Update File:", "*** Delete File:", "*** Move to:")
 # Khoá đối số: bản đầu theo research §9; khoá thay thế (`cmd`, `file`, `filename`, `paths`, `patch`) là dạng các host
 # từng dùng mà khoá thật chưa xác minh — đọc được thì xét, không trích được lệnh/đường nào → deny UNPARSED, không cho
 # qua im lặng (AUD-SEC-351).
@@ -100,6 +99,20 @@ def _paths(args: Dict[str, Any]) -> List[str]:
     return _strings(args, PATH_KEYS) + [p for v in lists if isinstance(v, list) for p in v if isinstance(p, str) and p]
 
 
+def patch_paths(text: str) -> List[str]:
+    """Đường file trong thân patch: mỗi dòng (tách ở `\\n`) cắt `JS_TRIM` hai đầu, mang tiền tố của `PATCH_HEADERS` thì
+    phần sau cắt `JS_TRIM` là đường (khoảng trắng bên trong giữ nguyên; rỗng thì bỏ). Chặt hơn parser OpenCode: dòng
+    ngữ cảnh ` *** Update File: x` trong hunk cũng bị coi là tiêu đề — chặn nhầm theo hướng an toàn (nợ đã biết)."""
+    found: List[str] = []
+    for line in text.split("\n"):
+        head = line.strip(JS_TRIM)
+        for prefix in PATCH_HEADERS:
+            path = head[len(prefix) :].strip(JS_TRIM) if head.startswith(prefix) else ""
+            if path:
+                found.append(path)
+    return found
+
+
 def _unparsed(tool: str, what: str) -> Core:
     why = f"adapter: tool {tool!r} không có {what} đọc được (khoá đối số lạ) — guard không xét được nên chặn (AUD-SEC-351)"
     return {"tool": UNPARSED, "reason": why}
@@ -115,7 +128,7 @@ def to_core(host: str, tool: str, args: Any, cwd: str, root: str) -> List[Core]:
         cmds = _strings(args, SHELL_KEYS)
         return [{**base, "tool": "bash", "command": cmds[0]}] if cmds else [_unparsed(tool, "lệnh (`command`)")]
     if low in PATCH_TOOLS | HOST_PATCH_TOOLS.get(host, frozenset()):
-        found = [p for t in _strings(args, PATCH_KEYS) for p in PATCH_PATH_RE.findall(t)]
+        found = [p for t in _strings(args, PATCH_KEYS) for p in patch_paths(t)]
         return [{**base, "tool": "edit", "path": os.path.join(cwd, p)} for p in found] or [
             _unparsed(tool, "đường file")
         ]

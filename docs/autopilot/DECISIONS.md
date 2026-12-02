@@ -1751,3 +1751,10 @@
 - Chọn: A: execute.before gửi {tool,args,sessionID,cwd} cho xt_adapter.py opencode2 rồi throw khi deny; adapter lỗi với tool shell/ghi thì chặn (fail-closed); thêm tool patch cho host opencode2
 - Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 (đúng và an toàn): đọc mã nguồn tag v2.4.3 thấy execute.before chặn được bằng ném lỗi; hook permission.evaluate không có tên tool/đối số, shell bị tách thành lệnh con và hook không chạy với tool không gọi assert nên guard mất ngữ cảnh nguyên lệnh (&&, --no-verify) — yếu hơn 1.x và lệch SPEC §8.2.2/ACC-119-1. Tiêu chí 3: A dùng chung nhánh parse với 1.x, đơn giản hơn C. Rủi ro: bằng chứng là mã nguồn ở tag chứ không phải tài liệu; mẫu ghi rõ chưa chạy thật trên OpenCode 2.x
 - Đường lùi: Đổi sang B hoặc C bằng quyết định mới: sửa mẫu opencode-v2-xt.ts, nhánh parse của xt_adapter.py và fixture ACC-119-1/2
+
+### D-705 · 2026-12-02T15:54:20+00:00 · PR 1010: adapter opencode2 còn cho qua bốn ca (CR đơn giữa dòng, đường trong ngoặc kép, U+0085 và ZWSP trước tiêu đề) — chặn thêm hay bám đúng đường OpenCode ghi
+
+- Phương án: (1) A: giữ, adapter bám đúng đường OpenCode thật sự ghi (bốn ca không ghi .env/.autopilot/: tệp tên lạ trong docs/ hoặc OpenCode từ chối cả patch) · (2) B: chặn mọi dòng có '*** Add File:' giữa dòng hoặc có ký tự điều khiển
+- Chọn: A: giữ, adapter bám đúng đường OpenCode thật sự ghi (bốn ca không ghi .env/.autopilot/: tệp tên lạ trong docs/ hoặc OpenCode từ chối cả patch)
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1: đối chiếu từng ca với parser OpenCode v2.4.3 cho thấy không ca nào ghi tệp được bảo vệ; B chặt hơn nhưng chặn nhầm nội dung hợp lệ (tài liệu có ví dụ patch) mà không thêm an toàn thực. Điểm tựa là port parser trong rv2/attack.py, nên mỗi lần OpenCode đổi parser phải chạy lại
+- Đường lùi: Chuyển sang B bằng quyết định mới: thêm luật chặn dòng có tiêu đề giữa dòng hoặc ký tự điều khiển trong patch_paths
