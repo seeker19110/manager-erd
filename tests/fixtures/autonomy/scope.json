@@ -1159,6 +1159,12 @@
    "ids": [
     "AUD-HAR-660"
    ]
+  },
+  {
+   "reason": "T-5249: che bí mật ở `loop --reason` (658) là nội dung ghi state và in ra, không phải quyết định cho/chặn mà corpus mô phỏng; ca hồi quy chạy lệnh thật trên repo tạm: `python3 -m unittest tests.test_hook_precompact_output`.",
+   "ids": [
+    "AUD-HAR-658"
+   ]
   }
  ]
 }
