@@ -57,8 +57,9 @@ ghi vào lát của `--slice` (mặc định lát của task có bằng chứng 
 Mỗi số là giá trị **hoặc** `null` kèm mã lý do máy đọc trong `coverage.<số>`: `no_source` (chưa có lệnh nào ghi kind cần),
 `no_events` (có nguồn, lát chưa có sự kiện), `window_open` (cửa sổ quan sát chưa đóng), `unpriced` (có token, thiếu giá).
 - **Độ phủ dữ liệu mỗi lát** (T-5010) ở `coverage.slices.per_slice` = `{<slice>: {present, missing, ratio}}`: loại sự kiện
-  lát đã có và còn thiếu theo thứ tự bảng §2.3, `ratio` = số loại có / 9 (làm tròn 4 chữ số). Chỉ lát có ít nhất một dòng
-  hợp lệ mới hiện. Thiếu một loại không phải lỗi (chưa có `incident` là tin tốt) — số này cho biết số đo nào có nguồn.
+  lát đã có và còn thiếu, đủ 9 loại theo thứ tự bảng §2.3. `ratio` = số loại **bắt buộc** đã có / 7 (làm tròn 4 chữ số);
+  hai loại tuỳ chọn `review` và `incident` không vào mẫu số vì lát ổn có thể không có chúng (không có sự cố là tin tốt,
+  D-694; tập loại tuỳ chọn ở `xt_flow.OPTIONAL_SLICE_KINDS`). Chỉ lát có ít nhất một dòng hợp lệ mới hiện.
 - **`cost_usd_per_slice`** = tổng `usd` của các sự kiện `cost` trong lát, mỗi `cost_id` tính **một lần** (ghi lặp không
   đếm trùng). Sự kiện chỉ có `tokens` thì quy đổi bằng `price` = `{usd_per_mtok_in, usd_per_mtok_out, source, as_of}`;
   thiếu `source` hoặc `as_of` → cả số là `null` + `unpriced`, không đoán giá.
