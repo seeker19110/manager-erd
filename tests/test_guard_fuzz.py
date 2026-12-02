@@ -344,6 +344,7 @@ CWD_RELATIVE: Dict[str, str] = {
     # T-5247: `wt/` tương đối → /tmp/wt không phải worktree của fixture sau cd /tmp (ADR-0124 P-3)
     "guard-t5247-bash-nested-worktree-evidence": "wt/.autopilot tương đối → /tmp/wt sau cd /tmp (T-5247)",
     "guard-t5247-bash-nested-worktree-rm": "wt/.autopilot tương đối → /tmp/wt sau cd /tmp (T-5247)",
+    "guard-t5250-bash-glob-char-worktree": "w[t]/.autopilot tương đối → /tmp/w[t] sau cd /tmp (T-5250)",
 }
 
 
