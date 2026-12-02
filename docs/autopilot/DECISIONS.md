@@ -1688,3 +1688,10 @@
 - Chọn: ratio trên loại bắt buộc, present/missing đủ 9 loại; giữ tên per_slice; cost ghi cả khi từ chối trước Gate; outcome sang T-5011
 - Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 (đúng, cách hiểu chặt hơn): không có incident là tin tốt, đưa vào mẫu số làm tỉ lệ phủ tụt khi mọi thứ ổn và T-5011/T-5017 đọc sai nghĩa; present/missing vẫn đủ 9 loại nên không mất thông tin. Cost ghi cả lượt không tới Gate khớp SPEC §2.5 và cost_id chặn đếm trùng; thêm outcome là mở rộng schema nên để T-5011.
 - Đường lùi: Đổi mẫu số về 9 loại trong kind_coverage và SPEC-slice-ledger §2.4; test FLOW-59 và test_kind_coverage_per_slice theo
+
+### D-695 · 2026-12-02T04:14:44+00:00 · T-3996/T-3987: ranh giới cụm đầu tiên khi tách guard.py theo bao đóng nhóm từ xa (git, gh, push)
+
+- Phương án: (1) lõi trọn trước: PR đầu = bộ nạp + lõi 389 định nghĩa (4 311 dòng định nghĩa, 434 hằng, gồm 41 hạt giống bị gọi ngược), PR sau tách cụm từ xa 152 định nghĩa (1 779 dòng, 136 hằng riêng) · (2) lõi lớn dần: PR đầu = lõi của riêng push (229 định nghĩa) + cụm push (7 định nghĩa), rồi mở rộng theo git, gh · (3) một module chứa cả bao đóng 541 định nghĩa
+- Chọn: (1) lõi trọn trước; chấp nhận có điều kiện PR đầu lớn hơn "một cụm nhỏ" của ADR-0090 mục 3: mỗi PR của chuỗi chứng minh luật mới là tập cha của luật cũ (so quyết định thô base với nhánh, ≥ 2 thư mục × 2 chính sách mặc định/`XT_GUARD_POLICY=strict`, 0 lệnh nhẹ hơn) và qua review độc lập vì chạm guard.py
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 (đúng và an toàn): guard là hàng rào bảo mật; phương án 2 đổi ranh giới lõi mỗi PR nên phải rà lặp 73 chỗ `patch.object(guard, …)` thuộc lõi nhiều lần, rủi ro lệch cao hơn một lần rà rõ ràng. Tiêu chí 3 (theo chuẩn): đúng thứ tự ADR-0093 mục 1; phương án 3 trộn lõi với luật từ xa, trái ADR-0093 mục 1 nên loại. Số đo: research/2026-11-23-guard-compile-cost.md mục T-3996.
+- Đường lùi: Quay về phương án 2 bằng quyết định mới nếu PR đầu quá lớn để rà; công cụ đo và báo cáo giữ nguyên

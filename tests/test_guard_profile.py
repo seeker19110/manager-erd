@@ -307,7 +307,35 @@ class ClosureTest(unittest.TestCase):
     def test_render_closure_without_baggage_or_entries(self):
         write(self.tmp, "solo.py", "def solo_a():\n    return 1\n")
         r = gp.closure_report(Path(self.tmp) / "solo.py", ["solo_a"], 10)
-        self.assertEqual(gp.render_closure(r, Path("solo.py")).count("(không có)"), 3)
+        self.assertEqual(gp.render_closure(r, Path("solo.py")).count("(không có)"), 4)
+        self.assertEqual(r["split"]["core_defs"], 0)  # không có hàng kèm theo thì lõi rỗng
+
+    def test_split_without_back_edges_keeps_seeds_in_the_cluster(self):
+        """T-3996: hàng kèm theo không gọi ngược hạt giống thì lõi đúng bằng hàng kèm theo."""
+        s = self.report("family:git")["split"]
+        self.assertEqual((s["core_defs"], s["core_lines"], s["core_constants"]), (2, 4, 0))
+        self.assertEqual((s["cluster_defs"], s["cluster_lines"], s["cluster_constants"]), (2, 4, ["LIMIT"]))
+        self.assertEqual((s["pulled_back"], s["pulled_total"]), ([], 0))
+
+    def test_split_moves_seeds_called_back_by_baggage_into_the_core(self):
+        """T-3996: hàm tiện ích gọi ngược một hạt giống thì hạt giống đó phải sang lõi, nếu không lõi nhập vòng từ cụm;
+        hằng lõi đạt tới thuộc lõi, hằng chỉ cụm dùng là hằng riêng."""
+        src = (
+            "SHARED = 1\nOWN = 2\nBOTH = (SHARED,)\n"
+            "\n\ndef git_top():\n    return util_a() + git_low() + OWN + BOTH[0]\n"
+            "\n\ndef git_low():\n    return 1\n"
+            "\n\ndef git_mid():\n    return git_low()\n"
+            "\n\ndef util_a():\n    return git_mid() + SHARED\n"
+        )
+        r = gp.closure_report(write(self.tmp, "back.py", src), ["family:git"], 1)
+        s = r["split"]
+        self.assertEqual([p["name"] for p in s["pulled_back"]], ["git_low"])  # cắt ở --top 1, dòng bằng → theo tên
+        self.assertEqual(s["pulled_total"], 2)  # git_mid, git_low
+        self.assertEqual((s["core_defs"], s["core_lines"], s["core_constants"]), (3, 6, 1))  # util_a + 2; SHARED
+        self.assertEqual((s["cluster_defs"], s["cluster_lines"], s["cluster_constants"]), (1, 2, ["BOTH", "OWN"]))
+        text = gp.render_closure(r, Path("back.py"))
+        self.assertIn("gọi ngược (phải sang lõi), 2 định nghĩa", text)
+        self.assertIn("  git_low  2 dòng", text)
 
     def test_main_closure_text_json_and_errors(self):
         out, err = io.StringIO(), io.StringIO()
