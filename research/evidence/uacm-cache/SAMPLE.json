@@ -1,0 +1,323 @@
+{
+ "schema": 1,
+ "sessions": [
+  {
+   "session": 1,
+   "main": {
+    "host": "claude-code",
+    "versions": [
+     "2.1.334"
+    ],
+    "model_count": 1,
+    "effort_values_seen": 1,
+    "messages": 85,
+    "duplicate_rows_dropped": 123,
+    "compactions": 0,
+    "tokens": {
+     "input": 182,
+     "cache_read": 13256924,
+     "cache_write": 215142,
+     "output": 52615
+    },
+    "cache_write_by_ttl": {
+     "5m": 0,
+     "1h": 215142
+    },
+    "hit_ratio": 0.984,
+    "hit_drops_by_guessed_cause": {},
+    "tool_result_char_share_estimate": 0.7933
+   },
+   "subagent_files": 0,
+   "subagents": null
+  },
+  {
+   "session": 2,
+   "main": {
+    "host": "claude-code",
+    "versions": [
+     "2.1.334"
+    ],
+    "model_count": 1,
+    "effort_values_seen": 1,
+    "messages": 215,
+    "duplicate_rows_dropped": 242,
+    "compactions": 0,
+    "tokens": {
+     "input": 514,
+     "cache_read": 37037475,
+     "cache_write": 276225,
+     "output": 108957
+    },
+    "cache_write_by_ttl": {
+     "5m": 0,
+     "1h": 276225
+    },
+    "hit_ratio": 0.9926,
+    "hit_drops_by_guessed_cause": {},
+    "tool_result_char_share_estimate": 0.2899
+   },
+   "subagent_files": 15,
+   "subagents": {
+    "host": "claude-code",
+    "versions": [
+     "2.1.334"
+    ],
+    "model_count": 3,
+    "effort_values_seen": 2,
+    "messages": 698,
+    "duplicate_rows_dropped": 729,
+    "compactions": 0,
+    "tokens": {
+     "input": 1424,
+     "cache_read": 61794108,
+     "cache_write": 1841595,
+     "output": 523502
+    },
+    "cache_write_by_ttl": {
+     "5m": 1841595,
+     "1h": 0
+    },
+    "hit_ratio": 0.971,
+    "hit_drops_by_guessed_cause": {
+     "nghỉ quá TTL": {
+      "count": 3,
+      "uncached_tokens": 337695
+     }
+    },
+    "tool_result_char_share_estimate": 0.795
+   }
+  },
+  {
+   "session": 3,
+   "main": {
+    "host": "claude-code",
+    "versions": [
+     "2.1.333"
+    ],
+    "model_count": 1,
+    "effort_values_seen": 1,
+    "messages": 302,
+    "duplicate_rows_dropped": 233,
+    "compactions": 1,
+    "tokens": {
+     "input": 768,
+     "cache_read": 55307236,
+     "cache_write": 595331,
+     "output": 152380
+    },
+    "cache_write_by_ttl": {
+     "5m": 0,
+     "1h": 595331
+    },
+    "hit_ratio": 0.9893,
+    "hit_drops_by_guessed_cause": {
+     "nghỉ quá TTL": {
+      "count": 1,
+      "uncached_tokens": 84962
+     },
+     "nén": {
+      "count": 1,
+      "uncached_tokens": 43264
+     },
+     "không rõ": {
+      "count": 1,
+      "uncached_tokens": 73781
+     }
+    },
+    "tool_result_char_share_estimate": 0.233
+   },
+   "subagent_files": 21,
+   "subagents": {
+    "host": "claude-code",
+    "versions": [
+     "2.1.333"
+    ],
+    "model_count": 2,
+    "effort_values_seen": 2,
+    "messages": 1555,
+    "duplicate_rows_dropped": 1400,
+    "compactions": 0,
+    "tokens": {
+     "input": 3202,
+     "cache_read": 198086807,
+     "cache_write": 10906590,
+     "output": 1015642
+    },
+    "cache_write_by_ttl": {
+     "5m": 10906590,
+     "1h": 0
+    },
+    "hit_ratio": 0.9478,
+    "hit_drops_by_guessed_cause": {
+     "nghỉ quá TTL": {
+      "count": 35,
+      "uncached_tokens": 6204863
+     },
+     "không rõ": {
+      "count": 1,
+      "uncached_tokens": 38766
+     }
+    },
+    "tool_result_char_share_estimate": 0.811
+   }
+  },
+  {
+   "session": 4,
+   "main": {
+    "host": "claude-code",
+    "versions": [
+     "2.1.333"
+    ],
+    "model_count": 1,
+    "effort_values_seen": 1,
+    "messages": 122,
+    "duplicate_rows_dropped": 75,
+    "compactions": 0,
+    "tokens": {
+     "input": 288,
+     "cache_read": 15043568,
+     "cache_write": 155067,
+     "output": 47990
+    },
+    "cache_write_by_ttl": {
+     "5m": 0,
+     "1h": 155067
+    },
+    "hit_ratio": 0.9898,
+    "hit_drops_by_guessed_cause": {},
+    "tool_result_char_share_estimate": 0.3707
+   },
+   "subagent_files": 6,
+   "subagents": {
+    "host": "claude-code",
+    "versions": [
+     "2.1.333"
+    ],
+    "model_count": 1,
+    "effort_values_seen": 2,
+    "messages": 371,
+    "duplicate_rows_dropped": 355,
+    "compactions": 0,
+    "tokens": {
+     "input": 752,
+     "cache_read": 56596126,
+     "cache_write": 2196789,
+     "output": 319062
+    },
+    "cache_write_by_ttl": {
+     "5m": 2196789,
+     "1h": 0
+    },
+    "hit_ratio": 0.9626,
+    "hit_drops_by_guessed_cause": {
+     "nghỉ quá TTL": {
+      "count": 5,
+      "uncached_tokens": 1254741
+     },
+     "không rõ": {
+      "count": 1,
+      "uncached_tokens": 21308
+     }
+    },
+    "tool_result_char_share_estimate": 0.8831
+   }
+  },
+  {
+   "session": 5,
+   "main": {
+    "host": "claude-code",
+    "versions": [
+     "2.1.333"
+    ],
+    "model_count": 1,
+    "effort_values_seen": 1,
+    "messages": 352,
+    "duplicate_rows_dropped": 492,
+    "compactions": 1,
+    "tokens": {
+     "input": 776,
+     "cache_read": 61581624,
+     "cache_write": 466184,
+     "output": 196889
+    },
+    "cache_write_by_ttl": {
+     "5m": 0,
+     "1h": 466184
+    },
+    "hit_ratio": 0.9925,
+    "hit_drops_by_guessed_cause": {
+     "nén": {
+      "count": 1,
+      "uncached_tokens": 47953
+     }
+    },
+    "tool_result_char_share_estimate": 0.5472
+   },
+   "subagent_files": 6,
+   "subagents": {
+    "host": "claude-code",
+    "versions": [
+     "2.1.333"
+    ],
+    "model_count": 1,
+    "effort_values_seen": 1,
+    "messages": 186,
+    "duplicate_rows_dropped": 159,
+    "compactions": 0,
+    "tokens": {
+     "input": 382,
+     "cache_read": 11211219,
+     "cache_write": 580794,
+     "output": 167102
+    },
+    "cache_write_by_ttl": {
+     "5m": 580794,
+     "1h": 0
+    },
+    "hit_ratio": 0.9507,
+    "hit_drops_by_guessed_cause": {
+     "không rõ": {
+      "count": 1,
+      "uncached_tokens": 15501
+     },
+     "nghỉ quá TTL": {
+      "count": 1,
+      "uncached_tokens": 96575
+     }
+    },
+    "tool_result_char_share_estimate": 0.8003
+   }
+  },
+  {
+   "session": 6,
+   "main": {
+    "host": "claude-code",
+    "versions": [
+     "2.1.333"
+    ],
+    "model_count": 1,
+    "effort_values_seen": 1,
+    "messages": 79,
+    "duplicate_rows_dropped": 57,
+    "compactions": 0,
+    "tokens": {
+     "input": 216,
+     "cache_read": 7141063,
+     "cache_write": 71794,
+     "output": 32651
+    },
+    "cache_write_by_ttl": {
+     "5m": 0,
+     "1h": 71794
+    },
+    "hit_ratio": 0.99,
+    "hit_drops_by_guessed_cause": {},
+    "tool_result_char_share_estimate": 0.2747
+   },
+   "subagent_files": 0,
+   "subagents": null
+  }
+ ],
+ "drop_threshold": 0.5,
+ "min_tokens": 20000
+}
