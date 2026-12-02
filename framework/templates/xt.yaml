@@ -13,7 +13,7 @@ setup: "" # cài phụ thuộc trước mỗi job CI (npm ci · pip install …)
 format_check: "" # sàn M/L: kiểm format không ghi file, đỏ khi lệch
 # Formatter Markdown (prettier, markdownlint…): thêm `GO-NO-GO*.md` vào file ignore của nó (`.prettierignore`,
 # `.markdownlintignore`) — `dev-task.sh format` không ghi file này (dòng ký §5 của người), cổng kiểm sẽ đỏ (AUD-SEC-649).
-coverage: "" # sàn M/L: test có ngưỡng coverage; artefact ra mktemp, không `|| true`
+coverage: "" # sàn M/L: test có ngưỡng coverage; artefact ra mktemp, không `|| true`; khác `test` → CI mẫu chạy ở job `coverage` riêng (ADR-0123)
 format_file: "" # format MỘT file (hook PostToolUse), `{}` = đường dẫn; trống = mẫu dựng sẵn của khung
 # commit_gate: hook trước `git commit` — fast = gate-fast · full = gate; diff đụng cấu hình cổng → mọi lớp test
 commit_gate: fast
@@ -50,7 +50,7 @@ delivery_phase: build
 # reviewer_effort: ""
 # author_tier: ""             # bậc khai báo thay tên model cho harness máy không xếp hạng được (ADR-0098): bottom|top-2|top-1|top
 # reviewer_tier: ""           # tính từ đỉnh của nhà cung cấp; mặc định rà ở top-1, effort trần high (ADR-0110 của khung); phải cao hơn author_tier (hoặc cùng bậc, effort cao hơn)
-# CI mẫu 3 job (ADR-0039): job e2e chạy cùng lúc với job gate; khoá rỗng = bỏ qua có log.
+# CI mẫu (ADR-0039, ADR-0123): job e2e chạy cùng lúc với job gate; khoá rỗng = bỏ qua có log.
 e2e: "" # suite E2E, CI chạy (`dev-task.sh e2e I N`); dùng $XT_SHARD để chia shard, vd npx playwright test --shard=${XT_SHARD:-1/1}
 e2e_setup: "" # trước e2e: cài trình duyệt (vd npx playwright install --with-deps chromium)
 e2e_affected: "" # chỉ spec của lát đang làm (Gate mỗi task); trống = e2e
