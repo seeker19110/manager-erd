@@ -1153,6 +1153,12 @@
     "AUD-HAR-655",
     "AUD-HAR-656"
    ]
+  },
+  {
+   "reason": "Review #1012: sổ audit ghi `đã sửa` thiếu PR/SHA (660) là nội dung sổ, không phải quyết định cho/chặn mà corpus mô phỏng; kiểm: `python3 scripts/xt.py audit check docs/ops/AUDIT-STATUS.md`.",
+   "ids": [
+    "AUD-HAR-660"
+   ]
   }
  ]
 }
