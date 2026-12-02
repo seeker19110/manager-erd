@@ -4,7 +4,7 @@
 |---|---|
 | ID tính năng | F-131 (phạm vi file do máy kiểm + song song mặc định), F-132 (file mọi PR cùng chạm), F-133 (worker ngoài phiên + hàng đợi), F-134 (số đo) — chủ dự án 2026-11-11 "song song nếu không chạm cùng file", ADR-0075 §Quyết định 3 |
 | Trạng thái | **F-132, F-134: Approved for implementation** (phiên chính tự duyệt, ADR-0008 — D-422, D-423). **F-131, F-133: Draft** — hai lượt review độc lập đều tìm ra lỗ ở phần phân việc và state dùng chung; chỉ chuyển Approved sau khi T-3850 thử trên git/GitHub thật các điểm ở §10 (D-424) |
-| Phiên bản | 1 — ADR của T-3850 ghi quyết định kiến trúc (thay một phần D-142) và liên kết về đây, không chép lại |
+| Phiên bản | 3 — [ADR-0124](../adr/0124-parallel-files-and-out-of-session-worker.md) (T-3850) ghi kết quả thử thật và đề xuất kiến trúc (thay một phần D-142), liên kết về đây, không chép lại |
 | Dữ kiện | [`research/2026-11-11-factory-e2e-facts.md`](../../research/2026-11-11-factory-e2e-facts.md) §2, §3 |
 | Kế hoạch | [`PLAN-factory-e2e.md`](../autopilot/PLAN-factory-e2e.md) T-3850…T-3854 |
 
@@ -227,7 +227,18 @@ Chính là F-134; công bố trong báo cáo pilot và `PROGRESS.md` §Bàn giao
 - [x] Nhánh nhận việc bỏ dở? — D-424: không tự tiếp quản; phiên điều phối giao lại bằng lệnh có D-NNN, chi phí cộng dồn
   đi theo nhánh, có trần số lượt.
 - [x] Trần worker đọc ở đâu? — D-423: nhánh chính, thuộc `HARD_GATED_KEYS`.
-- [ ] **[chặn F-131, F-133 — T-3850 thử trên git/GitHub thật rồi mới chuyển Approved]:** (1) guard có cho lời gọi API tạo
+- [ ] **Kết quả thử T-3850 (2026-12-02, [ADR-0124](../adr/0124-parallel-files-and-out-of-session-worker.md) §Kết quả
+  thử; đề xuất P-1…P-6 chờ phiên chính duyệt):** (1) tạo và liệt kê ref: **cho**; xoá ref không phải nhánh hiện tại: guard
+  chặn (`REMOTE_DELETE`) · (2) **không**: ghi `.autopilot/` của worktree khác (cây chính ↔ worktree) đều lọt, cần sửa guard
+  (P-3) · (3) **có, nếu giữ** câu §2.1 "không `assigned` → đỏ": git không phân biệt được loại worktree, nên cần đăng ký
+  chủ động (P-5) · (4) **không**: tạo ref khác tên rồi liệt kê lại cho hai bên cùng thắng; tạo ref **cùng tên** thì
+  nguyên tử (5/5 vòng × 8 lời gọi: một `201`, bảy `422`), xem P-1 · (5) trailer **sống qua rebase**; "Update branch"
+  đặt commit merge không trailer ở đầu nhánh, nên đọc theo first-parent (P-6). W-1: GitHub không chặn epoch cũ đẩy hay
+  có PR, rào phải đặt ở phía nhận (P-4) · W-2: PR trùng cùng head bị máy chủ từ chối (`422`), khác epoch thì không ·
+  W-3: SIGTERM không dừng con bỏ qua TERM, chỉ `killpg` trả ESRCH mới chứng minh được · W-4: tạo ref cùng tên đủ mạnh
+  cho phần nhận việc (P-2). F-131 và F-133 **giữ Draft** tới khi P-1, P-3, P-4, P-5 được duyệt và §2.1, §2.3, S-410 được
+  sửa.
+- [ ] **[chặn F-131, F-133 — T-3850 đã thử, xem dòng trên]:** (1) guard có cho lời gọi API tạo
   ref và liệt kê ref không; (2) guard có coi `.autopilot/` dùng chung (ngoài thư mục worktree) là vùng bằng chứng không;
   (3) worktree thường đang chạy vòng riêng (`loop_root`) có bị coi nhầm là worktree song song không; (4) hai lời gọi tạo
   ref khác tên rồi liệt kê lại có luôn cho đúng một bên thắng không; (5) trailer chi phí có sống qua squash-merge không
@@ -268,3 +279,4 @@ Chính là F-134; công bố trong báo cáo pilot và `PROGRESS.md` §Bàn giao
 |---|---|---|---|
 | 1 | 2026-11-11 | tạo; sửa theo hai lượt review độc lập: đơn vị song song, nhận việc nguyên tử, trần đọc ở nhánh chính và tính theo lát, sổ do lệnh ghi, định nghĩa `escaped` (D-423); bỏ tự tiếp quản, bỏ tick trong worktree, worktree do `xt.py` tạo, F-131/F-133 về Draft chờ thử thật (D-424) | D-422, D-423, D-424 |
 | 2 | 2026-11-29 | T-5222: §10 thêm bốn câu hỏi mở và ca W-1…W-4 cho worker (fencing epoch ở bước công bố, mất ACK, SIGTERM/SIGKILL, coordinator); F-133 giữ Draft | D-656 |
+| 3 | 2026-12-02 | T-3850: §10 ghi kết quả thử thật năm điểm [chặn] và W-1…W-4 (ADR-0124). Điểm 2 và 4 cho kết quả "không", điểm 3 cho "có". F-131 và F-133 giữ Draft, chờ duyệt P-1…P-6 | chờ phiên chính |
