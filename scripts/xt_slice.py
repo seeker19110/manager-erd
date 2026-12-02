@@ -155,14 +155,22 @@ def on_deploy(core: ModuleType, base: Path, receipt: Doc) -> None:
         append(core, base, sid, "deployed", "deploy", str(receipt.get("env")), {"digest": digest, "receipt": where})
 
 
-def on_incident(core: ModuleType, base: Path, ref: str, text: str) -> None:
-    """`incident check`: một sự kiện `incident` mỗi post-mortem; `severity` từ hàng `Mức` của mẫu. Mẫu POST-MORTEM chưa có
-    trường PR gây lỗi nên `introduced_by` là null."""
+def on_incident(core: ModuleType, base: Path, ref: str, text: str, introduced_by: int | None = None) -> None:
+    """`incident check`: một sự kiện `incident` mỗi post-mortem; `severity` từ hàng `Mức` của mẫu. `introduced_by` = số PR
+    gây lỗi khai bằng `--introduced-by` (chuỗi, cùng dạng `ref` của `merged`); không khai → null. Không suy từ văn bản
+    post-mortem: mẫu chỉ có SHA tự do ở dòng thời gian, không đủ tin cậy để gán PR. Sổ chỉ nối thêm và mỗi post-mortem
+    một sự kiện: đã ghi rồi thì không ghi lại, khai PR muộn chỉ được cảnh báo."""
     m = SEVERITY_RE.search(text)
     if not m:
         print(f"⚠ {ref}: thiếu mức SEV1…SEV4 ở hàng `Mức` — không ghi sự cố vào sổ lát", file=sys.stderr)
         return
-    if any(ev["kind"] == "incident" and ev["ref"] == ref for ev in events(core, base)):
+    pr = None if introduced_by is None else str(introduced_by)
+    old = [
+        ev["data"].get("introduced_by") for ev in events(core, base) if ev["kind"] == "incident" and ev["ref"] == ref
+    ]
+    if old:
+        if pr is not None and pr not in old:
+            print(f"⚠ {ref}: sự cố đã ghi sổ lát trước đó — không ghi lại PR gây lỗi #{pr}", file=sys.stderr)
         return
-    data = {"severity": f"sev{m[1]}", "introduced_by": None}
+    data = {"severity": f"sev{m[1]}", "introduced_by": pr}
     append(core, base, core.current_slice(base), "incident", "incident check", ref, data)

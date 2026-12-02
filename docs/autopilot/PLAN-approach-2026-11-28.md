@@ -34,7 +34,7 @@
 
 ### Lát 5 — PROGRESS rộng hơn mà không mất phần cuối (chủ dự án hỏi 2026-11-28, D-652)
 - [ ] `T-5120` hook SessionStart nạp PROGRESS theo ưu tiên mục (Đang làm, Tiếp theo, Bàn giao phiên đủ trước; mục Quyết định cắt trước và thay bằng dòng trỏ tệp); `progress-check` và hook đo trần bằng ký tự thay cho byte (cả tệp: đỏ; phần ưu tiên: cảnh báo — SPEC mục 9); test ghim `additionalContext` ≤ 10 000 ký tự khi khối Autopilot ở mức tối đa và ba mục ưu tiên còn nguyên; ADR mới thay một phần ADR-0091; `xt.py` 0 dòng ròng (files: .claude/hooks/session-start.sh, scripts/xt.py, tests/test_hooks.py, framework/11-autonomous-loop/harness-files.md, docs/adr/, CHANGELOG.md; exec: deep) — Gate: `python3 -m unittest tests.test_hooks tests.test_docs_budget && python3 scripts/xt.py progress-check && python3 scripts/xt.py autonomy-bench`
-- [ ] `T-5121` `incident check` ghi `introduced_by` (PR gây lỗi) để check L1 `escaped_vs_baseline` của khối `autonomy` đo được lỗi lọt thật thay vì luôn 0 (D-700; sau: T-5116; files: scripts/xt_slice.py, tests/test_slice_ledger.py; exec: deep) — Gate: `python3 -m unittest tests.test_slice_ledger tests.test_flow && python3 scripts/xt.py validate`
+- [x] `T-5121` `incident check` ghi `introduced_by` (PR gây lỗi) để check L1 `escaped_vs_baseline` của khối `autonomy` đo được lỗi lọt thật thay vì luôn 0 (D-700; sau: T-5116; files: scripts/xt_slice.py, tests/test_slice_ledger.py; exec: deep) — Gate: `python3 -m unittest tests.test_slice_ledger tests.test_flow && python3 scripts/xt.py validate`
 
 ## Việc cần chủ dự án
 - Hướng quốc tế: có dịch thư viện 2 890 mục và tệp sinh ra sang tiếng Anh không. Phiên chính khuyến nghị chưa dịch, làm `T-5111` và `T-5117` trước, xét lại khi có issue hoặc PR đầu tiên từ người ngoài nhóm dự án đích.

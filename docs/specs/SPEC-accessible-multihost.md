@@ -224,7 +224,7 @@ Thêm khoá cấp cao `autonomy` (cạnh `metrics`, `coverage`). Chỉ tư vấn
 |---|---|---|---|---|
 | L1 | Có baseline 8 tuần | `baseline_days` | Ngày giữa `started` sớm nhất và `finished` muộn nhất trong `runs.jsonl` (mọi vòng) | runs.jsonl |
 | L1 | `first_pass_gate_rate ≥ 70 %` trong 4 tuần | `first_pass_rate_28d` | Như `loop_stats` nhưng chỉ task có lượt Gate đầu trong 28 ngày trước `as_of`; < 28 ngày dữ liệu → `window_short` | runs.jsonl |
-| L1 | Lỗi lọt ≤ baseline | `escaped_vs_baseline` | `escaped_after_merge` (tổng mọi severity) của PR merge trong 28 ngày gần nhất ≤ trung bình mỗi 28 ngày của 56 ngày trước đó; cửa sổ 14 ngày của PR chưa đóng → `window_short` | sổ lát |
+| L1 | Lỗi lọt ≤ baseline | `escaped_vs_baseline` | `escaped_after_merge` (tổng mọi severity) của PR merge trong 28 ngày gần nhất mà cửa sổ 14 ngày đã đóng (merge trong (now−28, now−14]) ≤ trung bình mỗi 14 ngày của 56 ngày trước đó ((now−84, now−28], cùng đơn vị 14 ngày, D-702); không PR merge trong 28 ngày → `no_events`; có nhưng chưa PR nào đóng cửa sổ → `window_short` (review #1004, T-5121); PR gây lỗi khai bằng `incident check --introduced-by` | sổ lát |
 | L2 | 200 merge làn nhanh liên tiếp không lỗi nghiêm trọng (đội 1 người: 60) | `fast_lane_clean_merges` | `null` + `no_source` cho tới khi sổ lát ghi làn (task sau, mục 5.6); ngưỡng 60 khi chạy với `--solo` | — |
 | L3 | 8 tuần ở L2 | `weeks_at_l2` | `null` + `no_source` (không có lịch sử mức đã khai) | — |
 | L3 | `change_failure_rate ≤ baseline` | `change_failure_vs_baseline` | `rollback_rate` của môi trường production trong 28 ngày ≤ của 56 ngày trước đó; không có môi trường `production` → `no_events` | sổ triển khai |
