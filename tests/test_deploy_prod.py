@@ -1,7 +1,9 @@
 """Configured project adapter and production authorization at the normal CLI entry point, without credentials."""
 
 import base64
+import contextlib
 import datetime as dt
+import io
 import json
 import os
 import subprocess
@@ -187,6 +189,33 @@ class ProductionDeployTest(GithubFixture, ReleaseCase):
         self.assertEqual(self.call(rc=1)["result"], "rollback_failed")
         self.assertEqual(json.loads(self.ledger.read_text())["envs"]["prod"]["current"], None)
         self.assertTrue(xt.read_state(self.repo)["blocked"])
+
+    def test_autonomy_change_failure_reads_production_receipts(self):
+        """T-5116 (SPEC-accessible-multihost §5.3): `change_failure_vs_baseline` đọc receipt production do `deploy` thật
+        ghi; đồng hồ dịch bằng `xt.now_iso` giả."""
+        import xt_flow
+
+        start, day = dt.datetime.now(dt.timezone.utc).replace(microsecond=0), [0]
+        self.enterContext(
+            mock.patch.object(xt, "now_iso", side_effect=lambda: (start + dt.timedelta(days=day[0])).isoformat())
+        )
+
+        def check(at):
+            day[0] = at
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(xt_flow.main(["--project", str(self.repo), "--json"]), 0)
+            found = {c["id"]: c for c in json.loads(out.getvalue())["autonomy"]["checks"]}
+            return found["change_failure_vs_baseline"]
+
+        self.candidate(b"A")
+        self.call()
+        self.assertEqual(check(1)["reason"], "window_short")  # chưa có baseline 56 ngày trước
+        self.assertEqual(check(40)["reason"], "no_events")  # 28 ngày gần nhất không có receipt
+        self.candidate(b"unhealthy")
+        self.assertEqual(self.call(rc=1)["result"], "rolled_back")
+        found = check(41)
+        self.assertEqual((found["value"], found["threshold"], found["ok"], found["reason"]), (1.0, 0.0, False, None))
 
     def test_snapshot_inputs_and_receipt_addresses(self):
         import xt_deploy

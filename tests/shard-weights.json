@@ -233,6 +233,7 @@
  "tests.test_factory_pilot_evidence.FactoryPilotEvidenceTest": 0.6,
  "tests.test_feedback_routine.FeedbackRoutineTest": 1.7,
  "tests.test_field_trigger.FieldTriggerTest": 5.7,
+ "tests.test_flow.AutonomyTest": 75.0,
  "tests.test_flow.FlowRegistryTest": 1.2,
  "tests.test_flow.FlowTest": 118.2,
  "tests.test_flow.TrialFlowTest": 163.3,

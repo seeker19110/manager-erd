@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import itertools
 import json
 import datetime
 import math
@@ -557,6 +558,216 @@ def slice_metrics(base: Path, as_of: str, history: list[Path] | None = None) -> 
     return {k: v for k, (v, _) in found.items()}, cov
 
 
+# Mức tự chủ đọc từ bằng chứng (SPEC-accessible-multihost §5, T-5116): chỉ tư vấn — không lệnh nào ghi `merge_autonomy`,
+# không cổng nào đọc khối này. Thang và điều kiện: `stop-points-and-escalation.md` §"Mức tự chủ L0–L4".
+AUTONOMY_SCHEMA = 1
+DAY = datetime.timedelta(days=1)
+RECENT_DAYS, BASELINE_DAYS = 28, 56  # cửa sổ gần nhất và baseline ngay trước nó
+FAST_LANE_MERGES = {False: 200, True: 60}  # theo `--solo` (đội một người)
+PRODUCTION_ENVS = ("prod", "production")
+REASON_TEXT = {
+    "no_source": "chưa có lệnh nào ghi dữ liệu cần",
+    "no_events": "có nguồn, chưa có sự kiện",
+    "window_short": "dữ liệu chưa phủ đủ cửa sổ",
+    "human_only": "phê duyệt của người, máy không đo",
+}
+NO_SOURCE_TEXT = {
+    "fast_lane_clean_merges": "sổ lát chưa ghi làn của PR",
+    "weeks_at_l2": "chưa có lịch sử mức đã khai",
+    "privilege_violation": "chưa có nguồn ghi vi phạm phân quyền",
+}
+Measured = tuple[Any, Any, str]  # (giá trị, ngưỡng, mã lý do khi giá trị null)
+Run = tuple[str, bool, datetime.datetime | None, datetime.datetime | None]  # (task, xanh?, started, finished)
+
+
+def _runs(base: Path) -> list[Run]:
+    """Dòng hợp lệ của `runs.jsonl` mọi vòng, theo thứ tự ghi (luật đọc `xt.read_runs`: dòng hỏng bị bỏ)."""
+    return [
+        (r["task"], r["exit_code"] == 0, xt._deploy_utc(r.get("started")), xt._deploy_utc(r.get("finished")))
+        for r in xt.read_runs(base)
+    ]
+
+
+def baseline_days(runs: list[Run]) -> tuple[float | None, str]:
+    starts = [s for _, _, s, _ in runs if s is not None]
+    ends = [f for _, _, _, f in runs if f is not None]
+    if not starts or not ends:
+        return None, "no_events"
+    return round(max(0.0, (max(ends) - min(starts)) / DAY), 2), ""
+
+
+def first_pass_window(runs: list[Run], now: datetime.datetime) -> tuple[float | None, str]:
+    """Như `loop_stats` (xanh ở lượt đầu) nhưng chỉ task có lượt Gate đầu trong 28 ngày trước `now`."""
+    starts = [s for _, _, s, _ in runs if s is not None]
+    if not starts:
+        return None, "no_events"
+    if now - min(starts) < RECENT_DAYS * DAY:
+        return None, "window_short"
+    first: dict[str, tuple[datetime.datetime | None, bool]] = {}
+    for task, green, started, _ in runs:
+        first.setdefault(task, (started, green))
+    lo = now - RECENT_DAYS * DAY
+    window = [green for started, green in first.values() if started is not None and lo <= started <= now]
+    if not window:
+        return None, "no_events"
+    return round(sum(window) / len(window), 3), ""
+
+
+def _event_times(events: list[Doc], kind: str) -> dict[str, datetime.datetime]:
+    """{ref: thời điểm sớm nhất} của một loại sự kiện sổ lát."""
+    pairs = [(ev["ref"], datetime.datetime.fromisoformat(ev["at"])) for ev in events if ev["kind"] == kind]
+    return dict(sorted(pairs, key=lambda p: p[1], reverse=True))  # muộn trước: bản sớm nhất ghi đè sau cùng
+
+
+def escaped_vs_baseline(events: list[Doc], now: datetime.datetime) -> Measured:
+    """Lỗi lọt (`escaped_after_merge`: sự cố trỏ PR trong 14 ngày sau merge) của PR merge trong 28 ngày gần nhất, so
+    trung bình mỗi 28 ngày của 56 ngày trước đó. PR trong cửa sổ gần nhất chưa qua 14 ngày → `window_short`."""
+    merged = _event_times(events, "merged")
+    if not merged:
+        return None, None, "no_events"
+    recent_lo, base_lo, window = (
+        now - RECENT_DAYS * DAY,
+        now - (RECENT_DAYS + BASELINE_DAYS) * DAY,
+        ESCAPE_WINDOW_DAYS * DAY,
+    )
+    if any(recent_lo < at and at + window > now for at in merged.values()):
+        return None, None, "window_short"
+    hits = [
+        merged[pr]
+        for ev in events
+        if ev["kind"] == "incident"
+        and isinstance(pr := ev["data"].get("introduced_by"), str)
+        and pr in merged
+        and merged[pr] <= datetime.datetime.fromisoformat(ev["at"]) <= merged[pr] + window
+    ]
+    recent = sum(recent_lo < at <= now for at in hits)
+    baseline = sum(base_lo < at <= recent_lo for at in hits) / (BASELINE_DAYS / RECENT_DAYS)
+    return recent, round(baseline, 4), ""
+
+
+def change_failure(receipts: list[Doc], now: datetime.datetime) -> Measured:
+    """`rollback_rate` của production trong 28 ngày so với 56 ngày trước đó, theo `finished` của receipt."""
+    recent_lo, base_lo = now - RECENT_DAYS * DAY, now - (RECENT_DAYS + BASELINE_DAYS) * DAY
+    prod = [
+        (at, r["result"] == "rolled_back")
+        for r in receipts
+        if r["env"] in PRODUCTION_ENVS and (at := xt._deploy_utc(r["finished"])) is not None
+    ]
+    recent = [rolled for at, rolled in prod if recent_lo < at <= now]
+    baseline = [rolled for at, rolled in prod if base_lo < at <= recent_lo]
+    if not recent:
+        return None, None, "no_events"
+    if not baseline:
+        return None, None, "window_short"
+    return round(sum(recent) / len(recent), 4), round(sum(baseline) / len(baseline), 4), ""
+
+
+def intervention_rate(state: Doc, runs: list[Run], now: datetime.datetime) -> tuple[float | None, str]:
+    """Việc chờ người đã gỡ (`resolved[]`) / task có lượt Gate, cùng trong 28 ngày trước `now`."""
+    lo = now - RECENT_DAYS * DAY
+    tasks = {task for task, _, started, _ in runs if started is not None and lo <= started <= now}
+    if not tasks:
+        return None, "no_events"
+    resolved = [
+        item
+        for item in xt._interventions(state, "resolved")
+        if (at := xt._deploy_utc(item.get("at"))) is not None and lo <= at <= now
+    ]
+    return round(len(resolved) / len(tasks), 4), ""
+
+
+def escaped_two_weeks(events: list[Doc], now: datetime.datetime) -> Measured:
+    """Đường lùi: số sự cố ở tuần ít hơn trong hai tuần (7 ngày cuộn) gần nhất so trung bình tuần của baseline. Mọi sự cố
+    ghi ở sổ lát đều tính, theo thời điểm ghi (`incident check` chưa ghi được PR gây lỗi)."""
+    if not events:
+        return None, None, "no_events"
+    times = list(_event_times(events, "incident").values())
+    weeks = [sum(now - (n + 1) * 7 * DAY < at <= now - n * 7 * DAY for at in times) for n in (0, 1)]
+    base_lo, base_hi = now - (RECENT_DAYS + BASELINE_DAYS) * DAY, now - RECENT_DAYS * DAY
+    baseline = sum(base_lo < at <= base_hi for at in times) / (BASELINE_DAYS / 7)
+    return min(weeks), round(baseline, 4), ""
+
+
+def _fixed(measured: tuple[Any, str], threshold: Any) -> Measured:
+    return measured[0], threshold, measured[1]
+
+
+def _check(level: str, cid: str, op: str, measured: Measured) -> Doc:
+    value, threshold, reason = measured
+    ok = None if value is None else value >= threshold if op == ">=" else value <= threshold
+    return {
+        "level": level,
+        "id": cid,
+        "value": value,
+        "op": op,
+        "threshold": threshold,
+        "ok": ok,
+        "reason": reason or None,
+    }
+
+
+def _rollback_check(cid: str, measured: Measured) -> Doc:
+    value, threshold, reason = measured
+    hit = None if value is None else value > threshold
+    return {"id": cid, "value": value, "op": ">", "threshold": threshold, "triggered": hit, "reason": reason or None}
+
+
+def declared_level(base: Path) -> tuple[str | None, list[str]]:
+    """Mức khai trong `xt.yaml` (`merge_autonomy_level` ở HEAD: thấp hơn giữa cây làm việc và bản đã commit)."""
+    if xt._committed_xt_text(base, "HEAD") is None:
+        return None, ["declared: không đọc được xt.yaml đã commit ở HEAD"]
+    level, notes = xt.merge_autonomy_level(base, "HEAD")
+    return f"L{level}", [f"declared: {note}" for note in notes]
+
+
+def autonomy(base: Path, as_of: str, state: Doc, receipts: list[Doc], history: list[Path], solo: bool) -> Doc:
+    """Khối `autonomy` (SPEC §5.2–5.3): mức khai, mức đủ bằng chứng, từng check; số null kèm lý do, không tính là đạt."""
+    now = datetime.datetime.fromisoformat(as_of)
+    runs = _runs(base)
+    events = merged_events(base, history)[0]
+    no_source: tuple[Any, str] = (None, "no_source")
+    checks = [
+        _check("L1", "baseline_days", ">=", _fixed(baseline_days(runs), BASELINE_DAYS)),
+        _check("L1", "first_pass_rate_28d", ">=", _fixed(first_pass_window(runs, now), 0.70)),
+        _check("L1", "escaped_vs_baseline", "<=", escaped_vs_baseline(events, now)),
+        _check("L2", "fast_lane_clean_merges", ">=", _fixed(no_source, FAST_LANE_MERGES[solo])),
+        _check("L3", "weeks_at_l2", ">=", _fixed(no_source, 8)),
+        _check("L3", "change_failure_vs_baseline", "<=", change_failure(receipts, now)),
+        _check("L3", "intervention_rate", "<=", _fixed(intervention_rate(state, runs, now), 0.15)),
+        _check("L4", "governance_approval", "==", (None, True, "human_only")),
+    ]
+    rollback = [
+        _rollback_check("escaped_two_weeks", escaped_two_weeks(events, now)),
+        _rollback_check("privilege_violation", (None, None, "no_source")),
+    ]
+    hits = [c["triggered"] for c in rollback]
+    triggered = True if True in hits else None if all(h is None for h in hits) else False
+    passed = itertools.takewhile(lambda n: all(c["ok"] is True for c in checks if c["level"] == f"L{n}"), range(1, 5))
+    declared, notes = declared_level(base)
+    return {
+        "schema": AUTONOMY_SCHEMA,
+        "advisory": True,
+        "declared": declared,
+        "eligible": f"L{max(0, len(list(passed)) - (triggered is True))}",
+        "as_of": as_of,
+        "checks": checks,
+        "rollback": {"triggered": triggered, "checks": rollback},
+        "missing": notes
+        + [
+            f"{c['id']}: {NO_SOURCE_TEXT.get(c['id']) or REASON_TEXT[c['reason']]}"
+            for c in checks + rollback
+            if c["value"] is None
+        ],
+    }
+
+
+def autonomy_line(doc: Doc) -> str:
+    """Một dòng chữ (SPEC §5.4); chỉ mã mức và `id` của check — không nhúng giá trị đọc từ tệp."""
+    missing = ", ".join(c["id"] for c in doc["checks"] if c["ok"] is None) or "không"
+    declared = doc["declared"] or "chưa đọc được"
+    return f"Tự chủ (tư vấn): khai {declared} · đủ bằng chứng cho {doc['eligible']} · thiếu: {missing}"
+
+
 def report(base: Path, args: argparse.Namespace) -> Doc:
     if not base.is_dir():
         raise ValueError(f"Thư mục dự án không tồn tại: {base}")
@@ -615,6 +826,14 @@ def report(base: Path, args: argparse.Namespace) -> Doc:
             **ledger,
             "optimization": opt,
         },
+        "autonomy": autonomy(
+            base,
+            as_of,
+            state or {},
+            log["events"],
+            getattr(args, "slice_history", None) or [],
+            getattr(args, "solo", False),
+        ),
         "coverage": {
             "loop": f".autopilot/runs.jsonl: {samples} lượt Gate hợp lệ còn giữ trên checkout",
             "deploy": f"{xt.DEPLOY_LEDGER}: {len(log['events'])} receipt còn giữ",
@@ -636,6 +855,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--slice-history", type=Path, action="append", help="Tệp lịch sử sổ lát đã xuất, đọc cùng sổ cục bộ (lặp được)"
     )
+    parser.add_argument("--solo", action="store_true", help="Đội một người: ngưỡng merge làn nhanh của mức L2 là 60")
     output = parser.add_mutually_exclusive_group()
     output.add_argument("--json", action="store_true")
     output.add_argument("--github-summary", action="store_true", help="Markdown tóm tắt ra stdout cho GitHub Actions")
@@ -665,6 +885,7 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print(f"{out['next']['action']} ({out['next']['owner']}) — {out['next']['reason']}")
         print(f"Gate: {out['metrics']['gate_runs']} lượt ghi nhận. Xem số đo và phạm vi dữ liệu bằng --json.")
+        print(autonomy_line(out["autonomy"]))
     return 0
 
 
@@ -694,6 +915,7 @@ def github_summary(out: Doc) -> str:
         "### Tiến độ sản phẩm\n\n| Giai đoạn | Bước kế | Phụ trách | Lượt Gate ghi nhận | Gate đỏ |\n"
         "|---|---|---|---|---|\n"
         f"| {count(stage)} | `{token(action)}` | `{token(owner)}` | {count(metrics['gate_runs'])} | {count(metrics['failed_gate_runs'])} |"
+        f"\n\n{autonomy_line(out['autonomy'])}"
     )
 
 
