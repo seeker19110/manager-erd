@@ -1,6 +1,6 @@
 """Workflow mẫu cho dự án đích (`framework/templates/ci.yml`, `secret-scan.yml` — `install.py --with-github` chép vào
-`.github/workflows/`) và các task CI của `dev-task.sh`: không phụ thuộc stack, 3 job `gate` · `e2e` · `quality` tổng hợp
-(ADR-0039, WF-CI-001, WF-CI-024, WF-CI-025), qua được `xt.py ci-check`."""
+`.github/workflows/`) và các task CI của `dev-task.sh`: không phụ thuộc stack, 4 job `gate` · `coverage` · `e2e` ·
+`quality` tổng hợp (ADR-0039, ADR-0123, WF-CI-001, WF-CI-024, WF-CI-025), qua được `xt.py ci-check`."""
 
 from __future__ import annotations
 
@@ -57,28 +57,30 @@ def step_index(body: str, run: str) -> int:
 
 
 class CiTemplateTest(unittest.TestCase):
-    """ADR-0039: mẫu CI dự án đích còn đúng 3 job — `gate` · `e2e` · `quality` (gom, kèm bước protection-guard)."""
+    """ADR-0039, ADR-0123: mẫu CI dự án đích có đúng 4 job — `gate` · `coverage` · `e2e` · `quality` (gom, kèm bước
+    protection-guard)."""
 
     def setUp(self):
         self.text = CI.read_text(encoding="utf-8")
         self.jobs: Dict[str, str] = ci_jobs(self.text)
 
-    def test_three_jobs_and_check_names(self):
-        self.assertEqual(list(self.jobs), ["gate", "e2e", "quality"])
+    def test_four_jobs_and_check_names(self):
+        self.assertEqual(list(self.jobs), ["gate", "coverage", "e2e", "quality"])
         # Gate của T-1851 đếm dòng `  khoá:` thụt 2 — `on:` viết dạng flow để chỉ job khớp.
-        self.assertEqual(len(re.findall(r"(?m)^  [a-z0-9-]*:$", self.text)), 3)
+        self.assertEqual(len(re.findall(r"(?m)^  [a-z0-9-]*:$", self.text)), 4)
         self.assertNotIn("deploy", self.text)  # CD không thuộc mẫu (D-117)
-        for gone in ("build", "typecheck", "lint", "test", "coverage", "checks", "protection-guard", "test-plan"):
+        for gone in ("build", "typecheck", "lint", "test", "checks", "protection-guard", "test-plan"):
             with self.subTest(job=gone):
                 self.assertNotIn(gone, self.jobs)
                 self.assertNotRegex(self.text, rf"(?m)^  {re.escape(gone)}:")
         self.assertEqual(job_key(self.jobs["gate"], "name"), "gate")
+        self.assertEqual(job_key(self.jobs["coverage"], "name"), "coverage")
         self.assertEqual(job_key(self.jobs["quality"], "name"), "quality")  # tên check = khoá job (khớp ruleset)
         self.assertEqual(job_key(self.jobs["e2e"], "name"), "e2e ${{ matrix.shard }}/${{ strategy.job-total }}")
 
     def test_quality_aggregates_every_job_always(self):
         q = self.jobs["quality"]
-        self.assertEqual(flow_list(job_key(q, "needs")), ["gate", "e2e"])
+        self.assertEqual(flow_list(job_key(q, "needs")), ["gate", "coverage", "e2e"])
         self.assertEqual(set(flow_list(job_key(q, "needs"))), set(self.jobs) - {"quality"})  # mọi job khác là job con
         cond = job_key(q, "if")
         self.assertIn("always()", cond)
@@ -88,7 +90,7 @@ class CiTemplateTest(unittest.TestCase):
         agg = q.index("- name: Mọi job con phải `success`")
         self.assertGreater(agg, q.index("protection-guard — ruleset trên nhánh"))
         self.assertIn("if: ${{ always() }}", q[agg:])
-        for name in ("gate", "e2e"):
+        for name in ("gate", "coverage", "e2e"):
             self.assertEqual(job_key(self.jobs[name], "needs"), "")  # job con chạy cùng lúc, không chờ nhau
             self.assertEqual(job_key(self.jobs[name], "if"), "")  # job bị điều kiện bỏ qua = `skipped` → `quality` đỏ
 
@@ -96,6 +98,10 @@ class CiTemplateTest(unittest.TestCase):
         code = heredoc_python(self.jobs["quality"])
         for results, rc in (
             ({"gate": {"result": "success"}, "e2e": {"result": "success"}}, 0),
+            ({"gate": {"result": "success"}, "coverage": {"result": "success"}, "e2e": {"result": "success"}}, 0),
+            ({"gate": {"result": "success"}, "coverage": {"result": "failure"}, "e2e": {"result": "success"}}, 1),
+            ({"gate": {"result": "success"}, "coverage": {"result": "cancelled"}, "e2e": {"result": "success"}}, 1),
+            ({"gate": {"result": "success"}, "coverage": {"result": "skipped"}, "e2e": {"result": "success"}}, 1),
             ({"gate": {"result": "success"}, "e2e": {"result": "skipped"}}, 1),
             ({"gate": {"result": "cancelled"}}, 1),
             ({"gate": {"result": "failure"}, "e2e": {"result": "success"}}, 1),
@@ -116,7 +122,7 @@ class CiTemplateTest(unittest.TestCase):
             step_index(body, f"{DEV_TASK} require lint test"),
             body.index(SETUP),
             body.index(f"{DEV_TASK} gate-par || gate_status=$?"),
-            step_index(body, f"'{FRAMEWORK_CLI} floor --run --skip e2e'"),  # AUD-XFEAT-020
+            step_index(body, f"'{FRAMEWORK_CLI} floor --run --skip e2e --skip coverage'"),  # AUD-XFEAT-020, ADR-0123
             step_index(body, f"'{FRAMEWORK_CLI} doctor'"),
             step_index(body, f"'{FRAMEWORK_CLI} ci-check'"),
         ]
@@ -131,7 +137,7 @@ class CiTemplateTest(unittest.TestCase):
         self.assertNotRegex(code, r"\b(npm|pip|pytest|go test|cargo|ruff|setup-(node|go))\b")
 
     def test_framework_runtime_keeps_application_path(self):
-        for job in ("gate", "e2e"):
+        for job in ("gate", "coverage", "e2e"):
             with self.subTest(job=job):
                 body = self.jobs[job]
                 self.assertIn("update-environment: false", body)
@@ -241,6 +247,68 @@ class CiTemplateTest(unittest.TestCase):
                     )
                     self.assertEqual(r.returncode, rc, r.stdout + r.stderr)
 
+    def test_coverage_job_has_own_ceiling_and_runs_only_the_coverage_floor(self):
+        """ADR-0123: `coverage` chạy song song `gate` với trần riêng; `setup` và lệnh chỉ chạy khi `floor` còn phải chạy
+        khoá `coverage`; lệnh chạy bỏ mọi khoá sàn khác của kế hoạch."""
+        body = self.jobs["coverage"]
+        self.assertEqual(job_key(body, "timeout-minutes"), "40")
+        self.assertGreater(int(job_key(body, "timeout-minutes")), int(job_key(self.jobs["gate"], "timeout-minutes")))
+        self.assertGreater(40 * 60, xt._record_timeout() or 0)  # trần job > trần một lệnh sàn (XT_RECORD_TIMEOUT)
+        self.assertLess(body.index("id: plan"), body.index(SETUP))
+        self.assertIn("- if: steps.plan.outputs.run == 'true'\n        name: setup", body)
+        self.assertIn("(đỏ → bước đỏ)\n        if: steps.plan.outputs.run == 'true'\n", body)
+        self.assertEqual(body.count('scripts/xt.py floor --run "${skip[@]}"\n'), 1)
+        self.assertNotIn("--skip coverage", body)
+
+    @unittest.skipIf(shutil.which("bash") is None, "cần bash")
+    def test_coverage_plan_and_run_steps(self):
+        """Chạy thật hai bước với `xt.py` giả: kế hoạch rỗng (S, pha build, khoá rỗng) hoặc `coverage` trùng `test` → không
+        chạy; `coverage` riêng → chạy `floor --run` bỏ mọi khoá khác; kế hoạch hỏng hay lệnh đỏ → bước đỏ."""
+        body = self.jobs["coverage"]
+        plan_step = step_run(body, "coverage-plan")
+        run_step = step_run(body, "Sàn `coverage`")
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        fake = root / ".xtemplates/scripts/xt.py"
+        fake.parent.mkdir(parents=True)
+        fake.write_text(
+            "import json, os, sys\n"
+            "if sys.argv[1:] == ['floor', '--json']:\n"
+            "    print(json.dumps({'plan': json.loads(os.environ['PLAN']), 'exit': 0}))\n"
+            "    sys.exit(0)\n"
+            "assert sys.argv[1:3] == ['floor', '--run'], sys.argv\n"
+            "with open('args', 'w') as f:\n"
+            "    f.write(' '.join(sys.argv[3:]))\n"
+            "sys.exit(int(os.environ.get('RC', '0')))\n"
+        )
+        output = root / "output"
+        env = dict(os.environ, XT_FRAMEWORK_PYTHON=sys.executable, GITHUB_OUTPUT=str(output))
+
+        def plan(rows: object) -> str:
+            output.write_text("")
+            r = subprocess.run(["bash", "-c", plan_step], cwd=root, env={**env, "PLAN": json.dumps(rows)})
+            self.assertEqual(r.returncode, 0)
+            return output.read_text()
+
+        own = ["coverage", "pytest --cov --cov-fail-under=90", ""]
+        self.assertEqual(plan([]), "run=false\nskip=\n")
+        self.assertEqual(plan([["coverage", "pytest", "trùng `test` của gate"]]), "run=false\nskip=\n")
+        self.assertEqual(plan([["format_check", "ruff format --check .", ""]]), "run=false\nskip=format_check\n")
+        self.assertEqual(
+            plan([["typecheck", "mypy", ""], own, ["format_check", "x", ""], ["e2e", "y", ""]]),
+            "run=true\nskip=e2e format_check typecheck\n",
+        )
+        r = subprocess.run(["bash", "-c", plan_step], cwd=root, env={**env, "PLAN": "{"}, capture_output=True)
+        self.assertNotEqual(r.returncode, 0)  # kế hoạch hỏng → bước đỏ, không lặng lẽ bỏ qua
+
+        def run(skip: str, rc: str = "0") -> int:
+            return subprocess.run(["bash", "-c", run_step], cwd=root, env={**env, "SKIP": skip, "RC": rc}).returncode
+
+        self.assertEqual(run("e2e format_check typecheck"), 0)
+        self.assertEqual((root / "args").read_text(), "--skip e2e --skip format_check --skip typecheck")
+        self.assertEqual(run(""), 0)
+        self.assertEqual((root / "args").read_text(), "")
+        self.assertEqual(run("", rc="1"), 1)
+
     def test_e2e_single_shard_mode_driven(self):
         e2e = self.jobs["e2e"]
         self.assertEqual(matrix_shards(e2e), ["1"])
@@ -302,13 +370,15 @@ class CiTemplateTest(unittest.TestCase):
 
     def test_project_toolchain_is_optional_and_only_runs_on_an_active_e2e_shard(self):
         local_action = "uses: ./.github/actions/xt-ci-tools"
-        for name in ("gate", "e2e"):
+        for name in ("gate", "coverage", "e2e"):
             body = self.jobs[name]
             self.assertEqual(body.count(local_action), 1)
             start = body.index("      - name: Toolchain của dự án")
             step = body[start : body.index(local_action, start)]
             self.assertIn("hashFiles('.github/actions/xt-ci-tools/action.yml') != ''", step)
             self.assertLess(body.index(local_action), body.index(SETUP))
+            if name == "coverage":
+                self.assertIn("steps.plan.outputs.run == 'true'", step)
             if name == "e2e":
                 self.assertIn("steps.mode.outputs.mode == 'shard'", step)
                 self.assertIn("steps.mode.outputs.mode == 'whole' && matrix.shard == 1", step)

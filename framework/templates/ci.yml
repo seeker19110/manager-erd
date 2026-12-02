@@ -4,8 +4,8 @@
 # Toolchain và phụ thuộc của ứng dụng do dự án khai ở khoá `setup:` của xt.yaml.
 # Tối thiểu số job, song song tối đa trong số đó (ADR-0039, D-128, WF-CI-025): `gate` (một lần cài phụ thuộc,
 # `dev-task.sh gate-par` = typecheck ∥ lint ∥ build → test kèm coverage chạy nền cùng lúc TRONG job, rồi kiểm quy trình) ·
-# `e2e` (job dài) — hai job không `needs`, bắt đầu cùng lúc · `quality` (TỔNG HỢP với `if: always()`, WF-CI-001, kèm bước
-# protection-guard). Các repo cùng tài khoản dùng chung trần job đồng thời: job ngắn tách riêng làm job dài xếp hàng chờ
+# `coverage` (khoá sàn `coverage` của xt.yaml khi nó khác `test`, trần riêng — ADR-0123) · `e2e` (job dài) — ba job không
+# `needs`, bắt đầu cùng lúc · `quality` (TỔNG HỢP với `if: always()`, WF-CI-001, kèm bước protection-guard). Các repo cùng tài khoản dùng chung trần job đồng thời: job ngắn tách riêng làm job dài xếp hàng chờ
 # runner — không tách lại build/typecheck/lint/test thành job riêng.
 # Ruleset mẫu (D-116, D-117, D-122) chỉ đòi 2 check: `quality`, `gitleaks` (secret-scan.yml), không đòi "up to date" — PR
 # merge song song, lỗi kết hợp hai PR bị CI trên `main` bắt (merge của steward: `push` khi có `XT_STEWARD_TOKEN`,
@@ -82,11 +82,11 @@ jobs:
             echo 'flow_error=true' >> "$GITHUB_OUTPUT"
           fi
           exit "$gate_status"
-      # Sàn M/L (LOOP-HARNESS-023): khoá sàn khai riêng trong xt.yaml (`format_check`, `coverage`, kiểm kiểu theo stack) —
-      # trước chỉ `loop verify` chạy nên CI xanh khi sàn đỏ (AUD-XFEAT-020). Lệnh trùng lệnh của gate-par bỏ qua; `e2e` có
-      # job riêng; quy mô S/không blueprint → không áp; khoá thiếu chỉ cảnh báo (như doctor).
+      # Sàn M/L (LOOP-HARNESS-023): khoá sàn khai riêng trong xt.yaml (`format_check`, kiểm kiểu theo stack) — trước chỉ
+      # `loop verify` chạy nên CI xanh khi sàn đỏ (AUD-XFEAT-020). Lệnh trùng lệnh của gate-par bỏ qua; `e2e` và `coverage`
+      # có job riêng; quy mô S/không blueprint → không áp; khoá thiếu chỉ cảnh báo (như doctor).
       - name: Sàn Gate M/L — `xt.py floor --run` (khoá sàn đã khai đỏ → bước đỏ)
-        run: '"$XT_FRAMEWORK_PYTHON" .xtemplates/scripts/xt.py floor --run --skip e2e'
+        run: '"$XT_FRAMEWORK_PYTHON" .xtemplates/scripts/xt.py floor --run --skip e2e --skip coverage'
       - name: Công cụ quy trình còn nguyên — `xt.py doctor` (đỏ khi có lỗi; cảnh báo không chặn)
         run: '"$XT_FRAMEWORK_PYTHON" .xtemplates/scripts/xt.py doctor'
       - name: Workflow (ghim SHA, quyền, timeout, secret trên PR) + cấu hình xt.yaml — `xt.py ci-check`
@@ -113,6 +113,54 @@ jobs:
           if [[ -f docs/autopilot/STAGE.json && -f .xtemplates/scripts/xt_flow.py ]]; then
             "$XT_FRAMEWORK_PYTHON" .xtemplates/scripts/xt_flow.py --github-summary >> "$GITHUB_STEP_SUMMARY"
           fi
+
+  # Sàn `coverage` (LOOP-HARNESS-023, ADR-0123): chạy CÙNG LÚC với `gate`, không `needs`, không `if` cấp job (job bị bỏ qua
+  # = `skipped` → `quality` đỏ). Chỉ chạy khoá `coverage` khi `floor` còn phải chạy nó (M/L, pha harden, khác lệnh `test`
+  # mà gate-par đã chạy); không thì bỏ qua cài đặt, xanh — như bước sàn trong `gate` trước đây. Trần 40 phút = trần một lệnh
+  # sàn (`XT_RECORD_TIMEOUT`, mặc định 1800 giây) + ~10 phút checkout/toolchain/`setup`.
+  coverage:
+    name: coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: framework-python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15.2"
+          update-environment: false
+      - name: Runtime công cụ quy trình
+        env:
+          FRAMEWORK_PYTHON: ${{ steps.framework-python.outputs.python-path }}
+        run: printf 'XT_FRAMEWORK_PYTHON=%s\n' "$FRAMEWORK_PYTHON" >> "$GITHUB_ENV"
+      - name: coverage-plan — khoá sàn `coverage` có phải chạy không (`xt.py floor --json`)
+        id: plan
+        run: |
+          set -euo pipefail
+          plan="$("$XT_FRAMEWORK_PYTHON" .xtemplates/scripts/xt.py floor --json)"
+          "$XT_FRAMEWORK_PYTHON" - "$plan" >> "$GITHUB_OUTPUT" <<'PY'
+          import json, sys
+          plan = json.loads(sys.argv[1])["plan"]
+          print("run=" + ("true" if any(key == "coverage" and not why for key, _, why in plan) else "false"))
+          print("skip=" + " ".join(sorted({key for key, _, _ in plan} - {"coverage"})))
+          PY
+      - name: Toolchain của dự án
+        if: steps.plan.outputs.run == 'true' && hashFiles('.github/actions/xt-ci-tools/action.yml') != ''
+        uses: ./.github/actions/xt-ci-tools
+      - if: steps.plan.outputs.run == 'true'
+        name: setup — khoá `setup:` của xt.yaml (vắng = bỏ qua)
+        run: bash .xtemplates/scripts/dev-task.sh setup
+      - name: Sàn `coverage` — `xt.py floor --run` chỉ khoá `coverage` (đỏ → bước đỏ)
+        if: steps.plan.outputs.run == 'true'
+        env:
+          SKIP: ${{ steps.plan.outputs.skip }}
+        run: |
+          set -euo pipefail
+          skip=()
+          for key in $SKIP; do skip+=(--skip "$key"); done
+          "$XT_FRAMEWORK_PYTHON" .xtemplates/scripts/xt.py floor --run "${skip[@]}"
 
   # E2E (QA-E2E-001, QA-E2E-029): chạy CÙNG LÚC với `gate`, không `needs` — lệnh `e2e` tự build và phục vụ (vd `webServer`
   # của Playwright). `e2e-mode`: `off` (chưa khai `e2e`) → bỏ qua; `shard` (lệnh dùng $XT_SHARD, vd
@@ -178,7 +226,7 @@ jobs:
   # `rules/branches` chỉ cần quyền đọc metadata mà GITHUB_TOKEN luôn có — `contents: read` của workflow là đủ.
   quality:
     name: quality
-    needs: [gate, e2e]
+    needs: [gate, coverage, e2e]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
