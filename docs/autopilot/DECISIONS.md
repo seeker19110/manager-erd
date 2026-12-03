@@ -1786,3 +1786,10 @@
 - Chọn: Chặt theo §2.2: chặn cả CHANGELOG.md, BLUEPRINT*.md toàn tệp, loop decide, changelog compile; trùng tên = trùng khi bỏ khác hoa/thường và dạng Unicode
 - Lý do (tiêu chí chất lượng cuối): Cách hiểu chặt hơn của §2.2; nới sau dễ hơn thu hẹp
 - Đường lùi: Bớt mục trong danh sách chặn ở scripts/xt_parallel.py
+
+### D-710 · 2026-12-03T05:31:06+00:00 · Lịch sử chạy gate/test/CI và commit lưu bền ở đâu để làm dữ liệu tối ưu (bổ sung D-681: manifest baseline đã giữ trong git, trace thô không)?
+
+- Phương án: (1) Chỉ git và manifest baseline như hiện nay (không ghi từng lần chạy) · (2) Ghi mỗi lần chạy gate/test-weights vào sổ nối thêm cục bộ (gitignore), có lệnh xuất theo tháng vào research/data/history/ để commit, và lệnh nhập lịch sử CI từ gh; mọi trường qua redact, host chỉ ghi lớp máy · (3) Commit thẳng mỗi lần chạy vào repo
+- Chọn: Ghi mỗi lần chạy gate/test-weights vào sổ nối thêm cục bộ (gitignore), có lệnh xuất theo tháng vào research/data/history/ để commit, và lệnh nhập lịch sử CI từ gh; mọi trường qua redact, host chỉ ghi lớp máy
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí (1) đúng và an toàn: redact, không hostname/đường dẫn/argv thô; (2) đường lùi: sổ cục bộ xoá được, shard đã commit xoá bằng commit; (3) bền, đơn giản: nối thêm JSONL stdlib, xuất có chủ đích nên không tạo commit/xung đột mỗi lần gate và không phình repo; so với 1 thì có dữ liệu theo thời gian cho tối ưu, so với 3 thì không nhiễu lịch sử. CI chỉ giữ ngắn hạn nên phải nhập định kỳ. Số tách theo lớp máy (6 CPU khác 20 CPU).
+- Đường lùi: Bỏ móc ghi trong dev-task.sh và xt_history.py, xoá research/data/history/ và sổ cục bộ; D-681 vẫn đủ cho manifest baseline.
