@@ -345,6 +345,7 @@ CWD_RELATIVE: Dict[str, str] = {
     "guard-t5247-bash-nested-worktree-evidence": "wt/.autopilot tương đối → /tmp/wt sau cd /tmp (T-5247)",
     "guard-t5247-bash-nested-worktree-rm": "wt/.autopilot tương đối → /tmp/wt sau cd /tmp (T-5247)",
     "guard-t5250-bash-glob-char-worktree": "w[t]/.autopilot tương đối → /tmp/w[t] sau cd /tmp (T-5250)",
+    "guard-t5250-r1017-nul-truncates-evidence": ".autopilot tương đối → /tmp/.autopilot sau cd /tmp (T-5250)",
 }
 
 

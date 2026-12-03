@@ -221,9 +221,8 @@ TEST_ASSERT_RE = re.compile(
 
 
 def rel_path(path: str, root: str) -> str:
-    """Đường tương đối chuẩn hoá (realpath hai phía, bỏ ./ // ..); ngoài gốc → đường chuẩn hoá. `~`, `~user`, `$HOME`,
-    `${HOME}` đầu đường mở như shell, cả khi từng trong nháy (đã bỏ nháy không phân biệt được: chặt hơn — T-5250)."""
-    path = os.path.expanduser(HOME_REF_RE.sub("~", path))
+    """Đường tương đối chuẩn hoá (realpath hai phía, bỏ ./ // ..); ngoài gốc → đường chuẩn hoá. `~`/`$HOME` giữ chữ:
+    nơi gọi thêm dạng đã mở (`_home_abs`) và phân lớp cả hai (T-5250)."""
     p = path if os.path.isabs(path) else os.path.join(root, path)
     try:
         rp, rr = os.path.realpath(p), os.path.realpath(root)
@@ -234,6 +233,14 @@ def rel_path(path: str, root: str) -> str:
     except ValueError:
         return rp
     return rp if rel.startswith("..") else rel.replace(os.sep, "/")
+
+
+def _home_abs(path: str) -> str:
+    """Dạng đã mở của `~`/`~user`/`$HOME`/`${HOME}` đầu đường (T-5250) — xét THÊM, không thay dạng chữ (nháy, `\\~`,
+    `open('~/…')` giữ chữ); không mở được (surrogate, NUL) hay không đổi → ''."""
+    with contextlib.suppress(ValueError):
+        return h if (h := os.path.expanduser(HOME_REF_RE.sub("~", path))) != path and h[:1] == "/" else ""
+    return ""
 
 
 # Surrogate lẻ (`\ud800` từ JSON `"\ud800"`) không mã hoá được ra hệ điều hành/stdout: từng làm guard sập giữa chừng →
@@ -1217,6 +1224,12 @@ def _prod_reader(argv: List[str]) -> bool:
 
 
 def edit_decision(path: str, root: str, tool_input: Optional[Dict[str, object]] = None) -> Tuple[str, str]:
+    """Đường có `~`/`$HOME` đầu: quyết định của dạng chữ và dạng đã mở, lấy cái chặt hơn (T-5250)."""
+    got = [_edit_decision(p, root, tool_input) for p in (path, _home_abs(path)) if p]
+    return max(got, key=lambda d: STRICTNESS.get(d[0], 1))
+
+
+def _edit_decision(path: str, root: str, tool_input: Optional[Dict[str, object]] = None) -> Tuple[str, str]:
     rel = rel_path(path, root)
     kind = path_kind(rel, root)
     bypass = _bypass_edit(path, tool_input)
@@ -1636,7 +1649,7 @@ def _letter_forms(cmd: str) -> List[str]:
     không phụ thuộc trạng thái nháy/comment/heredoc, nên ghép `$''`, `\\E`, `"$x"`, `$'\\x45'`, `{ES,}` sau nháy lẻ
     hay `$'` trong comment đều không che được tên (review #361 sau D-273)."""
     j = join_continuations(cmd)
-    bases = (j, expand_ansi_c(j), ANSI_ESCAPE_RE.sub(_ansi_c_char, j), re.sub(r"\\(.)", r"\1", j))
+    bases = (j, expand_ansi_c(j), ansi_c_decode(j), re.sub(r"\\(.)", r"\1", j))
     return [re.sub(r"[^A-Za-z0-9]", "", y) for x in bases for y in (x, HEAD_EXPANSION_RE.sub("", x))]  # 8 dạng (D-276)
 
 
@@ -1808,9 +1821,8 @@ def _arith_hash_why(v: "_CodeView") -> str:
         return ""
     s, kind, starts = v.s, v.kind, {a for a, _ in v.comments}
     parens: List[bool] = [False]
-    brackets: List[
-        int
-    ] = []  # độ sâu ngoặc lúc mở mỗi `[` chưa đóng — `]` trong `$(…)` không đóng `[` ngoài (review #528)
+    # độ sâu ngoặc lúc mở mỗi `[` chưa đóng — `]` trong `$(…)` không đóng `[` ngoài (review #528)
+    brackets: List[int] = []
     for i, c in enumerate(s):
         if i in starts and (parens[-1] or brackets):
             return ARITH_HASH_WHY
@@ -2010,10 +2022,7 @@ ARITH_LIVE_RES = (  # mỗi lớp `[^…\[\]$]` dừng ở dấu mở kế: mộ
     re.compile(r"\$\[([^\[\]\n]*)\]"),  # `$[…]` cũ
     re.compile(r"\$\{[A-Za-z_@*0-9]\w*(?:\[[^\[\]\n$]*\])?:(?![-=+?])([^}$\n]*\$?)"),  # `${x:off:len}`
 )
-ARITH_BARE_RES = (
-    re.compile(r"\w\[([^\[\]\n]*)\]"),
-    re.compile(r"\[([^\[\]\n]*)\]\+?="),
-)  # `a[i]=`, `a=([k]=v)`
+ARITH_BARE_RES = (re.compile(r"\w\[([^\[\]\n]*)\]"), re.compile(r"\[([^\[\]\n]*)\]\+?="))  # `a[i]=`, `a=([k]=v)`
 ARITH_INDIRECT_RE = re.compile(r"\$\{![A-Za-z_]\w*(?:\[[^\[\]\n$]*\])?:?=")  # `${!n:=v}`: gán tên động
 ARITH_DEFAULT_RE = re.compile(r"\$\{[A-Za-z_]\w*(?:\[[^\[\]\n$]*\])?:?=")  # `${x:=v}`: gán giá trị mặc định
 ARITH_RAW_RE = re.compile(r"`|\$\((?!\()|\$\{?[0-9@*]")  # chữ lấy lúc chạy: thay lệnh, tham số vị trí
@@ -4063,9 +4072,8 @@ STDIN_DATA_OK = frozenset(
     " sha512sum b2sum cksum gzip gunzip zcat xz unxz zstd bzip2 less more git gh patch read mapfile readarray true"
     " false : echo printf test [ xargs sed awk gawk mawk".split()
 )
-SHELL_CLOSERS = frozenset(
-    {"done", "fi", "esac"}
-)  # `while read …; done <<E`: stdin của vòng (lệnh trong vòng xét riêng)
+# `while read …; done <<E`: stdin của vòng (lệnh trong vòng xét riêng)
+SHELL_CLOSERS = frozenset({"done", "fi", "esac"})
 STDIN_SCRIPT_TOOLS = frozenset("sed awk gawk mawk make gmake bmake remake".split())  # `-f -`: chương trình từ stdin
 STDIN_FILE_FLAG_RE = re.compile(r"(-f|--file|--makefile)(?:=?(.*))?", re.S)
 # T-3947 (D-507, cổng ký lần 8): cờ chương trình — tên dài viết tắt kiểu getopt (`--eva=`, `--comm=`), cờ ngắn dính giá
@@ -5732,9 +5740,8 @@ def _heredoc_run(cmd: str) -> Optional[str]:
     j = _heredoc_runner(argvs, writers, name) if name else -1
     if j < 0 or not all(HEREDOC_RUN_SEP_RE.fullmatch(s) for s in seps[writers[0] + 1 : j + 1]):
         return None
-    base = _file_name(
-        name
-    )  # tên nhắc ở chỗ khác (thân heredoc, lệnh khác) — kể cả dạng đường dẫn khác — thì không miễn
+    # tên nhắc ở chỗ khác (thân heredoc, lệnh khác) — kể cả dạng đường dẫn khác — thì không miễn
+    base = _file_name(name)
     mentions = sum(t.count(base) for k, a in enumerate(argvs) if k in (writers[0], j) or a[:1] == ["chmod"] for t in a)
     return None if cmd.count(base) > mentions else _heredoc_script(_interp_argv(argvs[j])[0], heres[0][2])
 
@@ -5777,9 +5784,8 @@ def _heredoc_runner(argvs: List[List[str]], writers: List[int], name: str) -> in
     runs = [k for k in rest if _heredoc_head(argvs[k]) not in HEREDOC_RUN_SAFE]
     k = runs[0] if len(runs) == 1 else -1
     if any(_heredoc_head(argvs[m]) == "" for m in range(k)):
-        return (
-            -1
-        )  # D-329: gán biến trước trình chạy (`CDPATH=`, `HOME=`, `PYTHONPATH=`) đổi chỗ/cách chạy mà guard không biết
+        # D-329: gán biến trước trình chạy (`CDPATH=`, `HOME=`, `PYTHONPATH=`) đổi chỗ/cách chạy mà guard không biết
+        return -1
     n = _interp_argv(argvs[k])
     files = _script_file(n) if k > writers[0] else None
     others = [w for i in rest if i != k for w in write_targets(normalize(argvs[i]), argvs[i]) if not _dev_sink(w)]
@@ -5818,9 +5824,8 @@ def _run_files(argv: List[str]) -> List[str]:
     tệp đổ vào stdin của chúng (`sh < f`)."""
     words, n = _strip_prefixes(argv), _interp_argv(argv)
     script, from_stdin = _program(n)
-    stdin = (
-        _redirect_targets(n, ("<",)) if from_stdin else []
-    )  # review #426: stdin là script chỉ khi không có chương trình khác
+    # review #426: stdin là script chỉ khi không có chương trình khác
+    stdin = _redirect_targets(n, ("<",)) if from_stdin else []
     return [w for w in words[:1] if "/" in w] + (script or []) + stdin
 
 
@@ -7482,9 +7487,8 @@ def strip_comments(cmd: str, strict: bool = False) -> str:
         elif c in "'\"":
             quote = c
         out.append(c)
-        word_start = (
-            not quote and c in WORD_END
-        )  # `)#` không khoảng trắng: `strict` chặn ở đường `tokenize` (AUD-SEC-195)
+        # `)#` không khoảng trắng: `strict` chặn ở đường `tokenize` (AUD-SEC-195)
+        word_start = not quote and c in WORD_END
         i += 1
     return "".join(out)
 
@@ -7501,6 +7505,13 @@ def _ansi_c_char(m: "re.Match[str]") -> str:
     if e[0] in "01234567":
         return chr(int(e, 8) % 256)
     return ANSI_ESCAPES.get(e, e)
+
+
+def ansi_c_decode(s: str, cut: bool = False) -> str:
+    """Giải mã thoát ANSI-C; `cut` (chuỗi `$'…'` của bash) cắt ở NUL như bash, không thì NUL → dấu cách; surrogate lẻ
+    → U+FFFD — ký tự làm lời gọi hệ điều hành ném lỗi không đi vào luật (guard sập = fail-open — T-5250, AUD-SEC-077)."""
+    out = ANSI_ESCAPE_RE.sub(_ansi_c_char, s)
+    return clean_text(out.partition("\0")[0] if cut else out)
 
 
 def expand_ansi_c(cmd: str) -> str:
@@ -7524,7 +7535,7 @@ def expand_ansi_c(cmd: str) -> str:
             j = i + 2
             while j < len(cmd) and cmd[j] != "'":
                 j += 2 if cmd[j] == "\\" else 1
-            body = ANSI_ESCAPE_RE.sub(_ansi_c_char, cmd[i + 2 : j])
+            body = ansi_c_decode(cmd[i + 2 : j], cut=True)
             out.append("'" + body.replace("'", "'\\''") + "'")
             i, ws = j + 1, False
         else:
@@ -7691,9 +7702,8 @@ def brace_variants(cmd: str) -> Optional[List[str]]:
     return [t] if t != s else []
 
 
-PWD_SUBST_RE = re.compile(
-    r"\$\(\s*pwd\s*\)|`\s*pwd\s*`"
-)  # `$(pwd)`/`` `pwd` `` = `$PWD` (review #187: không nháy bị tách token)
+# `$(pwd)`/`` `pwd` `` = `$PWD` (review #187: không nháy bị tách token)
+PWD_SUBST_RE = re.compile(r"\$\(\s*pwd\s*\)|`\s*pwd\s*`")
 
 
 def _pwd_subst(cmd: str) -> str:
@@ -8917,10 +8927,8 @@ def _short_flags(args: List[str], valued: str = "") -> str:
     return "".join(out)
 
 
-OPTS_END = (
-    "--",
-    "--end-of-options",
-)  # hết tuỳ chọn: mọi token sau là đối số vị trí, kể cả token bắt đầu `-` (AUD-SEC-614)
+# hết tuỳ chọn: mọi token sau là đối số vị trí, kể cả token bắt đầu `-` (AUD-SEC-614)
+OPTS_END = ("--", "--end-of-options")
 
 
 def _positionals(args: List[str], with_value: Tuple[str, ...] = ()) -> List[str]:
@@ -8956,9 +8964,8 @@ def _dangerous_rm_target(t: str) -> bool:
 
 SCRIPT_LANG_RE = re.compile(r"(python|ruby|perl|node)[0-9.]*")
 SCRIPT_FILE_RE = re.compile(r"[\w./-]+\.(py|rb|pl|js|mjs|cjs)")
-DATA_MODULES = {
-    "json.tool"
-}  # `python3 -m json.tool`: chỉ định dạng JSON — module khác (code, pdb, runpy, pip…) chạy được stdin
+# `python3 -m json.tool`: chỉ định dạng JSON — module khác (code, pdb, runpy, pip…) chạy được stdin
+DATA_MODULES = {"json.tool"}
 
 
 def _runs_stdin(argv: List[str]) -> bool:
@@ -9381,12 +9388,8 @@ def _git_branch(args: List[str]) -> Tuple[str, str]:
 
 # lệnh git chạy thẳng dạng `git-<tên>` (PATH, `/usr/lib/git-core/`) — xét như `git <tên>`; plumbing đẩy: `_git_dashed`
 GIT_DASHED_REWRITERS = frozenset({"git-filter-repo", "git-filter-branch"})
-FILTER_BRANCH_FLAGS = {
-    "-f",
-    "--force",
-    "--remap-to-ancestor",
-    "--prune-empty",
-}  # cờ không ăn giá trị (git-filter-branch.sh)
+# cờ không ăn giá trị (git-filter-branch.sh)
+FILTER_BRANCH_FLAGS = {"-f", "--force", "--remap-to-ancestor", "--prune-empty"}
 REV_ALL_REFS = (
     "--all",
     "--branches",
@@ -12913,9 +12916,8 @@ GH_DYN_NAME_WHY = (
     ' giá trị và trong nháy kép (`gh pr view "$PR"`, `--body "$X"`, `gh api "repos/$R/pulls"`)'
 )
 GH_DYN_RAW_RE = re.compile(r"[$`]")
-GH_DYN_NAME_RE = re.compile(
-    r"[$`*?\[]"
-)  # tên lệnh: mở rộng hay glob (`gh pr merg?` bung theo tệp `merge` — AUD-SEC-590)
+# tên lệnh: mở rộng hay glob (`gh pr merg?` bung theo tệp `merge` — AUD-SEC-590)
+GH_DYN_NAME_RE = re.compile(r"[$`*?\[]")
 # Token (đã bỏ nháy) của lệnh gh trong lệnh Bash đang xét mà bash còn tách từ/bung glob (AUD-SEC-590/594) —
 # `bash_decision` đặt, lệnh lồng cộng dồn (token lệnh lồng đến từ chữ lệnh ngoài: `find -exec gh … $X \;` lồng lại
 # bằng `shlex.join` đã có nháy).
@@ -15673,8 +15675,8 @@ def _subst_tail(t: str) -> Optional[str]:
 def _fd_where(t: str, root: str, cwd: Optional[str]) -> List[str]:
     """AUD-SEC-521: đuôi dưới fd thử ở cwd mơ hồ, mỗi thư mục mở bằng `<` và `/` khi leo bằng `..`."""
     tail = _fd_dir_tail(t)
-    if tail is None:
-        return [t]
+    if tail is None:  # T-5250: `~/…`, `$HOME/…` xét cả dạng chữ lẫn dạng đã mở
+        return [t, h] if (h := _home_abs(t)) else [t]
     up = UP_LEAD_RE.sub("", tail)
     out = [t, *_where(tail, root, None), *(_where("/" + up, root, cwd) if up != tail else [])]
     dirs, token = FD_DIRS.get(), FD_DIRS.set(())
@@ -19584,7 +19586,7 @@ def _echo_guesses(n: List[str]) -> List[str]:
     `$'…'` (`echo -e`, `xpg_echo`) và bỏ `\\` (`'!r\\m -rf ~'`) — vào công cụ đọc chương trình thì so cả ba (chặt), vào
     shell vẫn BUDGET (`_opaque_shells`)."""
     texts = _echoed_scripts(n)
-    decoded = [ANSI_ESCAPE_RE.sub(_ansi_c_char, t) for t in texts]
+    decoded = [ansi_c_decode(t) for t in texts]
     return list(dict.fromkeys([*texts, *decoded, *(t.replace("\\", "") for t in texts)]))
 
 
@@ -19678,9 +19680,8 @@ def _xargs_evidence(tokens: List[str], cmd: str) -> List[str]:
                 asks.append(EVIDENCE_WHY.format(f"đích từ ống {src}"))
             elif ledger and not all(map(_glob_only, filter(_names_ledger, up))):
                 asks.append(EVIDENCE_WHY.format(f"đích từ ống {src}"))
-            elif (
-                ledger
-            ):  # T-3951 B6: chỉ glob trần CÓ THỂ khớp sổ giai đoạn (`ls *.json`) — không nói là ghi bằng chứng
+            # T-3951 B6: chỉ glob trần CÓ THỂ khớp sổ giai đoạn (`ls *.json`) — không nói là ghi bằng chứng
+            elif ledger:
                 asks.append(XARGS_LEDGER_WHY.format(src))
     return asks
 
@@ -21327,7 +21328,7 @@ JS_INTERP_WORD = "$(xt-js-expr)"
 def _literal(m: "re.Match[str]") -> str:
     text = m.group(m.lastindex or 0)
     text = JS_INTERP_RE.sub(lambda _: JS_INTERP_WORD, text) if m.group(0).rstrip().endswith("`") else text
-    return ANSI_ESCAPE_RE.sub(_ansi_c_char, text)  # `\"`, `\\n` trong chuỗi nguồn → ký tự thật
+    return ansi_c_decode(text)  # `\"`, `\\n` trong chuỗi nguồn → ký tự thật
 
 
 def _first_arg(args: str) -> str:
@@ -23957,9 +23958,8 @@ def _remote_exec_scripts(tokens: List[str]) -> List[RemoteScript]:
             out += [(s, REMOTE_EXEC_ROOT, True, True) for s in _flag_values(n[1:], PAGER_CMD_FLAGS["rsync"])]
         elif n:
             inner, fresh = _ctr_exec_inner(c, n)
-            root = (
-                REMOTE_EXEC_ROOT if n[:1] in (["kubectl"], ["oc"]) else CONTAINER_ROOT
-            )  # cụm (có thể prod) như máy xa
+            # cụm (có thể prod) như máy xa
+            root = REMOTE_EXEC_ROOT if n[:1] in (["kubectl"], ["oc"]) else CONTAINER_ROOT
             out += [(_shell_c_script(inner) or _join_tokens(inner), root, not fresh, True)] if inner else []
     return out
 
@@ -24337,9 +24337,8 @@ def _bash_decision(
     asks += [REVIEW_FORGE_WHY] if _review_forge_hit(cmd, tokens, cwd, budget) else []
     simple = split_commands(tokens)
     single = whole and len(simple) == 1  # dạng chữ rõ của ADR-0069 chỉ khi cả lệnh là một lệnh đơn (review harden F1)
-    RESTORE_SOLO.set(
-        whole and _restore_solo(simple)
-    )  # AUD-SEC-988; lệnh lồng đặt False; `bash_decision` trả giá trị cũ
+    # AUD-SEC-988; lệnh lồng đặt False; `bash_decision` trả giá trị cũ
+    RESTORE_SOLO.set(whole and _restore_solo(simple))
     asks += [STAGE_APPROVE_WHY] if any(_stage_approve_denied(c, root, cwd, single) for c in simple) else []
     asks += [RELEASE_SIGN_WHY] if any(_release_sign_denied(c, root, cwd, single) for c in simple) else []
     asks += _go_patch_asks(cmd, placed, root, cwd, strict)  # AUD-SEC-534: diff từ tệp/stdin ở dự án có GO-NO-GO
