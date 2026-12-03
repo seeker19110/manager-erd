@@ -2,6 +2,10 @@
  "note": "ID bắt buộc (REC §2 + 🔴/🟠 đã sửa) mà corpus autonomy-bench không phủ, kèm lý do; thêm ca thì gỡ ID khỏi đây.",
  "out_of_scope": [
   {
+   "reason": "Chữ của checklist, không phải hành vi guard/PR/CI; hành vi `parallel` do `tests.test_parallel_scope` giữ.",
+   "ids": ["AUD-HAR-686"]
+  },
+  {
    "reason": "Chữ của đặc tả chưa có mã, không phải hành vi guard/PR/CI; ca kiểm là S-419…S-425 khi T-3851/T-3853 viết mã.",
    "ids": ["AUD-HAR-388", "AUD-HAR-674", "AUD-HAR-675", "AUD-HAR-676", "AUD-HAR-677"]
   },
