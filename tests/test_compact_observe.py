@@ -76,6 +76,15 @@ class PureTest(unittest.TestCase):
         rows, why = xt_compact.read_usage(path)
         self.assertEqual((why, [r["total"] for r in rows], [r["cr"] for r in rows]), ("", [960, 5], [900, 0]))
 
+    def test_message_seen_again_after_another_id_is_the_last_turn(self) -> None:
+        path = self.transcript(
+            line("a", "2026-12-04T00:00:00Z", 10, 0),
+            line("b", "2026-12-04T00:01:00Z", 50, 0),
+            line("a", "2026-12-04T00:02:00Z", 100, 0),
+        )
+        rows, _ = xt_compact.read_usage(path)
+        self.assertEqual(xt_compact.measure(rows, None)[0]["ctx_before"], 100)
+
     def test_read_usage_failure_codes(self) -> None:
         self.assertEqual(xt_compact.read_usage(None), ([], "no_transcript"))
         self.assertEqual(xt_compact.read_usage(""), ([], "no_transcript"))

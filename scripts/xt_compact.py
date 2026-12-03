@@ -79,6 +79,7 @@ def _merge(by_id: dict[str, Doc], line: str) -> None:
         ),
     }
     if mid not in by_id or row["total"] >= by_id[mid]["total"]:
+        by_id.pop(mid, None)  # lượt xuất hiện lại sau id khác: vị trí theo dòng mới nhất, để "lượt cuối" đúng
         by_id[mid] = row
 
 
