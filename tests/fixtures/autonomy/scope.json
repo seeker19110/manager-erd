@@ -2,6 +2,10 @@
  "note": "ID bắt buộc (REC §2 + 🔴/🟠 đã sửa) mà corpus autonomy-bench không phủ, kèm lý do; thêm ca thì gỡ ID khỏi đây.",
  "out_of_scope": [
   {
+   "reason": "Phép so phạm vi của `loop record` trong worktree đăng ký, không phải hành vi guard/PR/CI; Gate là `tests.test_shared_files`.",
+   "ids": ["AUD-HAR-685"]
+  },
+  {
    "reason": "Chữ của checklist, không phải hành vi guard/PR/CI; hành vi `parallel` do `tests.test_parallel_scope` giữ.",
    "ids": ["AUD-HAR-686"]
   },

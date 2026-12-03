@@ -1779,3 +1779,10 @@
 - Chọn: Không cắt bản trước khi T-3852 xong
 - Lý do (tiêu chí chất lượng cuối): Ở dự án đích các PR cùng đợt dễ xung đột CHANGELOG và worktree chưa đăng ký chỉ cảnh báo; không phát hành là đường chặt và đảo ngược được
 - Đường lùi: Cắt bản và ghi khoá parallel: off trong CHANGELOG
+
+### D-709 · 2026-12-03T04:47:24+00:00 · T-3852: danh sách bị chặn trong worktree song song và cách hiểu trùng tên mảnh changelog
+
+- Phương án: (1) Chặt theo §2.2: chặn cả CHANGELOG.md, BLUEPRINT*.md toàn tệp, loop decide, changelog compile; trùng tên = trùng khi bỏ khác hoa/thường và dạng Unicode · (2) Chỉ chặn đúng các tệp §2.2 liệt kê từng dấu tick, cho sửa nội dung BLUEPRINT và loop decide
+- Chọn: Chặt theo §2.2: chặn cả CHANGELOG.md, BLUEPRINT*.md toàn tệp, loop decide, changelog compile; trùng tên = trùng khi bỏ khác hoa/thường và dạng Unicode
+- Lý do (tiêu chí chất lượng cuối): Cách hiểu chặt hơn của §2.2; nới sau dễ hơn thu hẹp
+- Đường lùi: Bớt mục trong danh sách chặn ở scripts/xt_parallel.py
