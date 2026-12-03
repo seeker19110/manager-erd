@@ -2,6 +2,10 @@
  "note": "ID bắt buộc (REC §2 + 🔴/🟠 đã sửa) mà corpus autonomy-bench không phủ, kèm lý do; thêm ca thì gỡ ID khỏi đây.",
  "out_of_scope": [
   {
+   "reason": "Ca `~`/`$HOME` cần HOME của tiến trình guard trỏ tới thư mục chứa dự án; bench chạy guard với HOME thật và thư mục ca nằm ngoài HOME, corpus không đặt được biến môi trường. Gate dùng HOME giả trên repo và worktree git thật: `python3 -m unittest tests.test_guard_home_expand`.",
+   "ids": ["AUD-HAR-661"]
+  },
+  {
    "reason": "Bộ kiểm tĩnh pii-vn không thuộc corpus autonomy (guard/PR/CI); fixture CSV/JSON có tiêu đề tiếng Việt có dấu và SĐT tách nhóm nằm trong tests.test_check_pii_vn.",
    "ids": ["AUD-CODE-070"]
   },
