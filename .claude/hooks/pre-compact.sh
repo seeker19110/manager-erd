@@ -24,7 +24,7 @@ try:
     cp = json.load(open(root + "/.autopilot/state.json", encoding="utf-8")).get("checkpoint")
 except (OSError, ValueError, AttributeError):
     sys.exit(0)
-if not isinstance(cp, dict) or str(cp.get("at") or "") < since:
+if not isinstance(cp, dict) or cp.get("schema") != 1 or str(cp.get("at") or "") < since:  # sai/thiếu phiên bản: bỏ qua (SPEC-uacm §3)
     sys.exit(0)
 ev = cp.get("last_evidence") if isinstance(cp.get("last_evidence"), dict) else {}
 code = "—" if ev.get("exit_code") is None else str(ev.get("exit_code"))

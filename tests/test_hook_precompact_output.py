@@ -206,6 +206,12 @@ class PreCompactOutputTest(unittest.TestCase):
         lock = tmp / ".autopilot" / "state.lock"
         lock.unlink()
         lock.mkdir()  # checkpoint mới không ghi được → giữ bản (tương lai) ở trên
+        for bad in ({}, {"schema": 2}):  # thiếu hay sai phiên bản: bỏ qua, không in (SPEC-uacm §3)
+            st["checkpoint"] = {**st["checkpoint"], **bad}
+            sf.write_text(json.dumps(st), encoding="utf-8")
+            self.assertEqual(run_pre_compact(tmp)[:2], (0, ""))
+        st["checkpoint"]["schema"] = 1
+        sf.write_text(json.dumps(st), encoding="utf-8")
         code, out, _ = run_pre_compact(tmp)
         self.assertEqual(code, 0)
         self.assert_plain(out)
