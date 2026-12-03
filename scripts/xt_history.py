@@ -41,7 +41,10 @@ CLASS_RE: Final = re.compile(r"[a-z0-9]{1,16}")
 MONTH_RE: Final = re.compile(r"\d{4}-\d{2}")
 TIMES_RE: Final = re.compile(r"(\d+)m(\d+(?:[.,]\d+)?)s")
 MAX_TEXT: Final = 200
-GH_FIELDS: Final = "databaseId,headSha,headBranch,workflowName,conclusion,createdAt,startedAt,updatedAt,event,attempt"
+RED_CONCLUSIONS: Final = frozenset({"failure", "cancelled", "timed_out", "startup_failure"})
+GH_FIELDS: Final = (
+    "databaseId,headSha,headBranch,workflowName,conclusion,status,createdAt,startedAt,updatedAt,event,attempt"
+)
 Runner = Callable[..., Any]
 
 
@@ -216,9 +219,11 @@ def parse_instant(text: object) -> float | None:
 
 
 def ci_record(run: object) -> dict[str, Any] | None:
-    """Một lần chạy workflow của `gh run list` → bản ghi lớp `ci`; thiếu id hay giờ tạo → None."""
+    """Một lần chạy workflow của `gh run list` → bản ghi lớp `ci`; thiếu id/giờ tạo hoặc chưa `completed` → None."""
     if not isinstance(run, dict) or not isinstance(run.get("databaseId"), int):
         return None
+    if run.get("status", "completed") != "completed":
+        return None  # run dở có conclusion/updatedAt chưa chốt; id cố định nên bản dở sẽ chặn bản hoàn tất
     created = parse_instant(run.get("createdAt"))
     if created is None:
         return None
@@ -289,7 +294,7 @@ def summary_rows(recs: Iterable[Mapping[str, Any]]) -> list[list[str]]:
     for (task, cls), items in sorted(groups.items()):
         walls = [w for r in items if (w := number(r.get("wall_seconds"))) is not None]
         cpus = [c for r in items if (c := number(r.get("cpu_seconds"))) is not None]
-        bad = sum(1 for r in items if r.get("exit_code", 0) not in (0, None) or r.get("conclusion") == "failure")
+        bad = sum(1 for r in items if r.get("exit_code", 0) not in (0, None) or r.get("conclusion") in RED_CONCLUSIONS)
         rows.append([task, cls, str(len(items)), str(bad), med(walls), med(cpus)])
     return rows
 

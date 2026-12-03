@@ -107,10 +107,17 @@ case "$TASK" in gate|gate-fast|gate-par|test|test-shard|test-combine|test-weight
 # Sổ lịch sử chạy (T-5251, D-710): gate/gate-fast/test/test-weights nối một dòng vào sổ cục bộ (gitignore) khi thoát.
 # Fail-open: vắng mô-đun/python hỏng/lỗi ghi đều bỏ qua và không đổi mã thoát; XT_HISTORY=off hoặc ở CI thì không ghi.
 HISTORY="$(dirname "$0")/xt_history.py"
-history_record() { # $1=mã thoát của task
+history_record() { # $1=mã thoát. `times` chạy ở shell chính (trong $(…) là subshell, ra 0): chuyển hướng ra tệp tạm
   [ -f "$HISTORY" ] || return 0
-  "$FRAMEWORK_PYTHON" -I "$HISTORY" record --task "$TASK" --exit-code "$1" --start "$HIST_T0" \
-    --cpu-times "$(times | sed -n 2p)" --phase "$TASK" >/dev/null 2>&1 || true
+  local f cpu=""
+  if f="$(mktemp 2>/dev/null)"; then
+    times >"$f" 2>/dev/null
+    cpu="$(sed -n 2p "$f" 2>/dev/null)"
+    rm -f "$f"
+  fi
+  XT_HISTORY_FILE="${XT_HISTORY_FILE:-$ROOT/.xt-history/runs.jsonl}" \
+    "$FRAMEWORK_PYTHON" -I "$HISTORY" record --task "$TASK" --exit-code "$1" --start "$HIST_T0" \
+    --cpu-times "$cpu" --phase "$TASK" >/dev/null 2>&1 || true
 }
 case "$TASK" in gate|gate-fast|test|test-weights)
   if [ "${XT_HISTORY:-}" != off ] && [ -z "${CI:-}" ]; then

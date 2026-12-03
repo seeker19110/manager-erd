@@ -5,7 +5,9 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import os
 import runpy
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -222,6 +224,19 @@ class CiTests(unittest.TestCase):
             self.assertIn("CI", table)
             self.assertIn("300.0", table)
 
+    def test_incomplete_run_is_skipped_in_both_orders(self) -> None:
+        running = {**self.RUN, "status": "in_progress", "conclusion": ""}
+        done = {**self.RUN, "status": "completed"}
+        self.assertIsNone(h.ci_record(running))
+        self.assertIsNotNone(h.ci_record(done))
+        for first, second in ((running, done), (done, running)):
+            with tempfile.TemporaryDirectory() as d:
+                out = Path(d) / "s"
+                for run in (first, second):
+                    h.cmd_ci_import(argparse.Namespace(out=str(out), limit=5), fake_gh(json.dumps([run])))
+                recs = h.read_lines(out / "ci-2026-05.jsonl")
+                self.assertEqual([r["conclusion"] for r in recs], ["failure"])
+
     def test_import_errors(self) -> None:
         for runner in (fake_gh("", 1), fake_gh("not json"), fake_gh('{"a":1}')):
             err = io.StringIO()
@@ -272,10 +287,57 @@ class SummaryTests(unittest.TestCase):
             self.assertEqual(lines["cpu6"][2:5], ["2", "1", "150.0"])
             self.assertEqual(lines["cpu20"][2:5], ["1", "0", "10.0"])
 
+    def test_red_conclusions_count(self) -> None:
+        recs = [
+            {"task": "CI", "machine_class": "ci", "conclusion": c}
+            for c in ("success", "failure", "cancelled", "timed_out", "startup_failure", "skipped")
+        ]
+        self.assertEqual(h.summary_rows(recs)[0][3], "4")
+
     def test_number_rejects_bool_and_str(self) -> None:
         self.assertIsNone(h.number(True))
         self.assertIsNone(h.number("1"))
         self.assertEqual(h.number(3), 3.0)
+
+
+class DevTaskHookTests(unittest.TestCase):
+    """Chạy thật móc ghi sổ trong bản chép của dev-task.sh (tác vụ `test` khai báo trong xt.yaml)."""
+
+    def setUp(self) -> None:
+        self.tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        shutil.copytree(ROOT / "scripts", self.tmp / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
+
+    def run_task(self, cmd: str, **env: str) -> tuple[int, list[dict[str, Any]]]:
+        (self.tmp / "xt.yaml").write_text(f"test: {cmd}\n", encoding="utf-8")
+        base = {k: v for k, v in os.environ.items() if k not in ("CI", "XT_HISTORY", "XT_HISTORY_FILE")}
+        base.update(CLAUDE_PROJECT_DIR=str(self.tmp), XT_CPU_SHARE="off")
+        sub = self.tmp / "sub"
+        sub.mkdir(exist_ok=True)
+        done = subprocess.run(
+            ["bash", str(self.tmp / "scripts" / "dev-task.sh"), "test"],
+            capture_output=True,
+            text=True,
+            cwd=sub,
+            env={**base, **env},
+            timeout=120,
+        )
+        return done.returncode, h.read_lines(self.tmp / ".xt-history" / "runs.jsonl")
+
+    def test_records_exit_code_cpu_and_root_ledger(self) -> None:
+        burn = "python3 -c 'sum(range(30000000)); raise SystemExit(7)'"
+        rc, recs = self.run_task(f'sh -c "{burn}"')
+        self.assertEqual(rc, 7)
+        self.assertEqual(len(recs), 1)  # ghi ở gốc dự án dù chạy từ thư mục con
+        self.assertEqual((recs[0]["task"], recs[0]["exit_code"]), ("test", 7))
+        self.assertGreater(recs[0]["cpu_seconds"], 0)
+
+    def test_green_exit_code_is_kept(self) -> None:
+        rc, recs = self.run_task("sh -c 'exit 0'")
+        self.assertEqual((rc, len(recs)), (0, 1))
+
+    def test_off_and_ci_do_not_record(self) -> None:
+        self.assertEqual(self.run_task("sh -c 'exit 0'", XT_HISTORY="off"), (0, []))
+        self.assertEqual(self.run_task("sh -c 'exit 0'", CI="1"), (0, []))
 
 
 class MainTests(unittest.TestCase):
@@ -285,7 +347,7 @@ class MainTests(unittest.TestCase):
             rc, _, _ = run_cli(["record", "--task", "test", "--exit-code", "0", "--start", "1"], env)
             self.assertEqual(rc, 0)
             self.assertEqual(len(h.read_lines(Path(d) / "r.jsonl")), 1)
-            with mock.patch.object(h.subprocess, "run", fake_gh("[]")):
+            with mock.patch.object(h, "fetch_runs", return_value=[]):  # không gọi gh thật
                 rc, text, _ = run_cli(["ci-import", "--out", str(Path(d) / "s")], env)
             self.assertEqual((rc, "0 lần chạy" in text), (0, True))
 
