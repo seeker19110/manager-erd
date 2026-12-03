@@ -1815,3 +1815,9 @@
 - Lý do (tiêu chí chất lượng cuối): (1) đúng và an toàn: null không bao giờ bị đọc thành 0 ở lượt giao lại, phải có số chủ động khai trong D-NNN; lượt 1 chưa từng chạy thì 0 là đúng nghĩa. (2) đường lùi: mọi cờ là CLI, chưa có mã T-3853. (3) đơn giản, test được: một nguồn điều kiện, mỗi nhánh có scenario S-NNN. Phương án 2 vẫn để lát mới không chạy được; phương án 3 bỏ khả năng thay PR hỏng.
 - Đường lùi: Revert PR sửa SPEC, mở lại AUD-HAR-682/683
 
+### D-715 · 2026-12-03T13:23:41+00:00 · Nâng L4 thành mức có hành vi thật: phạm vi, điều kiện, và dùng gì để thử khi chưa có deploy production thật?
+
+- Phương án: (1) L4 = L3 + phát hành canary tự động trong hàng rào: bậc canary trong deploy, cổng SLO đọc số đo perf/field tự quay lui, kill switch deploy halt; ngoại lệ cứng vẫn theo merge_hard_exceptions; thử bằng adapter giả trên repo khung rồi chờ chủ dự án có đích thật · (2) Chỉ đổi nhãn L4, không thêm mã · (3) L4 cũng gỡ guard và nhóm tiền/dữ liệu thật
+- Chọn: L4 = L3 + phát hành canary tự động trong hàng rào: bậc canary trong deploy, cổng SLO đọc số đo perf/field tự quay lui, kill switch deploy halt; ngoại lệ cứng vẫn theo merge_hard_exceptions; thử bằng adapter giả trên repo khung rồi chờ chủ dự án có đích thật
+- Lý do (tiêu chí chất lượng cuối): Chủ dự án chọn theo đề xuất tốt nhất (2026-12-03). (1) đúng và an toàn: canary, SLO và kill switch là hàng rào đúng định nghĩa L4; không gỡ guard, tiền/dữ liệu thật vẫn cần người (phương án 3 bị loại). (2) đường lùi: tắt khoá xt.yaml thì về hành vi L3; mỗi lát một PR. (3) làm được trên cái đã có (xt_deploy: run/rollback/smoke/digest/grant-check, perf/field). Phương án 2 không đáp ứng yêu cầu tự chủ hơn. Chưa có production thật nên thử bằng adapter giả; ngưỡng SLO mặc định lấy từ ngân sách perf/field hiện có và là khoá HARD_GATED (người đổi).
+- Đường lùi: Hạ merge_autonomy về L3, đóng các task T-5252…T-5259 chưa làm, tắt khoá canary trong xt.yaml
