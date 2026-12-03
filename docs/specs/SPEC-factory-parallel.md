@@ -86,7 +86,7 @@ Worker lát:
   ở máy hoặc bản clone khác) → `unknown`; giao lại từ `unknown` cần D-NNN.
 - **Chi phí cộng dồn đi theo nhánh:** mỗi commit worker đẩy mang trailer `Xt-Cost-Usd` cộng dồn của lát. "Trailer cuối" là
   commit gần nhất trên `--first-parent` của nhánh lượt **có** khoá đó, bỏ qua commit merge không trailer (P-6); không
-  commit nào có → `null`. Lượt giao lại chỉ được tiêu **phần còn lại** của `worker_budget_usd`; chi phí `null` → lát dừng.
+  commit nào có → `null`. Lượt giao lại chỉ được tiêu **phần còn lại** của `worker_budget_usd` — giao lại không cấp trần mới; chi phí `null` → lát dừng.
 - `xt.py worker next [--json]`: lát kế tiếp chưa có ref lượt nào của PLAN đang mở (theo `sau:` và `files:`). Ở repo khung
   thêm `--registry`: liệt kê sản phẩm còn việc — mỗi repo một worker cho mỗi lát; giữa các repo không có trần chung ngoài
   chi phí. `xt.py worker status`: lát đang có chủ, lượt, tuổi, nhánh quá hạn.
