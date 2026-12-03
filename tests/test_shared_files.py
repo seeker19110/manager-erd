@@ -380,6 +380,7 @@ class FragmentTest(unittest.TestCase):
             "trung.md": "### Added\n- x\n### Added extra\n- y\n",
             "rong-nhom.md": "### Added\n\n### Fixed\n- y\n",
             "rong.md": "\n",
+            "khoi-ma-mo.md": "### Added\n- x\n  ```sh\n# chưa đóng\n",
         }
         for name, text in cases.items():
             with self.subTest(name=name):
