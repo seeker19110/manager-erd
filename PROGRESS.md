@@ -34,7 +34,7 @@
 - Coverage cục bộ < 100 % khi `coverage` cài ở site người dùng: hook chạy `python3 -I` nên tiến trình con không được đo — CI là cổng coverage (đo 2026-11-05).
 
 ## Bàn giao phiên
-- 2026-12-03: #1011–#1014 đã merge (adapter, che bí mật T-5227/5248/5249, đo cache T-5224); T-5220 SPEC Draft. Còn: AUD-HAR-657 (SessionStart). Kế: T-5247, T-5218.
+- 2026-12-03: #1011–#1017 đã merge (adapter, che bí mật, đo cache, SPEC Draft T-5220, guard worktree/`~` T-5247/T-5250). Mở: AUD-HAR-657, 670–672. Kế: T-5218.
 - 2026-12-01: **3.39.0 đã phát hành** (tag `v3.39.0` ở `943ba624`, D-679). Audit delta: nợ chấp nhận hạn 2027-01-21 (D-678). Kế: T-5241…T-5244 (D-680…682). `loop` BLOCKED: người `unblock`/`resolve`.
 - Mốc `main` `6c7ce823` (#979). Mở: AUD-HAR-541, 567/568, 581.
 - Cắt bản: CPython 3.15.2 (`dev-task.sh bootstrap`, `XT_PYTHON`); ký bằng `python3 scripts/xt.py release-sign --note …`. "Tiếp tục": đọc [sổ audit](docs/ops/AUDIT-STATUS.md) và CHANGELOG.
