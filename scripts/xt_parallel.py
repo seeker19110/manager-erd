@@ -288,8 +288,8 @@ def fragments(folder: Path) -> list[Path]:
     return sorted(p for p in folder.rglob("*.md") if not p.name.startswith(".") and p.name.lower() != "readme.md")
 
 
-def _split(lines: list[str]) -> tuple[list[str], Groups, list[str]]:
-    """(dòng trước nhóm đầu, nhóm `### …` cùng dòng thân, tiêu đề khác `###`) — bỏ qua tiêu đề trong khối mã."""
+def _split(lines: list[str]) -> tuple[list[str], Groups, list[str], bool]:
+    """(dòng trước nhóm đầu, nhóm `### …` cùng dòng thân, tiêu đề khác `###`, khối mã còn mở) — bỏ qua tiêu đề trong khối mã."""
     lead: list[str] = []
     groups: Groups = []
     others: list[str] = []
@@ -303,13 +303,14 @@ def _split(lines: list[str]) -> tuple[list[str], Groups, list[str]]:
             continue
         others += [line.strip()] if heading else []
         (groups[-1][1] if groups else lead).append(line)
-    return lead, groups, others
+    return lead, groups, others, fence
 
 
 def _parse_fragment(text: str) -> tuple[Groups, list[str]]:
     """(nhóm, lỗi) của một mảnh: tiêu đề khác `###` và dòng có chữ trước nhóm đầu là lỗi."""
-    lead, groups, others = _split(text.splitlines())
+    lead, groups, others, unclosed = _split(text.splitlines())
     errors = [f"tiêu đề `{h}` — mảnh chỉ có nhóm `### …`" for h in others]
+    errors += ["khối mã chưa đóng (thiếu ``` hoặc ~~~ kết thúc)"] if unclosed else []
     return groups, errors + (["có dòng trước nhóm `### …` đầu tiên"] if _trim(lead) else [])
 
 
@@ -378,7 +379,7 @@ def _kind(name: str) -> str:
 def _merge(section: list[str], groups: Groups) -> list[str]:
     """Thân `[Unreleased]` (không gồm tiêu đề) + nhóm của mảnh: nhóm cùng loại đã có → nối cuối nhóm; chưa có → nhóm mới
     ở cuối mục; nhóm đổi kết thúc bằng một dòng trống, nhóm không đổi giữ nguyên dòng."""
-    out, body, _others = _split(section)
+    out, body, _others, _open = _split(section)
     for name, items in groups:
         found = next((b for b in body if _kind(b[0]) == _kind(name)), None)
         target = found[1] if found else []
