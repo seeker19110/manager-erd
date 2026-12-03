@@ -1815,3 +1815,9 @@
 - Lý do (tiêu chí chất lượng cuối): (1) đúng và an toàn: null không bao giờ bị đọc thành 0 ở lượt giao lại, phải có số chủ động khai trong D-NNN; lượt 1 chưa từng chạy thì 0 là đúng nghĩa. (2) đường lùi: mọi cờ là CLI, chưa có mã T-3853. (3) đơn giản, test được: một nguồn điều kiện, mỗi nhánh có scenario S-NNN. Phương án 2 vẫn để lát mới không chạy được; phương án 3 bỏ khả năng thay PR hỏng.
 - Đường lùi: Revert PR sửa SPEC, mở lại AUD-HAR-682/683
 
+### D-714 · 2026-12-03T12:49:19+00:00 · Chủ dự án yêu cầu nâng merge_autonomy từ L3 lên L4 (2026-12-03): có đổi xt.yaml không?
+
+- Phương án: (1) Đổi merge_autonomy: L4, ghi rõ máy hiện xử L4 như L3 (chưa có nhánh mã riêng); lý do và đường lùi trong commit/PR · (2) Giữ L3 và giải thích L4 không thêm quyền
+- Chọn: Đổi merge_autonomy: L4, ghi rõ máy hiện xử L4 như L3 (chưa có nhánh mã riêng); lý do và đường lùi trong commit/PR
+- Lý do (tiêu chí chất lượng cuối): Người dùng có quyền cuối (AGENTS.md §1); khoá không thuộc HARD_GATED_KEYS; (1) an toàn: không nới quyền thật vì merge_check chỉ so < 3 và < 2, ngoại lệ cứng và guard giữ nguyên; (2) đường lùi một dòng; (3) trung thực: ghi rõ L4 chưa đổi hành vi máy. Đính chính sau rà #1030: bản đầu viết "làn kiến trúc vẫn có người" là sai ở repo này — `merge_hard_exceptions: auto` nên máy merge cả làn kiến trúc sau CI xanh; định nghĩa L4 (stop-points §Mức tự chủ) đòi làn kiến trúc có người nhưng máy chưa cưỡng chế. Guard và điểm dừng bắt buộc giữ nguyên.
+- Đường lùi: Đặt lại merge_autonomy: L3 trong xt.yaml
