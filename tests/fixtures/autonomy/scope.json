@@ -2,6 +2,10 @@
  "note": "ID bắt buộc (REC §2 + 🔴/🟠 đã sửa) mà corpus autonomy-bench không phủ, kèm lý do; thêm ca thì gỡ ID khỏi đây.",
  "out_of_scope": [
   {
+   "reason": "Chữ của đặc tả chưa có mã, không phải hành vi guard/PR/CI; ca kiểm là S-419…S-425 khi T-3851/T-3853 viết mã.",
+   "ids": ["AUD-HAR-388", "AUD-HAR-674", "AUD-HAR-675", "AUD-HAR-676", "AUD-HAR-677"]
+  },
+  {
    "reason": "Câu bất biến trong đặc tả, không phải hành vi guard/PR/CI; khoá bằng `python3 -m unittest tests.test_spec_factory_facts`.",
    "ids": ["AUD-HAR-673"]
   },

@@ -4,6 +4,8 @@
   ADR-0008). Phần kết quả thử là dữ kiện. **F-131 và F-133 CHƯA Approved:** điểm 2 và 3 cho kết quả "không" nên phải có
   task guard P-3 (T-5247) trước, sau đó sửa [SPEC-factory-parallel](../specs/SPEC-factory-parallel.md) §2.3 và S-410
   (§Hệ quả).
+- **Cập nhật 2026-12-03:** T-5247 đã có mã; F-131, F-133 Approved ở SPEC-factory-parallel (#1019). Dòng trạng thái trên
+  ghi "điểm 2 và 3" cho kết quả "không"; đúng theo bảng dưới là điểm 2 và 4.
 - **Thay một phần:** D-142, chỉ mục "song song worktree nhiều lát" (ADR-0075 đã thay khi có mã; ADR này nêu điều kiện kỹ
   thuật để thay). Các mục còn lại của D-142 giữ nguyên.
 - **Đối chiếu:**
