@@ -1835,3 +1835,10 @@
 - Chọn: Huỷ cả hai: đánh dấu [~] kèm lý do, gỡ khỏi PROGRESS; mã đã merge (T-5238…T-5240, T-5242/5243/5245/5251) giữ nguyên, chế độ chia CPU vẫn opt-in
 - Lý do (tiêu chí chất lượng cuối): Chủ dự án chốt 2026-12-03. (1) an toàn: không đổi mặc định khi chưa có số; ngưỡng đóng băng D-711 không còn người đo nên không dùng. (2) đường lùi: chỉ đổi dấu trong PLAN, mã không đổi. (3) đơn giản: bỏ việc chờ người đổi .wslconfig; T-5251 vẫn thu dữ liệu nếu muốn mở lại.
 - Đường lùi: Đổi [~] về [ ] ở T-5241/T-5244 trong PLAN-resource-2026-11-30.md, đo theo SPEC-resource-budget §2.6 và D-711
+
+### D-717 · 2026-12-03T15:34:20+00:00 · Chủ dự án yêu cầu xoá luôn mã điều phối CPU (khay CPU ADR-0112/0113/0115/0121): gỡ tới đâu và xử lý ADR, SPEC, mục audit liên quan ra sao?
+
+- Phương án: (1) Gỡ xt_cpu_share.py, xt_resource_registry.py, xt_resource_policy.py cùng test, các điểm nối (xt.py, xt_field.py, dev-task.sh, xt.yaml, install/pack) và biến XT_CPU_*/XT_RESOURCE_*; giữ xt_resource_baseline.py (đo cho sổ lịch sử T-5251); ADR cũ giữ nguyên làm lịch sử, thêm ADR mới thay thế; mục audit gắn với mã đã gỡ đóng bằng bác bỏ kèm lý do · (2) Chỉ tắt mặc định, giữ mã ở chế độ opt-in
+- Chọn: Gỡ xt_cpu_share.py, xt_resource_registry.py, xt_resource_policy.py cùng test, các điểm nối (xt.py, xt_field.py, dev-task.sh, xt.yaml, install/pack) và biến XT_CPU_*/XT_RESOURCE_*; giữ xt_resource_baseline.py (đo cho sổ lịch sử T-5251); ADR cũ giữ nguyên làm lịch sử, thêm ADR mới thay thế; mục audit gắn với mã đã gỡ đóng bằng bác bỏ kèm lý do
+- Lý do (tiêu chí chất lượng cuối): Chủ dự án chốt 2026-12-03. (1) an toàn: bỏ bề mặt tin cậy lease/symlink/env còn nhiều nợ (AUD-HAR-634/635/637/642/646/647); gate quay về đường chạy cũ ceil(nproc/2) đã có sẵn khi khay tắt. (2) đường lùi: ADR-0112 §Đường lùi nêu cách bỏ hẳn; mã còn trong git, khôi phục bằng revert. (3) đơn giản: bỏ ~4000 dòng và 6 biến môi trường.
+- Đường lùi: Revert PR gỡ mã điều phối CPU; ADR-0112/0113/0115/0121 còn nguyên
