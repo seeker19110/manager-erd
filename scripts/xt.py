@@ -1901,7 +1901,8 @@ def _plan_tasks(base: Path, st: Dict[str, Any]) -> List[Dict[str, Any]]:
     """Task của PLAN khai trong state; không có state/PLAN → [] (fail-open cho chỗ gọi)."""
     plan = base / str(st.get("plan") or "")
     try:
-        return parse_plan(plan) if plan.is_file() else []
+        tasks = parse_plan(plan) if plan.is_file() else []
+        return (p := addon("parallel")) and p.overlay(sys.modules[__name__], base, tasks) or tasks  # S-403: worktree
     except UnicodeDecodeError:  # PLAN không đọc được như UTF-8 = không dùng được — như mất (review #296)
         return []
 
@@ -2138,6 +2139,7 @@ def _verdict_plan(base: Path, st: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     tasks, problem = _checked_plan(base / st.get("plan", "docs/autopilot/PLAN.md"))
     if problem:
         return problem
+    tasks = (p := addon("parallel")) and p.overlay(sys.modules[__name__], base, tasks) or tasks  # S-403: worktree
     deferred, carried = _deferred(st), st.get("carried") or []
     for t in tasks:  # `carried`: bằng chứng xanh của vòng trước cùng PLAN, `loop init` đã đối chiếu Gate (T-2611)
         v = _verdict_task(t, base, deferred, "" if t["id"] in carried else str(st.get("started") or ""))
@@ -3328,7 +3330,7 @@ def loop_record(
     if code != 0:
         print(ev["output_tail"][-2000:])
     else:
-        _tick_after_green(base, st, task, cmd_str, tick and not ev.get("zero_tests_red", False))
+        _tick_after_green(base, st, task, cmd_str, tick and not {"zero_tests_red", "worktree"} & ev.keys())  # S-403
         _slices().task_green(sys.modules[__name__], base, st if clears else {}, ev)  # chỉ đúng Gate của task
     return code
 
@@ -8931,9 +8933,7 @@ SHA256_RE = re.compile(r"[0-9a-f]{64}")
 def _signoff_excluded(path: str) -> bool:
     """Cùng tập với `SIGNOFF_EXCLUDE` + thư mục trạng thái mà `tree_hash` bỏ (glob `**/X` = tên file ở mọi cấp)."""
     name = path.rsplit("/", 1)[-1]
-    if (
-        path.startswith(".autopilot/") or path == "PROGRESS.md"
-    ):  # PROGRESS vào commit cuối mọi PR (skill /autopilot bước 6)
+    if path.startswith(".autopilot/") or path == "PROGRESS.md":  # PROGRESS vào commit cuối mọi PR (/autopilot bước 6)
         return True
     return name == "DECISIONS.md" or fnmatch.fnmatchcase(name, "GO-NO-GO*.md")
 
@@ -14109,9 +14109,7 @@ def cmd_stage(args: argparse.Namespace) -> int:
         print(f"✗ {exc}", file=sys.stderr)
         return 2
     _stage_print(led, getattr(args, "json", False))
-    if fn is not None and not getattr(
-        args, "json", False
-    ):  # sổ theo git: chưa commit thì container mới/người khác không thấy
+    if fn is not None and not getattr(args, "json", False):  # sổ theo git: chưa commit thì người khác không thấy
         print(f"  → commit + push `{STAGE_LEDGER}` (bản trình/duyệt chỉ có hiệu lực khi sổ lên git)")
     return 0
 
@@ -23433,6 +23431,7 @@ def build_parser() -> argparse.ArgumentParser:
     pcl = sub.add_parser("changelog-check")
     pcl.add_argument("file", nargs="?", default="CHANGELOG.md")
     pcl.set_defaults(fn=cmd_changelog_check)
+    (par := addon("parallel")) and par.add_parsers(sub, pcl, sys.modules[__name__])  # mảnh changelog.d/ (F-132)
     plc = sub.add_parser("license-check")
     plc.add_argument(
         "--requirements", action="append", help="file requirements ghim `==` (mặc định requirements-dev.txt)"
@@ -23598,7 +23597,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(f"✗ Không thấy thư mục khung: {args.framework}", file=sys.stderr)
         return 2
     try:
-        rc: int = args.fn(args)
+        rc: int = (p := addon("parallel")) and p.refused(sys.modules[__name__], args) or args.fn(args)  # S-412
         sys.stdout.flush()  # lỗi ống ở lần xả cuối cũng rơi vào nhánh dưới, không thành "Exception ignored"
         return rc
     except BrokenPipeError:  # `xt.py … | head`: bên đọc đóng ống — im lặng như lệnh Unix (128 + SIGPIPE)
