@@ -3,14 +3,17 @@ title: Điều phối: subagent, worktree, song song, không lồng
 kind: module
 prefix: LOOP-ORCH
 applies_to: [all]
-updated: 2026-11-27
+updated: 2026-12-03
 ---
 
 # Điều phối: subagent, worktree, song song, không lồng
 
 > Phiên chính là **người điều phối duy nhất** và là người làm khi không có lý do tách: giao `researcher`/`reviewer` vì
 > **context** (ba lý do — nhà: [`AI-AGENTIC-011`](../13-ai-engineering/agentic-systems.md)); `executor` chỉ khi task
-> `(topo: parallel)` (ADR-0061, `LOOP-ORCH-024`), tăng số agent chỉ khi có số (`LOOP-ORCH-020`); gom kết quả có bằng chứng,
+> `(topo: parallel)` (ADR-0061, `LOOP-ORCH-024`) **hoặc** khi `loop status` trả `topology: parallel` kèm `wave` — từ
+> ADR-0075/ADR-0124 đây là mặc định cho ≥ 2 task sẵn sàng có `files:` đôi một không giao, `loop record` so `files:` với
+> diff thật, khoá lùi `parallel: off` (SPEC-factory-parallel §2.1 của repo khung, T-3851) —
+> tăng số agent chỉ khi có số (`LOOP-ORCH-020`); gom kết quả có bằng chứng,
 > giữ ngân sách. Module này quy định khi nào tách
 > subagent, cách giao việc an toàn, cách chạy song song không giẫm file, đo gì trước khi đổi mặc định giao việc, và vì sao
 > subagent không được lồng subagent.

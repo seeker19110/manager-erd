@@ -1405,11 +1405,7 @@ def _read_json_obj(p: Path) -> Optional[Dict[str, Any]]:
         return None
     try:
         data = json.loads(p.read_text(encoding="utf-8"))
-    except (
-        OSError,
-        ValueError,
-        RecursionError,
-    ):  # ValueError gồm JSONDecodeError, không phải UTF-8 (review #321); JSON lồng sâu
+    except (OSError, ValueError, RecursionError):  # ValueError gồm JSONDecodeError, không phải UTF-8 (review #321)
         return None
     return data if isinstance(data, dict) else None
 
@@ -1927,7 +1923,8 @@ def executor_choice(t: Dict[str, Any], base: Path, st: Dict[str, Any]) -> Dict[s
     greens = [i for i, r in enumerate(runs) if r["exit_code"] == 0]
     since_green = runs[greens[-1] + 1 :] if greens else runs  # chỉ chuỗi đỏ sau lần xanh cuối (review #169)
     fails = [r for r in since_green if r.get("executor") != EXECUTOR_AGENTS["deep"]]
-    topology = str(t.get("topology") or TOPO_DEFAULT)
+    wave = (p := addon("parallel")) and p.wave(sys.modules[__name__], t, base, st)  # ADR-0075: song song mặc định
+    topology = "parallel" if wave else str(t.get("topology") or TOPO_DEFAULT)
     # `exec: deep` chỉ có nghĩa khi `parallel` (đã sâu → không chuyển cấp; review #379); `exec: mech` đỏ một lần →
     # `executor` (D-605), rồi ESCALATE_AFTER lần đỏ nữa → sâu
     planned = str(t.get("tier", "default"))
@@ -1942,6 +1939,7 @@ def executor_choice(t: Dict[str, Any], base: Path, st: Dict[str, Any]) -> Dict[s
         "executor": executor,
         "escalated": escalated or mech_up,
         "default_failures": len(fails),
+        **({"wave": wave} if wave else {}),
     }
 
 
@@ -2156,7 +2154,8 @@ def _with_dispatch(
     (`signoff`, ADR-0080) — `milestone_audit` chỉ báo audit dồn về đâu; task kế làm ngay. `release-check` vẫn là chốt G7."""
     v.update(executor_choice(t, base, st))
     build = _phase_in_tree(base) == "build"
-    v["reason"] += _dispatch_note(v, build)
+    wave = f" · đợt song song {', '.join(v['wave'])} (`topo: review` vẫn cần reviewer trước PR)" if "wave" in v else ""
+    v["reason"] += _dispatch_note(v, build) + wave
     done = milestone_done(tasks, t, _deferred(st))
     if done:
         v["milestone_done"] = done
@@ -2229,9 +2228,7 @@ def _verdict_blueprint(base: Path, st: Dict[str, Any]) -> Dict[str, Any]:
         return {"verdict": "verify", "reason": drift}
     s = blueprint_status(bpp)
     open_must = [i for i in s["open_must"] if i not in _deferred(st)]
-    build = (
-        _phase_in_tree(base) == "build"
-    )  # ADR-0046/0047: đợt build `done` không đòi hết MUST, MUST mở trả ở /complete
+    build = _phase_in_tree(base) == "build"  # ADR-0046/0047: build `done` không đòi hết MUST, trả ở /complete
     if open_must and not build:
         return {
             "verdict": "continue",
@@ -3286,6 +3283,7 @@ def loop_record(
         print(f"✗ {locked}", file=sys.stderr)
         return 2
     meta = evidence_meta(base, st, task)  # digest file TRƯỚC khi chạy: đầu vào mà Gate đã kiểm (AUTO-02)
+    scope = (p := addon("parallel")) and p.record_scope(sys.modules[__name__], base, st, task)  # F-131: diff thật
     started = now_iso()
     # Một đối số = chuỗi shell nguyên văn (cho phép `a && b`, ống); nhiều đối số = argv, ghép bằng shlex để giữ nháy (AUD-HAR-002).
     cmd_str = cmd[0] if len(cmd) == 1 else shlex.join(cmd)
@@ -3294,6 +3292,7 @@ def loop_record(
     lock_problems = module.verify(sys.modules[__name__], base.resolve())["problems"] if module else []
     if lock_problems:
         code, out = code or 1, out + "\n" + "\n".join(lock_problems)
+    code, out = (code or 1, f"{out}\n{scope['red']}") if scope and scope["red"] else (code, out)
     ev: Dict[str, Any] = {
         "task": task,
         "cmd": redact(cmd_str),
@@ -3304,6 +3303,7 @@ def loop_record(
         "finished": now_iso(),
         "head": _git_head(base),
         "output_tail": redact_tail(out, 40),
+        **(scope["fields"] if scope else {}),
     }
     if lock_problems:
         ev["acceptance_lock_red"] = True

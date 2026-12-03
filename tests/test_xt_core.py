@@ -1865,6 +1865,8 @@ class LoopRecordBranchesTest(TmpMixin, RealAutopilotUntouchedMixin, unittest.Tes
             - [ ] `T-002` song song (topo: parallel; files: b) — Gate: `true`
             """,
         )
+        # T-3851 (S-406): hai task `files:` không giao là đợt song song mặc định; khoá lùi giữ ca `self` của test này
+        write(self.base / "xt.yaml", "parallel: off\n")
 
         def record(task: str, executor: str | None) -> str:
             err = io.StringIO()
@@ -1897,6 +1899,7 @@ class LoopRecordBranchesTest(TmpMixin, RealAutopilotUntouchedMixin, unittest.Tes
             - [ ] `T-005` song song (sau: T-001; topo: parallel; files: e) — Gate: `true`
             """,
         )
+        write(self.base / "xt.yaml", "parallel: off\n")  # T-3851 (S-406): topology theo PLAN như trước ADR-0075
         st = xt.read_state(self.base)
         st["started"] = "2026-11-01T00:00:00+00:00"
         xt.write_state(st, self.base)
