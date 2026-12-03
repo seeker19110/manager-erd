@@ -42,6 +42,7 @@ merge_queue_stall_minutes: 120
 # Dù merge_review: optional, PR chạm hook, settings.json, workflow, ruleset hay xt.yaml vẫn cần một lượt review ở head
 # (ADR-0095). Tắt bằng dòng `immediate_review: off` (đọc từ nhánh đích; mặc định on) — thêm dòng đó khi dự án chấp nhận rủi ro.
 delivery_phase: build
+# parallel: off               # khoá lùi (ADR-0075): vắng = `loop status` giao đợt song song khi ≥ 2 task sẵn sàng có `files:` không giao
 # max_rethink: 1              # trần `pr rethink` mỗi PR (ADR-0061): hết → `pr next` trả `split-or-close`; 0 = không trần; PR cắt bản miễn; lấy mức chặt hơn với nhánh đích
 # review_identity: ""         # khi review required, chỉ dấu của tài khoản này mở được merge (T-1508)
 # author_model_family: ""     # reviewer năng lực cao hơn tác giả: bậc model cao hơn, cùng họ thì effort cao hơn (ci-check kiểm)

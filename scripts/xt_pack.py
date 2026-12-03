@@ -50,6 +50,7 @@ ARTIFACT_SCRIPTS = (
     "xt_slice.py",
     "xt_guard_profile.py",
     "xt_loop_wait.py",
+    "xt_parallel.py",
 )
 PACKAGES = ("xt_app", "xt_checks")
 SHEBANG = b"#!/usr/bin/env python3\n"

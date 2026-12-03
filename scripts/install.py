@@ -972,6 +972,7 @@ def install_framework(xt_dir: Path, label: str | None, repo: object = None) -> s
         "xt_slice.py",
         "xt_guard_profile.py",
         "xt_loop_wait.py",
+        "xt_parallel.py",
     )
     scripts = xt_dir / "scripts"
     # Chuẩn bị cả các gói CLI trước khi thay tệp của bản đang cài.

@@ -1765,3 +1765,10 @@
 - Chọn: Hợp của tập trim JS, White_Space của Rust (có U+0085) và ký tự mà regex cũ cắt (U+001C-U+001F); một hằng PATCH_TRIM chung cho mọi host
 - Lý do (tiêu chí chất lượng cuối): Tiêu chí 1: bản chỉ dùng tập JS làm codex hồi quy ở U+0085 (review bắt được, Codex thật 0.173.0 ghi .env); hợp tập chỉ thêm chặn nhầm theo hướng an toàn và có kiểm tự động trên mọi code point rằng không ký tự nào bản cũ cắt mà bản mới bỏ. Sửa lập luận D-705: OpenCode từ chối U+0085 chỉ đúng với opencode2, không đúng với codex
 - Đường lùi: Tách tập theo host bằng quyết định mới: PATCH_TRIM thành bảng theo host trong xt_adapter.patch_paths
+
+### D-707 · 2026-12-03T03:12:10+00:00 · T-3851: các điểm đặc tả parallel không nói thẳng (điểm so ở cây tuần tự, phạm vi mặc định của worktree đã đăng ký, task ngoài assigned, tên khoá state)
+
+- Phương án: (1) Cách hiểu chặt và đơn giản: cây tuần tự so với HEAD và chỉ cảnh báo; worktree đăng ký luôn cho file PLAN và changelog.d/<ID|nhánh>.md; task ngoài assigned thì đỏ; khoá state là worktrees theo git-dir · (2) Cây tuần tự so từ merge-base với nhánh chính; task ngoài assigned chỉ cảnh báo
+- Chọn: Cách hiểu chặt và đơn giản: cây tuần tự so với HEAD và chỉ cảnh báo; worktree đăng ký luôn cho file PLAN và changelog.d/<ID|nhánh>.md; task ngoài assigned thì đỏ; khoá state là worktrees theo git-dir
+- Lý do (tiêu chí chất lượng cuối): Đúng và chặt hơn ở phần chặn; so với HEAD không cảnh báo lẫn file của task trước; file PLAN do máy tick, luật PLAN trong worktree song song thuộc T-3852
+- Đường lùi: Đổi điểm so và danh sách phạm vi trong scripts/xt_parallel.py

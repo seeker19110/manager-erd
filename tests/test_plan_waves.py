@@ -228,11 +228,13 @@ class PlanWavesTest(unittest.TestCase):
                 packet,
                 {
                     **json.loads(individual),
-                    "topology": "self",
+                    # T-3851 (ADR-0075): hai task sẵn sàng `files:` không giao → song song mặc định, giao `executor`
+                    "topology": "parallel",
                     "tier": "default",
-                    "executor": None,
+                    "executor": "executor",
                     "escalated": False,
                     "default_failures": 0,
+                    "wave": ["T-001", "T-002"],
                 },
             )
         write(path, task("T-003", files=["held"]))
