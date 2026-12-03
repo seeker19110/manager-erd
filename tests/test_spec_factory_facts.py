@@ -65,6 +65,7 @@ class SpecFactoryFactsTest(unittest.TestCase):
         self.assertIn("worker reassign", worker)
         self.assertRegex(worker, r"--decision D-NNN")
         self.assertRegex(worker, r"giao lại không cấp trần mới")
+        self.assertRegex(worker, r"chi phí `null` → lát dừng")  # AUD-HAR-673: không đọc được chi phí thì không tiêu
         self.assertNotRegex(worker, r"được tiếp tục \*\*trên chính nhánh đó\*\* bằng đẩy fast-forward")
         scenario = section(spec("parallel"), "### S-411 ")
         self.assertRegex(scenario, r"\*\*không\*\* được trả về")
