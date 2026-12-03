@@ -1821,3 +1821,11 @@
 - Chọn: Đổi merge_autonomy: L4, ghi rõ máy hiện xử L4 như L3 (chưa có nhánh mã riêng); lý do và đường lùi trong commit/PR
 - Lý do (tiêu chí chất lượng cuối): Người dùng có quyền cuối (AGENTS.md §1); khoá không thuộc HARD_GATED_KEYS; (1) an toàn: không nới quyền thật vì merge_check chỉ so < 3 và < 2, ngoại lệ cứng và guard giữ nguyên; (2) đường lùi một dòng; (3) trung thực: ghi rõ L4 chưa đổi hành vi máy. Đính chính sau rà #1030: bản đầu viết "làn kiến trúc vẫn có người" là sai ở repo này — `merge_hard_exceptions: auto` nên máy merge cả làn kiến trúc sau CI xanh; định nghĩa L4 (stop-points §Mức tự chủ) đòi làn kiến trúc có người nhưng máy chưa cưỡng chế. Guard và điểm dừng bắt buộc giữ nguyên.
 - Đường lùi: Đặt lại merge_autonomy: L3 trong xt.yaml
+
+### D-715 · 2026-12-03T13:23:41+00:00 · Nâng L4 thành mức có hành vi thật: phạm vi, điều kiện, và dùng gì để thử khi chưa có deploy production thật?
+
+- Phương án: (1) L4 = L3 + phát hành canary tự động trong hàng rào: bậc canary trong deploy, cổng SLO đọc số đo perf/field tự quay lui, kill switch deploy halt; ngoại lệ cứng vẫn theo merge_hard_exceptions; thử bằng adapter giả trên repo khung rồi chờ chủ dự án có đích thật · (2) Chỉ đổi nhãn L4, không thêm mã · (3) L4 cũng gỡ guard và nhóm tiền/dữ liệu thật
+- Chọn: L4 = L3 + phát hành canary tự động trong hàng rào: bậc canary trong deploy, cổng SLO đọc số đo perf/field tự quay lui, kill switch deploy halt; ngoại lệ cứng vẫn theo merge_hard_exceptions; thử bằng adapter giả trên repo khung rồi chờ chủ dự án có đích thật
+- Lý do (tiêu chí chất lượng cuối): Chủ dự án chọn theo đề xuất tốt nhất (2026-12-03). (1) đúng và an toàn: canary, SLO và kill switch là hàng rào đúng định nghĩa L4; không gỡ guard, tiền/dữ liệu thật vẫn cần người (phương án 3 bị loại). (2) đường lùi: tắt khoá xt.yaml thì về hành vi L3; mỗi lát một PR. (3) làm được trên cái đã có (xt_deploy: run/rollback/smoke/digest/grant-check, perf/field). Phương án 2 không đáp ứng yêu cầu tự chủ hơn. Chưa có production thật nên thử bằng adapter giả; ngưỡng SLO mặc định lấy từ ngân sách perf/field hiện có và là khoá HARD_GATED (người đổi).
+- Đường lùi: Hạ merge_autonomy về L3, đóng các task T-5252…T-5259 chưa làm, tắt khoá canary trong xt.yaml
+
