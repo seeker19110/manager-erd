@@ -34,7 +34,7 @@
 - Coverage cục bộ < 100 % khi `coverage` cài ở site người dùng: hook chạy `python3 -I` nên tiến trình con không được đo — CI là cổng coverage (đo 2026-11-05).
 
 ## Bàn giao phiên
-- 2026-12-03: #1011–#1025 đã merge (che bí mật, guard, F-131/F-133, T-3851/T-3852). Kế: T-5010; AUD-HAR-682/683 rồi T-3853; AUD-HAR-688 trước khi cắt bản. Mở: AUD-HAR-657, 670–672, 689; T-5218. Chủ đang đổi `.wslconfig` `processors=6` để đo T-5241 (D-682), xong đặt lại 20.
+- 2026-12-03: #1011–#1028 đã merge (che bí mật, guard, F-131/F-133, T-3851/T-3852, T-5251 sổ lịch sử #1027, AUD-HAR-682/683 #1028). **D-712**: đóng T-5244, để WSL chia CPU, cơ chế đã có giữ opt-in; T-5241 còn mở chờ đo 6 CPU (không cần 1–4). Kế: T-3853 (SPEC đã chốt, D-713); T-5229…T-5231, T-5218 (token); AUD-HAR-688 trước khi cắt bản. Mở: AUD-HAR-657, 670–672, 689, 691–693; T-5218.
 - 2026-12-01: **3.39.0 đã phát hành** (tag `v3.39.0` ở `943ba624`, D-679). Audit delta: nợ chấp nhận hạn 2027-01-21 (D-678). Kế: T-5241…T-5244 (D-680…682). `loop` BLOCKED: người `unblock`/`resolve`.
 - Mốc `main` `6c7ce823` (#979). Mở: AUD-HAR-541, 567/568, 581.
 - Cắt bản: CPython 3.15.2 (`dev-task.sh bootstrap`, `XT_PYTHON`); ký bằng `python3 scripts/xt.py release-sign --note …`. "Tiếp tục": đọc [sổ audit](docs/ops/AUDIT-STATUS.md) và CHANGELOG.
