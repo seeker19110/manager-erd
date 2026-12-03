@@ -100,8 +100,8 @@ Worker lát:
   commit merge không trailer (P-6), không bao giờ đọc lịch sử nhánh chính; không
   commit nào có → `null`, **trừ lượt 1 của lát chưa từng được giao: chi phí là 0** (chưa có lượt trước để đã tiêu; chi phí
   lượt 1 do `loop run` ghi vào trailer ở commit đầu). Lượt giao lại chỉ được tiêu **phần còn lại** của `worker_budget_usd`
-  — giao lại không cấp trần mới. Chi phí `null` ở lượt N>1 (lượt trước chưa có commit riêng nên không rõ đã tiêu bao nhiêu)
-  → lát dừng, trừ khi `reassign` có `--assume-spent-usd`: số khai trong D-NNN được dùng làm chi phí khởi đầu (D-713).
+  — giao lại không cấp trần mới. Ở lượt N>1 mà lượt trước chưa có commit riêng thì không rõ đã tiêu bao nhiêu: chi phí `null` → lát dừng,
+  trừ khi `reassign` có `--assume-spent-usd`: số khai trong D-NNN được dùng làm chi phí khởi đầu (D-713).
 - `xt.py worker next [--json]`: lát kế tiếp chưa có ref lượt nào của PLAN đang mở (theo `sau:` và `files:`). Ở repo khung
   thêm `--registry`: liệt kê sản phẩm còn việc — mỗi repo một worker cho mỗi lát; giữa các repo không có trần chung ngoài
   chi phí. `xt.py worker status`: lát đang có chủ, lượt, tuổi, nhánh quá hạn.

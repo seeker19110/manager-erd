@@ -2,6 +2,9 @@
 __pycache__/
 *.py[cod]
 .venv/
+# Sổ lịch sử chạy gate/test cục bộ (T-5251; shard tháng xuất vào research/data/history/)
+.xt-history/
+
 # Trạng thái autopilot cục bộ (bằng chứng chạy của từng máy)
 .autopilot/
 # Hệ điều hành / editor

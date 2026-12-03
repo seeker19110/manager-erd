@@ -1787,9 +1787,31 @@
 - Lý do (tiêu chí chất lượng cuối): Cách hiểu chặt hơn của §2.2; nới sau dễ hơn thu hẹp
 - Đường lùi: Bớt mục trong danh sách chặn ở scripts/xt_parallel.py
 
+### D-710 · 2026-12-03T05:31:06+00:00 · Lịch sử chạy gate/test/CI và commit lưu bền ở đâu để làm dữ liệu tối ưu (bổ sung D-681: manifest baseline đã giữ trong git, trace thô không)?
+
+- Phương án: (1) Chỉ git và manifest baseline như hiện nay (không ghi từng lần chạy) · (2) Ghi mỗi lần chạy gate/test-weights vào sổ nối thêm cục bộ (gitignore), có lệnh xuất theo tháng vào research/data/history/ để commit, và lệnh nhập lịch sử CI từ gh; mọi trường qua redact, host chỉ ghi lớp máy · (3) Commit thẳng mỗi lần chạy vào repo
+- Chọn: Ghi mỗi lần chạy gate/test-weights vào sổ nối thêm cục bộ (gitignore), có lệnh xuất theo tháng vào research/data/history/ để commit, và lệnh nhập lịch sử CI từ gh; mọi trường qua redact, host chỉ ghi lớp máy
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí (1) đúng và an toàn: redact, không hostname/đường dẫn/argv thô; (2) đường lùi: sổ cục bộ xoá được, shard đã commit xoá bằng commit; (3) bền, đơn giản: nối thêm JSONL stdlib, xuất có chủ đích nên không tạo commit/xung đột mỗi lần gate và không phình repo; so với 1 thì có dữ liệu theo thời gian cho tối ưu, so với 3 thì không nhiễu lịch sử. CI chỉ giữ ngắn hạn nên phải nhập định kỳ. Số tách theo lớp máy (6 CPU khác 20 CPU).
+- Đường lùi: Bỏ móc ghi trong dev-task.sh và xt_history.py, xoá research/data/history/ và sổ cục bộ; D-681 vẫn đủ cho manifest baseline.
+
+### D-711 · 2026-12-03T06:01:29+00:00 · T-5244 lát 1: chốt sáu điểm thiết kế công cụ benchmark không có trong SPEC và đóng băng ngưỡng §2.6 trước khi đo
+
+- Phương án: (1) Nhận cả sáu điểm như agent đề xuất (phiên khai bằng XT_RESOURCE_SESSION; mỗi round chạy cả hai arm xen kẽ chẵn/lẻ; bắt đầu = lần đầu thấy lease applied ≥ 1; so trung bình theo round, ngưỡng chờ giữ nguyên 1,25 × A1 không dung sai; ca solo chỉ xét overhead; thêm --pause/--cwd/--log-dir) và đóng băng ngưỡng §2.6 đúng cột đề xuất, không sửa sau khi đo · (2) Thêm dung sai bằng khoảng lấy mẫu 0,25 s vào ngưỡng chờ lâu nhất · (3) Đặt XT_CPU_SHARE_ID riêng cho mỗi phiên như task ghi
+- Chọn: Nhận cả sáu điểm như agent đề xuất (phiên khai bằng XT_RESOURCE_SESSION; mỗi round chạy cả hai arm xen kẽ chẵn/lẻ; bắt đầu = lần đầu thấy lease applied ≥ 1; so trung bình theo round, ngưỡng chờ giữ nguyên 1,25 × A1 không dung sai; ca solo chỉ xét overhead; thêm --pause/--cwd/--log-dir) và đóng băng ngưỡng §2.6 đúng cột đề xuất, không sửa sau khi đo
+- Lý do (tiêu chí chất lượng cuối): (1) đúng và an toàn: giữ ngưỡng chặt, lỗi lấy mẫu chỉ làm kết luận nghiêng về giữ opt-in nên không mở nhầm; đặt XT_CPU_SHARE_ID làm khay bị bỏ qua (cpu_share_wrap không bọc) nên phép đo vô nghĩa. (2) đường lùi: tuỳ chọn là cờ CLI, đổi được. (3) đơn giản, theo chuẩn SPEC: không sửa ngưỡng sau khi đo; dung sai là sửa ngưỡng ngầm. Cột 'người duyệt sửa' của §2.6 để trống nghĩa là chủ dự án không đổi ngưỡng; phiên chính đóng băng chúng ở D này.
+- Đường lùi: Đổi ngưỡng/cờ: sửa SPEC §2.6 và xt_resource_bench.py; mọi số đo lấy trước đó bị coi không hợp lệ và đo lại.
+
+### D-712 · 2026-12-03T10:23:56+00:00 · Có tiếp tục benchmark và chọn mặc định chia sẻ CPU giữa các phiên (T-5244, T-5241 phần đo) hay để scheduler WSL/Windows lo?
+
+- Phương án: (1) Tiếp tục đo T-5241/T-5244 trên nhiều mức CPU, kết luận mở hay giữ opt-in · (2) Dừng đầu tư: đóng T-5244 không làm, giữ cơ chế đã có ở chế độ opt-in, để WSL chia CPU; mở lại khi có triệu chứng thật
+- Chọn: Dừng đầu tư: đóng T-5244 không làm, giữ cơ chế đã có ở chế độ opt-in, để WSL chia CPU; mở lại khi có triệu chứng thật
+- Lý do (tiêu chí chất lượng cuối): Chủ dự án chốt 2026-12-03. (1) an toàn: không đổi mặc định khi chưa có số. (2) đường lùi: mã đã merge giữ nguyên, opt-in. (3) đơn giản: scheduler WSL đã chia công bằng, benchmark tốn máy thật và công người; T-5251 (D-710) vẫn thu dữ liệu để quyết lại bằng số. T-5242/T-5243/T-5245 đã xong từ trước, không đổi. Ngưỡng đóng băng D-711 vẫn giữ cho lần mở lại.
+- Đường lùi: Bỏ dấu đóng ở T-5244 trong PLAN-resource-2026-11-30.md, đo lại theo SPEC §2.6 và D-711
+
 ### D-713 · 2026-12-03T10:29:44+00:00 · SPEC-factory-parallel §2.3: điều kiện chung của worker reassign, trạng thái claim khi worker ở clone khác, thiết kế worker stop/claim/--replace-pr, và chi phí khi lượt trước chưa có commit riêng (AUD-HAR-682/683)
 
 - Phương án: (1) Một danh sách điều kiện duy nhất ở §2.3 (§6 chỉ liên kết); không có mục đăng ký tại máy gọi = claim unknown; --replace-pr là phần của D-NNN giao lại, có scenario riêng; lượt 1 của lát mới có chi phí 0, lượt N>1 mà lượt trước chưa có trailer thì null và chỉ giao lại khi khai --assume-spent-usd trong D-NNN · (2) Giữ ba cách nêu rải rác, lượt 1 chưa commit coi là null và dừng lát · (3) Bỏ --replace-pr và worker stop, chỉ cho nhận lại PR
 - Chọn: Một danh sách điều kiện duy nhất ở §2.3 (§6 chỉ liên kết); không có mục đăng ký tại máy gọi = claim unknown; --replace-pr là phần của D-NNN giao lại, có scenario riêng; lượt 1 của lát mới có chi phí 0, lượt N>1 mà lượt trước chưa có trailer thì null và chỉ giao lại khi khai --assume-spent-usd trong D-NNN
 - Lý do (tiêu chí chất lượng cuối): (1) đúng và an toàn: null không bao giờ bị đọc thành 0 ở lượt giao lại, phải có số chủ động khai trong D-NNN; lượt 1 chưa từng chạy thì 0 là đúng nghĩa. (2) đường lùi: mọi cờ là CLI, chưa có mã T-3853. (3) đơn giản, test được: một nguồn điều kiện, mỗi nhánh có scenario S-NNN. Phương án 2 vẫn để lát mới không chạy được; phương án 3 bỏ khả năng thay PR hỏng.
 - Đường lùi: Revert PR sửa SPEC, mở lại AUD-HAR-682/683
+

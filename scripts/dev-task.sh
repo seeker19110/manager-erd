@@ -104,6 +104,27 @@ adapter_on() { # 0 khi bật adapter T-5243: XT_CPU_POLICY=fair (không phân bi
   [[ "${XT_CPU_POLICY:-}" =~ ^[[:space:]]*[Ff][Aa][Ii][Rr][[:space:]]*$ ]] || [ -n "${XT_RESOURCE_MANIFEST:-}" ]
 }
 case "$TASK" in gate|gate-fast|gate-par|test|test-shard|test-combine|test-weights|lint|typecheck|build|e2e) cpu_share_wrap "$@" ;; esac
+# Sổ lịch sử chạy (T-5251, D-710): gate/gate-fast/test/test-weights nối một dòng vào sổ cục bộ (gitignore) khi thoát.
+# Fail-open: vắng mô-đun/python hỏng/lỗi ghi đều bỏ qua và không đổi mã thoát; XT_HISTORY=off hoặc ở CI thì không ghi.
+HISTORY="$(dirname "$0")/xt_history.py"
+history_record() { # $1=mã thoát. `times` chạy ở shell chính (trong $(…) là subshell, ra 0): chuyển hướng ra tệp tạm
+  [ -f "$HISTORY" ] || return 0
+  local f cpu=""
+  if f="$(mktemp 2>/dev/null)"; then
+    times >"$f" 2>/dev/null
+    cpu="$(sed -n 2p "$f" 2>/dev/null)"
+    rm -f "$f"
+  fi
+  XT_HISTORY_FILE="${XT_HISTORY_FILE:-$ROOT/.xt-history/runs.jsonl}" \
+    "$FRAMEWORK_PYTHON" -I "$HISTORY" record --task "$TASK" --exit-code "$1" --start "$HIST_T0" \
+    --cpu-times "$cpu" --phase "$TASK" >/dev/null 2>&1 || true
+}
+case "$TASK" in gate|gate-fast|test|test-weights)
+  if [ "${XT_HISTORY:-}" != off ] && [ -z "${CI:-}" ]; then
+    HIST_T0="$(date +%s.%N 2>/dev/null || date +%s)"
+    trap 'history_record "$?"' EXIT
+  fi ;;
+esac
 # setup/bootstrap (T-5243): `pip install` khi cache lạnh là việc nặng — lease trước khi chạy, chỉ khi bật adapter (opt-in
 # tới khi T-5244 kết luận; mặc định baseline giữ đường chạy cũ); probe hỏng → như cũ.
 case "$TASK" in setup|bootstrap) if adapter_on; then cpu_share_wrap "$@"; fi ;; esac
