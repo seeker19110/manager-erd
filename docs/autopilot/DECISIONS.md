@@ -1829,3 +1829,9 @@
 - Lý do (tiêu chí chất lượng cuối): Chủ dự án chọn theo đề xuất tốt nhất (2026-12-03). (1) đúng và an toàn: canary, SLO và kill switch là hàng rào đúng định nghĩa L4; không gỡ guard, tiền/dữ liệu thật vẫn cần người (phương án 3 bị loại). (2) đường lùi: tắt khoá xt.yaml thì về hành vi L3; mỗi lát một PR. (3) làm được trên cái đã có (xt_deploy: run/rollback/smoke/digest/grant-check, perf/field). Phương án 2 không đáp ứng yêu cầu tự chủ hơn. Chưa có production thật nên thử bằng adapter giả; ngưỡng SLO mặc định lấy từ ngân sách perf/field hiện có và là khoá HARD_GATED (người đổi).
 - Đường lùi: Hạ merge_autonomy về L3, đóng các task T-5252…T-5259 chưa làm, tắt khoá canary trong xt.yaml
 
+### D-716 · 2026-12-03T15:22:45+00:00 · Chủ dự án yêu cầu huỷ T-5241 (đo baseline 6 CPU) và T-5244 (benchmark và chọn mặc định chia CPU): PLAN-resource xử lý hai task này thế nào?
+
+- Phương án: (1) Huỷ cả hai: đánh dấu [~] kèm lý do, gỡ khỏi PROGRESS; mã đã merge (T-5238…T-5240, T-5242/5243/5245/5251) giữ nguyên, chế độ chia CPU vẫn opt-in · (2) Giữ T-5241 mở chờ máy thật, chỉ đóng T-5244 như D-712
+- Chọn: Huỷ cả hai: đánh dấu [~] kèm lý do, gỡ khỏi PROGRESS; mã đã merge (T-5238…T-5240, T-5242/5243/5245/5251) giữ nguyên, chế độ chia CPU vẫn opt-in
+- Lý do (tiêu chí chất lượng cuối): Chủ dự án chốt 2026-12-03. (1) an toàn: không đổi mặc định khi chưa có số; ngưỡng đóng băng D-711 không còn người đo nên không dùng. (2) đường lùi: chỉ đổi dấu trong PLAN, mã không đổi. (3) đơn giản: bỏ việc chờ người đổi .wslconfig; T-5251 vẫn thu dữ liệu nếu muốn mở lại.
+- Đường lùi: Đổi [~] về [ ] ở T-5241/T-5244 trong PLAN-resource-2026-11-30.md, đo theo SPEC-resource-budget §2.6 và D-711
