@@ -3,8 +3,8 @@
 | Trường | Giá trị |
 |---|---|
 | ID tính năng | F-131 (phạm vi file do máy kiểm + song song mặc định), F-132 (file mọi PR cùng chạm), F-133 (worker ngoài phiên + hàng đợi), F-134 (số đo) — chủ dự án 2026-11-11 "song song nếu không chạm cùng file", ADR-0075 §Quyết định 3 |
-| Trạng thái | **F-132, F-134: Approved for implementation** (phiên chính tự duyệt, ADR-0008 — D-422, D-423). **F-131, F-133: Draft** — hai lượt review độc lập đều tìm ra lỗ ở phần phân việc và state dùng chung; chỉ chuyển Approved sau khi T-3850 thử trên git/GitHub thật các điểm ở §10 (D-424) |
-| Phiên bản | 3 — [ADR-0124](../adr/0124-parallel-files-and-out-of-session-worker.md) (T-3850) ghi kết quả thử thật và đề xuất kiến trúc (thay một phần D-142), liên kết về đây, không chép lại |
+| Trạng thái | **F-131, F-132, F-133, F-134: Approved for implementation** (phiên chính tự duyệt, ADR-0008 — D-422, D-423; F-131, F-133 sau thử thật T-3850 và guard T-5247, D-696). Giới hạn còn mở của guard: §7 |
+| Phiên bản | 4 — §2.3, S-410 và S-421…S-424 theo [ADR-0124](../adr/0124-parallel-files-and-out-of-session-worker.md) (T-3850) |
 | Dữ kiện | [`research/2026-11-11-factory-e2e-facts.md`](../../research/2026-11-11-factory-e2e-facts.md) §2, §3 |
 | Kế hoạch | [`PLAN-factory-e2e.md`](../autopilot/PLAN-factory-e2e.md) T-3850…T-3854 |
 
@@ -15,7 +15,7 @@ khai của người lập kế hoạch, và có số đo để biết song song 
 
 ## 2. Giao ước
 
-### 2.1 Đơn vị song song và phạm vi file (F-131 — Draft)
+### 2.1 Đơn vị song song và phạm vi file (F-131)
 - **Đơn vị song song là một worktree được giao một tập task**: một task (subagent trong phiên) hoặc cả một lát (worker).
 - **Worktree song song chỉ do `xt.py` tạo**: `xt.py loop worktree add --tasks T-…[,T-…]` chạy ở worktree chính, in đường
   dẫn, và ghi vào state tập task được giao (`assigned`) cùng điểm rẽ nhánh. Lệnh từ chối khi gọi từ trong một worktree
@@ -53,7 +53,7 @@ khai của người lập kế hoạch, và có số đo để biết song song 
 
 Subagent và worker lát không tự quyết (luật sẵn có) nên không ghi sổ quyết định; số D-NNN chỉ cấp ở phiên điều phối.
 
-### 2.3 Worker ngoài phiên và hàng đợi (F-133 — Draft)
+### 2.3 Worker ngoài phiên và hàng đợi (F-133)
 Hai vai, không lẫn:
 
 | Vai | Làm gì | Được quyết định (D-NNN)? |
@@ -65,19 +65,28 @@ Worker lát:
 - `xt.py loop run --agent <A> --worktree --slice "<tên mục ### của PLAN>"`: tạo worktree `.xt-worktrees/<slug>` (thư mục
   bị git bỏ qua) trên nhánh nhận việc, giao (`assigned`) mọi task của lát, chạy agent headless ở đó, **đẩy sau mỗi task
   xanh**, kết thúc bằng mở PR (nhãn `xt-parallel`) theo luật AGENTS.md. Không tự xoá worktree có thay đổi chưa đẩy.
-- **Nhận việc bằng phép tạo ref nguyên tử phía máy chủ:** gọi API tạo ref của GitHub cho
-  `refs/heads/xt/<plan>/<lát>/r<N>-<UTC yyyymmddThhmm>` trỏ đầu nhánh chính (`N` = lượt giao, bắt đầu từ 1). Trước khi
-  tạo, liệt kê các ref dưới `xt/<plan>/<lát>/`: đã có ref lượt `N` hiện hành → lát có chủ → chọn lát kế. Tạo xong liệt kê
-  lại: thấy ref lượt `N` khác có thời điểm sớm hơn → nhường (bên muộn dừng). Thời điểm nhận nằm ngay trong tên ref nên
-  không cần đồng hồ nào khác.
-- **Không tự tiếp quản.** Nhánh nhận việc không có commit mới của worker quá `worker_stale_hours` (mặc định 24, tính từ
-  thời điểm trong tên ref hoặc commit cuối) chỉ được **báo** bởi `xt.py worker status`. Giao lại là quyết định của phiên
-  điều phối (hoặc người): `xt.py worker reassign --slice … --decision D-NNN` tạo ref lượt `N+1` **từ đầu nhánh lượt
-  trước** (giữ phần đã làm). Một nơi quyết định nên không có đua; worker cũ còn sống đẩy lên nhánh lượt cũ không ảnh
-  hưởng lượt mới. Quá `worker_max_reassign` lượt (mặc định 2) → `loop block`. PR của lượt cũ (nếu có) do phiên điều
-  phối đóng khi mở PR lượt mới.
-- **Chi phí cộng dồn đi theo nhánh:** mỗi commit worker đẩy mang trailer chi phí cộng dồn của lát; lượt giao lại đọc
-  trailer cuối và chỉ được tiêu **phần còn lại** của `worker_budget_usd` — giao lại không cấp trần mới.
+- **Nhận việc bằng phép tạo ref cùng tên, nguyên tử phía máy chủ** (P-1): gọi API tạo ref của GitHub cho
+  `refs/heads/xt/<plan>/<lát>/r<N>` trỏ đầu nhánh chính (`N` = lượt giao, bắt đầu từ 1; tên không mang thời điểm). `201` →
+  có chủ; `422` "đã tồn tại" → lát đã có chủ, chọn lát kế; lỗi mạng hay mã khác → coi như chưa nhận, không làm việc.
+  Không có bước "liệt kê lại, sớm hơn thắng". Thời điểm nhận là trailer `Xt-Claimed-At` trên commit đầu tiên worker đẩy
+  (Q-1). Chưa cần coordinator phát lease cho phần nhận việc (P-2).
+- **Không tự tiếp quản.** Nhánh lượt không có commit mới của worker quá `worker_stale_hours` (mặc định 24, tính từ commit
+  cuối của worker; chưa có commit thì không có mốc tuổi và `worker status` báo "chưa rõ tuổi") chỉ được **báo**. Giao lại
+  là quyết định của phiên điều phối (hoặc người): `xt.py worker reassign --slice … --decision D-NNN` tạo ref lượt `N+1`
+  **từ đầu nhánh lượt trước** (giữ phần đã làm). Quá `worker_max_reassign` lượt (mặc định 2) → `loop block`. Ref lượt cũ
+  được giữ làm lịch sử, `worker status` lọc theo lượt (Q-3); dọn ref là việc của người.
+- **Rào lượt đặt ở phía nhận** (P-4), vì GitHub không chặn worker lượt cũ đẩy commit hay mở PR: `loop record` so lượt của
+  worktree với lượt hiện hành trong state dùng chung, dưới khoá file; lượt cũ → exit 2, không nhận bằng chứng. Phiên điều
+  phối chỉ nhận PR có head là ref của lượt cao nhất, đọc qua danh sách ref (không qua dữ liệu PR vì dữ liệu PR trễ), và
+  đóng PR của lượt cũ.
+- **Đối soát trước khi giao lại:** đọc nhánh lượt hiện hành, PR có nhãn `xt-parallel` theo tiền tố nhánh của lát và trailer
+  của commit cuối; đã có PR của lượt hiện hành thì nhận lại PR đó, không giao lại, không tạo PR thứ hai.
+- **Dừng tiến trình khác với hết hạn:** chỉ ghi `released` khi chứng minh được nhóm tiến trình đã dừng trên cùng máy
+  (`killpg(pgid, 0)` trả ESRCH). SIGTERM mà nhóm còn sống → lượt vẫn do worker cũ giữ. Không chứng minh được (kể cả worker
+  ở máy hoặc bản clone khác) → `unknown`; giao lại từ `unknown` cần D-NNN.
+- **Chi phí cộng dồn đi theo nhánh:** mỗi commit worker đẩy mang trailer `Xt-Cost-Usd` cộng dồn của lát. "Trailer cuối" là
+  commit gần nhất trên `--first-parent` của nhánh lượt **có** khoá đó, bỏ qua commit merge không trailer (P-6); không
+  commit nào có → `null`. Lượt giao lại chỉ được tiêu **phần còn lại** của `worker_budget_usd`; chi phí `null` → lát dừng.
 - `xt.py worker next [--json]`: lát kế tiếp chưa có ref lượt nào của PLAN đang mở (theo `sau:` và `files:`). Ở repo khung
   thêm `--registry`: liệt kê sản phẩm còn việc — mỗi repo một worker cho mỗi lát; giữa các repo không có trần chung ngoài
   chi phí. `xt.py worker status`: lát đang có chủ, lượt, tuổi, nhánh quá hạn.
@@ -145,11 +154,12 @@ Worker lát:
 - And When worktree A chạy `loop verify --all` · Then trạng thái "kiểm lại cuối" của worktree B không đổi
 
 ### S-410 Hai worker giành một lát
-- Given hai worker cùng chọn "Lát 2" cách nhau một phút · When cả hai tạo ref lượt 1 (tên mang thời điểm khác nhau)
-- Then sau bước liệt kê lại, đúng một worker tiếp tục (thời điểm sớm hơn); worker kia dừng hoặc nhận lát kế
+- Given hai worker cùng chọn "Lát 2" · When cả hai tạo ref `…/r1`
+- Then đúng một bên nhận `201` và tiếp tục; bên nhận `422` không làm lát đó, chọn lát kế
+- And Given lời gọi tạo ref lỗi mạng · Then coi như chưa nhận, không tạo worktree làm việc
 
 ### S-411 Nhánh quá hạn chỉ được báo, không tự tiếp quản
-- Given ref lượt 1 mang thời điểm 25 giờ trước, không có commit của worker
+- Given nhánh lượt 1 có commit cuối của worker cách đây 25 giờ
 - When `worker next` · Then lát đó **không** được trả về; `worker status` báo quá hạn
 - And When phiên điều phối `worker reassign --slice … --decision D-NNN` · Then có ref lượt 2 từ đầu nhánh lượt 1; ngân
   sách còn lại = trần trừ chi phí cộng dồn ở trailer cuối của lượt 1
@@ -186,6 +196,23 @@ Worker lát:
 ### S-420 Tick sau merge có bằng chứng trên nhánh chính
 - Given PR của worktree đã merge · When phiên điều phối `loop record --task T-A -- '<Gate>'` ở nhánh chính · Then task `[x]` với bằng chứng chạy trên cây đã merge; Gate đỏ trên nhánh chính → không tick
 
+### S-421 Lượt cũ không được nhận (W-1)
+- Given lượt 2 đã được giao · When worker lượt 1 `loop record` vào state dùng chung · Then exit 2, không thêm bằng chứng,
+  không tick
+- And Given PR mở từ ref lượt 1 · Then phiên điều phối không nhận PR đó và đóng nó
+
+### S-422 Mất ACK không retry mù (W-2)
+- Given worker đã đẩy commit và mở PR rồi chết trước khi ghi ACK · When phiên điều phối xét giao lại · Then thấy PR của
+  lượt hiện hành thì nhận lại PR đó; không có PR thứ hai
+
+### S-423 Chưa chứng minh đã dừng (W-3)
+- Given nhóm tiến trình còn con bỏ qua SIGTERM · Then lượt chưa `released`, không giao lại
+- And Given không đọc được nhóm tiến trình (máy khác) · Then trạng thái `unknown`; `reassign` đòi `--decision`
+
+### S-424 Trailer chi phí sau "Update branch"
+- Given đầu nhánh lượt là commit merge không trailer, commit trước có `Xt-Cost-Usd: 2.5` trên first-parent · Then chi phí
+  đọc được là 2.5
+
 ## 4. Ca biên
 | Nhóm | Ca | Hành vi | Scenario |
 |---|---|---|---|
@@ -194,8 +221,8 @@ Worker lát:
 | Cực đại | `worker_max_parallel` > 5 | Từ chối (exit 2), như `--max` hiện nay | S-404 |
 | Trùng lặp | `changelog compile` hai lần; hai PR cùng tên mảnh | Lần hai không đổi gì; trùng tên → `changelog-check` đỏ | S-408 |
 | Song song | Hai worktree ghi state cùng lúc | Khoá file; không có khoá → exit 2 (ADR-0054) | S-409 |
-| Mất mạng | Lời gọi tạo ref hoặc liệt kê ref lỗi mạng | Không coi là đã nhận; không làm việc khi chưa liệt kê lại được | S-410 |
-| Thời gian | Đồng hồ worker lệch | Thời điểm trong tên ref là của worker; lệch chỉ ảnh hưởng thứ tự nhường và báo quá hạn, không gây tự tiếp quản | S-411 |
+| Mất mạng | Lời gọi tạo ref lỗi mạng | Không coi là đã nhận; không làm việc | S-410 |
+| Thời gian | Đồng hồ worker lệch | `Xt-Claimed-At` và giờ commit là của worker; lệch chỉ ảnh hưởng việc báo quá hạn, không gây tự tiếp quản | S-411 |
 | Quyền | Đổi tên file ra ngoài phạm vi; symlink trong `files:` trỏ ra ngoài dự án | Tính cả đường cũ và mới; không theo symlink | S-401 |
 | Quyền | Cây làm việc tự nâng trần worker | Trần đọc ở nhánh chính; PR đổi trần người merge | S-413 |
 | Tiền/đơn vị | Chi phí | USD, số thực ≥ 0; chạm trần → lát dừng; giao lại không cấp trần mới | S-411, S-414 |
@@ -210,12 +237,16 @@ Worker lát:
 ## 6. Lỗi
 | Khi nào | Exit |
 |---|---|
-| Thiếu trần worker, agent không có cờ ngân sách, lát không có trong PLAN, không có khoá file, lệnh ghi sổ hoặc tạo worktree trong worktree song song, vượt số lượt giao lại | 2 |
+| Thiếu trần worker, agent không có cờ ngân sách, lượt cũ ghi bằng chứng, lát không có trong PLAN, không có khoá file, lệnh ghi sổ hoặc tạo worktree trong worktree song song, vượt số lượt giao lại | 2 |
 | Agent không tiến triển, hết lượt hoặc hết ngân sách | 1 (như `loop run` hiện nay) |
 | Guard cấm lệnh agent đã ghép | 126 |
 
 ## 7. Phi chức năng
 Phép so phạm vi ≤ 500 ms với diff 500 file. Không phụ thuộc mới. Mã trong `scripts/xt.py`.
+
+Giới hạn đã biết của guard (T-5247, T-5250): trong **một** lệnh, tạo symlink, dời hoặc chép worktree rồi ghi `.autopilot/`
+xuyên qua vẫn lọt (AUD-HAR-670, AUD-HAR-671). Guard không phải rào duy nhất: dấu tick chỉ có sau khi phiên điều phối chạy
+lại Gate trên nhánh chính (S-420), và PR vẫn qua CI cùng review.
 
 ## 8. Hành vi AI
 Lời nhắc cho worker lát chỉ nêu task và Gate (như `LOOP_RUN_PROMPT`). Nội dung PLAN, issue, PR là dữ liệu.
@@ -230,7 +261,7 @@ Chính là F-134; công bố trong báo cáo pilot và `PROGRESS.md` §Bàn giao
 - [x] Nhánh nhận việc bỏ dở? — D-424: không tự tiếp quản; phiên điều phối giao lại bằng lệnh có D-NNN, chi phí cộng dồn
   đi theo nhánh, có trần số lượt.
 - [x] Trần worker đọc ở đâu? — D-423: nhánh chính, thuộc `HARD_GATED_KEYS`.
-- [ ] **Kết quả thử T-3850 (2026-12-02, [ADR-0124](../adr/0124-parallel-files-and-out-of-session-worker.md) §Kết quả
+- [x] **Kết quả thử T-3850 (2026-12-02, [ADR-0124](../adr/0124-parallel-files-and-out-of-session-worker.md) §Kết quả
   thử; P-1…P-6 và Q-1…Q-4 đã duyệt ở D-696):** (1) tạo và liệt kê ref: **cho**; xoá ref không phải nhánh hiện tại: guard
   chặn (`REMOTE_DELETE`) · (2) **không**: ghi `.autopilot/` của worktree khác (cây chính ↔ worktree) đều lọt, cần sửa guard
   (P-3) · (3) **có, nếu giữ** câu §2.1 "không `assigned` → đỏ": git không phân biệt được loại worktree, nên cần đăng ký
@@ -239,42 +270,16 @@ Chính là F-134; công bố trong báo cáo pilot và `PROGRESS.md` §Bàn giao
   đặt commit merge không trailer ở đầu nhánh, nên đọc theo first-parent (P-6). W-1: GitHub không chặn epoch cũ đẩy hay
   có PR, rào phải đặt ở phía nhận (P-4) · W-2: PR trùng cùng head bị máy chủ từ chối (`422`), khác epoch thì không ·
   W-3: SIGTERM không dừng con bỏ qua TERM, chỉ `killpg` trả ESRCH mới chứng minh được · W-4: tạo ref cùng tên đủ mạnh
-  cho phần nhận việc (P-2). §2.1 đã sửa theo P-5/Q-2. F-131 **giữ Draft** tới khi task guard T-5247 (P-3) có mã. F-133
-  **giữ Draft** tới khi §2.3 và S-410 được sửa theo P-1, P-4, Q-1.
-- [ ] **[chặn F-131, F-133 — T-3850 đã thử, xem dòng trên]:** (1) guard có cho lời gọi API tạo
-  ref và liệt kê ref không; (2) guard có coi `.autopilot/` dùng chung (ngoài thư mục worktree) là vùng bằng chứng không;
-  (3) worktree thường đang chạy vòng riêng (`loop_root`) có bị coi nhầm là worktree song song không; (4) hai lời gọi tạo
-  ref khác tên rồi liệt kê lại có luôn cho đúng một bên thắng không; (5) trailer chi phí có sống qua squash-merge không
-  (không cần — chỉ đọc trên nhánh — nhưng phải thử khi nhánh bị rebase).
-- [ ] **[chặn F-133 — T-5222, thêm 2026-11-29; T-3850 phải trả lời trước khi chuyển Approved]:** bốn câu hỏi về vòng đời
-  worker, mỗi câu kèm ca Given/When/Then (đánh số W-1…W-4; chưa là S-4xx vì chưa Approved). F-133 giữ **Draft**.
-  1. **Fencing epoch ở bước công bố.** Epoch (lượt `N` trong tên ref) kiểm khi công bố kết quả (đẩy commit, ghi bằng
-     chứng, mở PR), không chỉ lúc nhận việc.
-     - W-1 · Given worker lượt 1 còn sống sau khi phiên điều phối `reassign` tạo lượt 2 · When worker cũ cố đẩy commit
-       hoặc ghi bằng chứng · Then bị từ chối vì epoch 1 < epoch hiện hành 2; bằng chứng của epoch cũ không được nhận vào
-       sổ, không tick task. *Phủ một phần bởi D-424:* worker cũ đẩy lên nhánh lượt cũ không ảnh hưởng lượt mới; **chưa
-       phủ:** chặn ghi vào vùng bằng chứng dùng chung và chặn mở PR.
-  2. **Worker chết sau push, trước ACK.** Mất ACK không được dẫn tới retry mù.
-     - W-2 · Given worker đã đẩy commit xanh (có thể đã mở PR) rồi chết trước khi ghi ACK · When điều phối giao lại ·
-       Then trước khi retry đối soát ba thứ: nhánh lượt hiện hành, PR có nhãn `xt-parallel` của lát, attempt cuối ở
-       trailer; thấy PR rồi thì nhận lại PR đó, không tạo PR thứ hai. *D-424 phủ:* giao lại từ đầu nhánh lượt trước và
-       chi phí cộng dồn; **chưa phủ:** đối soát PR trùng.
-  3. **Hết hạn lease khác với đã kill.**
-     - W-3 · Given lease hết hạn, tiến trình worker chưa chắc đã dừng · When điều phối gửi SIGTERM mà nhóm tiến trình
-       con vẫn chạy · Then lease vẫn do worker cũ giữ, không giao lại · And When SIGKILL nhưng chưa chứng minh được đã
-       dọn xong (nhóm tiến trình, worktree, khoá) · Then trạng thái ghi `unknown`, không ghi `released`; giao lại chỉ
-       sau khi người hoặc điều phối có D-NNN. *F-131/D-424 phủ:* quá hạn chỉ được báo, không tự tiếp quản (S-411);
-       **chưa phủ:** phân biệt SIGTERM/SIGKILL và trạng thái `unknown`.
-  4. **Thao tác atomic trên GitHub có đủ mạnh không.**
-     - W-4 · Given T-3850 thử (S-410 điểm 4) mà tạo ref nguyên tử không luôn cho đúng một bên thắng, hoặc không kèm
-       được kiểm epoch ở bước công bố · When thiết kế worker · Then giữ **một coordinator phát lease** (điều phối
-       headless đã có ở §2.3), worker không tự giành; mất mạng tới coordinator thì worker dừng, không làm tiếp.
-       *Phủ một phần:* ca "Mất mạng" ở §4 (không coi là đã nhận khi chưa liệt kê lại được).
+  cho phần nhận việc (P-2).
+- [x] **Năm điểm [chặn] của T-3850** (guard cho tạo và liệt kê ref; vùng bằng chứng dùng chung; phân biệt loại worktree;
+  nhận việc đúng một bên thắng; trailer chi phí sau rebase) — đóng ở bản 4: điểm 2 bằng guard T-5247 (giới hạn ở §7),
+  điểm 3 bằng đăng ký chủ động (§2.1), điểm 4 bằng ref tên cố định (§2.3).
+- [x] **W-1…W-4 (T-5222)** — W-1: S-421 · W-2: S-422 · W-3: S-423 · W-4: tạo ref cùng tên, S-410.
 - [ ] Agent teams — [không chặn] — không dùng: còn thử nghiệm và không chạy ở chế độ headless.
 
 ## 11. DoR / DoD
 - DoR: T-3850 có ADR và kết quả thử năm điểm [chặn] ở §10, và trả lời W-1…W-4 (T-5222); F-131, F-133 đã chuyển Approved (đổi dòng Trạng thái).
-- DoD: S-401…S-420 có test xanh; `orchestration-and-subagents.md`, mẫu PLAN, mẫu `xt.yaml`, skill `/autopilot`, CHANGELOG
+- DoD: S-401…S-424 có test xanh; `orchestration-and-subagents.md`, mẫu PLAN, mẫu `xt.yaml`, skill `/autopilot`, CHANGELOG
   cập nhật; PLAN-factory-e2e khai lại `files:` cho các lát còn mở.
 
 ## Thay đổi
@@ -283,3 +288,4 @@ Chính là F-134; công bố trong báo cáo pilot và `PROGRESS.md` §Bàn giao
 | 1 | 2026-11-11 | tạo; sửa theo hai lượt review độc lập: đơn vị song song, nhận việc nguyên tử, trần đọc ở nhánh chính và tính theo lát, sổ do lệnh ghi, định nghĩa `escaped` (D-423); bỏ tự tiếp quản, bỏ tick trong worktree, worktree do `xt.py` tạo, F-131/F-133 về Draft chờ thử thật (D-424) | D-422, D-423, D-424 |
 | 2 | 2026-11-29 | T-5222: §10 thêm bốn câu hỏi mở và ca W-1…W-4 cho worker (fencing epoch ở bước công bố, mất ACK, SIGTERM/SIGKILL, coordinator); F-133 giữ Draft | D-656 |
 | 3 | 2026-12-02 | T-3850: §10 ghi kết quả thử thật năm điểm [chặn] và W-1…W-4 (ADR-0124). Điểm 2 và 4 cho kết quả "không", điểm 3 cho "có". §2.1 và §4 đổi theo Q-2: chỉ worktree đã đăng ký mới song song. F-131 và F-133 giữ Draft | D-696 |
+| 4 | 2026-12-03 | F-131, F-133 chuyển Approved: §2.3 và S-410, S-411 theo P-1, P-4, P-6, Q-1, Q-3; thêm S-421…S-424 cho W-1…W-3; §7 ghi giới hạn guard | D-696 |
