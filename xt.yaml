@@ -48,8 +48,9 @@ merge_risk_paths: "scripts/*, framework/templates/*, docs/autopilot/PLAN*.md, do
 # Merge PR (ADR-0013/0014/0015): chủ repo yêu cầu 2026-10-16 "mở PR luôn kèm auto merge" → L3: máy merge GHIM head mọi
 # làn khi `merge-check` = `merge` ở đúng head; review theo `merge_review` (ADR-0079); không dùng auto-merge của
 # GitHub (D-122, ADR-0036). L2 = máy chỉ tự merge làn
-# nhanh; L1 = người merge mọi PR.
-merge_autonomy: L3
+# nhanh; L1 = người merge mọi PR. 2026-12-03 chủ repo yêu cầu nâng lên L4 (D-714): `merge-check` hiện xử L4 như L3
+# (chỉ so `< 3`, `< 2`); L4 chưa thêm nhánh mã, làn kiến trúc và điểm dừng bắt buộc vẫn có người.
+merge_autonomy: L4
 # Tự merge khi check đạt; xét theo số PR tăng dần (ADR-0079).
 merge_review: optional
 # Ngoại lệ cứng (tiền/dữ liệu thật/auth/mật mã/bí mật): chủ repo chọn 2026-10-17 "bỏ toàn bộ ngoại lệ cứng" → auto =
