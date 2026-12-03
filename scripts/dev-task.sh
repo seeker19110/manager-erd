@@ -88,22 +88,6 @@ if [ -z "$TASK" ]; then
   exit 2
 fi
 
-# Các tác vụ nặng ở máy dev chạy lại script dưới khay CPU dùng chung (T-5082, ADR-0112).
-# `xt_cpu_share.py run` cấp XT_JOBS, ghim nhân và đặt nice; XT_CPU_HEAD=1 ưu tiên PR đầu hàng.
-# Không bọc khi: đã ở trong khay (XT_CPU_SHARE_ID), XT_CPU_SHARE=off, đang ở CI (biến `CI`; XT_CPU_SHARE=on bật lại),
-# vắng mô-đun hay python không chạy được nó (chạy như cũ). `run` trả đúng mã thoát của script.
-CPU_SHARE="$(dirname "$0")/xt_cpu_share.py"
-cpu_share_wrap() { # $@=đối số của script → exec lại trong khay, hoặc trả về để chạy như cũ
-  [ -z "${XT_CPU_SHARE_ID:-}" ] && [ "${XT_CPU_SHARE:-}" != off ] && [ -f "$CPU_SHARE" ] || return 0
-  [ "$("$FRAMEWORK_PYTHON" -I "$CPU_SHARE" probe 2>/dev/null)" = xt-cpu-share-ok ] || return 0
-  # Hồ sơ của launcher (T-5243): khay ghi vào manifest đường chạy (XT_RESOURCE_MANIFEST); `phase` = co giãn ở ranh giới task.
-  XT_RESOURCE_LAUNCHER="dev-task.sh:$TASK" XT_RESOURCE_CAPABILITY=phase \
-    exec "$FRAMEWORK_PYTHON" -I "$CPU_SHARE" run -- bash "$0" "$@"
-}
-adapter_on() { # 0 khi bật adapter T-5243: XT_CPU_POLICY=fair (không phân biệt hoa thường, bỏ khoảng trắng) hoặc manifest
-  [[ "${XT_CPU_POLICY:-}" =~ ^[[:space:]]*[Ff][Aa][Ii][Rr][[:space:]]*$ ]] || [ -n "${XT_RESOURCE_MANIFEST:-}" ]
-}
-case "$TASK" in gate|gate-fast|gate-par|test|test-shard|test-combine|test-weights|lint|typecheck|build|e2e) cpu_share_wrap "$@" ;; esac
 # Sổ lịch sử chạy (T-5251, D-710): gate/gate-fast/test/test-weights nối một dòng vào sổ cục bộ (gitignore) khi thoát.
 # Fail-open: vắng mô-đun/python hỏng/lỗi ghi đều bỏ qua và không đổi mã thoát; XT_HISTORY=off hoặc ở CI thì không ghi.
 HISTORY="$(dirname "$0")/xt_history.py"
@@ -125,22 +109,6 @@ case "$TASK" in gate|gate-fast|test|test-weights)
     trap 'history_record "$?"' EXIT
   fi ;;
 esac
-# setup/bootstrap (T-5243): `pip install` khi cache lạnh là việc nặng — lease trước khi chạy, chỉ khi bật adapter (opt-in
-# tới khi T-5244 kết luận; mặc định baseline giữ đường chạy cũ); probe hỏng → như cũ.
-case "$TASK" in setup|bootstrap) if adapter_on; then cpu_share_wrap "$@"; fi ;; esac
-# Điểm dừng của adapter (T-5243, nợ ADR-0121): trước mỗi task của lượt, lệnh do khay chạy (con trực tiếp của chủ lease)
-# hỏi `checkpoint` — `fair` ack phần trả/nâng lại target và ghim lại affinity; `baseline` giữ XT_JOBS, chỉ ghi manifest.
-# Chỉ gọi khi bật adapter (mặc định không thêm tiến trình nào); nhóm của gate-par giữ sublease (SUBLEASE=1).
-SUBLEASE=0
-cpu_checkpoint() { # $1=task → export XT_JOBS mới khi khay trả số hợp lệ
-  local j cap=unknown
-  [ "$SUBLEASE" = 0 ] && [ -n "${XT_CPU_SHARE_ID:-}" ] && [ -f "$CPU_SHARE" ] && adapter_on || return 0
-  case "$(declared_cmd "$1")" in *XT_JOBS*) cap=xt_jobs ;; esac
-  j="$("$FRAMEWORK_PYTHON" -I "$CPU_SHARE" checkpoint "$$" "$1" "$cap")"
-  if [[ "$j" =~ ^[1-9][0-9]{0,5}$ ]]; then export XT_JOBS="$j"; fi
-  return 0
-}
-
 # --- 1) Lệnh KHAI BÁO (escape hatch cho mọi dự án đặc thù) --------------------
 yaml_has() { [ -f "$YAML" ] && grep -Eq "^$1:" "$YAML"; }
 strip_comment() { # bỏ comment YAML: `#` ở đầu giá trị hoặc sau khoảng trắng, ngoài nháy (AUD-HAR-025)
@@ -197,14 +165,8 @@ node_has_script() {
 }
 
 ncpu() { nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2; }
-cpu_share_jobs() { # phần của khay CPU (`xt_cpu_share.py jobs`, T-5082); khay tắt/vắng/hỏng hay in lạ → `auto`
-  local j=""
-  [ "${XT_CPU_SHARE:-}" != off ] && [ -f "$CPU_SHARE" ] &&
-    j="$("$FRAMEWORK_PYTHON" -I "$CPU_SHARE" jobs --fallback auto 2>/dev/null)"
-  if [[ "$j" =~ ^[1-9][0-9]{0,5}$ ]]; then printf '%s' "$j"; else printf 'auto'; fi
-}
-test_jobs() { # số tiến trình pytest-xdist: XT_JOBS nguyên dương (trần 4×số nhân), rác → `auto`, không đặt → phần của
-  # khay CPU (`auto` khi khay tắt/vắng); log khi DT_HINT=1
+test_jobs() { # số tiến trình pytest-xdist: XT_JOBS nguyên dương (trần 4×số nhân), rác hoặc không đặt → `auto`;
+  # log khi DT_HINT=1
   local j="${XT_JOBS:-}" cap
   cap=$(( $(ncpu) * 4 ))
   if [[ "$j" =~ ^[1-9][0-9]{0,5}$ ]]; then
@@ -218,7 +180,7 @@ test_jobs() { # số tiến trình pytest-xdist: XT_JOBS nguyên dương (trần
     [ "${DT_HINT:-}" = 1 ] && log "XT_JOBS='$j' không phải số nguyên dương — dùng mặc định (auto)"
     printf 'auto'; return 0
   fi
-  cpu_share_jobs
+  printf 'auto'
 }
 pytest_xdist_off() { # 0 = tắt xdist có chủ ý: PYTEST_DISABLE_PLUGIN_AUTOLOAD, PYTEST_ADDOPTS hoặc cấu hình pytest ở ROOT có `no:xdist`
   [ -n "${PYTEST_DISABLE_PLUGIN_AUTOLOAD:-}" ] && return 0
@@ -426,7 +388,7 @@ run_counted() { # $@=lệnh như sau `bash -o pipefail -c` → exit của lệnh
 
 RAN=0
 run_task() { # $1=task -> chạy; 0 nếu ok hoặc no-op, khác 0 nếu lệnh fail hoặc no-op trong autopilot
-  local cmd; cpu_checkpoint "$1"
+  local cmd
   cmd="$(DT_HINT=1 resolve "$1")" # gợi ý của lệnh tự dò in ở lần phân giải này (guard_turn không in)
   if loop_noop "$1" "$cmd"; then return 3; fi
   if [ -z "$cmd" ]; then log "skip: chưa cấu hình/dò được '$1'"; return 0; fi
@@ -478,37 +440,24 @@ gate_report() { # $1=rc $2=tên cổng → log kết quả, exit rc
 
 # --- gate-par: nhóm độc lập của `gate` chạy nền cùng lúc (D-128) ------------------------------------------------------
 gate_par() { # → exit qua gate_report (rc = exit code nhóm đỏ đầu tiên theo thứ tự nhóm); 126 nếu guard cấm lệnh nào
-  local floor="" d i grc rc=0 ran=0 n; local -a groups=() pids=() statuses=()
+  local floor="" d i grc rc=0 ran=0 n; local -a groups=() pids=()
   [ -n "$(declared_cmd test_floor)" ] && floor=" test_floor"
   # shellcheck disable=SC2086 # $floor rỗng hoặc một tên task
   guard_turn build typecheck lint test $floor || exit 126
   groups=("typecheck" "lint" "build test$floor")
-  SUBLEASE=1 # nhóm chạy cùng lúc: phần của mỗi nhóm cố định tới hết lượt, không điểm dừng
-  local budget="${XT_JOBS:-}" managed=0
-  if [ -n "${XT_CPU_SHARE_ID:-}" ] && [[ "$budget" =~ ^[1-9][0-9]{0,5}$ ]]; then managed=1; fi
   d="$(mktemp -d)" || exit 2
   trap 'kill "${pids[@]}" 2>/dev/null; rm -rf -- "$d"' INT TERM
   for i in "${!groups[@]}"; do
     (
-      if [ "$managed" -eq 1 ] && [ "$budget" -ge 3 ]; then
-        if [ "$i" -eq 2 ]; then export XT_JOBS=$((budget - 2)); else export XT_JOBS=1; fi
-      fi
       RAN=0; grc=0
       for t in ${groups[$i]}; do run_task "$t" || { grc=$?; log "nhóm ĐỎ ở '$t' (exit $grc) → dừng nhóm"; break; }; done
       echo "$RAN" > "$d/$i.ran"
       exit "$grc"
     ) > "$d/$i.log" 2>&1 &
     pids+=("$!")
-    if [ "$managed" -eq 1 ] && [ "$budget" -lt 3 ]; then
-      wait "${pids[$i]}"; statuses[i]=$?
-    fi
   done
   for i in "${!groups[@]}"; do
-    if [ -n "${statuses[i]:-}" ]; then
-      grc="${statuses[i]}"
-    else
-      wait "${pids[$i]}"; grc=$?
-    fi
+    wait "${pids[$i]}"; grc=$?
     log "── nhóm [${groups[$i]// / → }] exit $grc ──"
     cat -- "$d/$i.log" >&2
     n="$(cat -- "$d/$i.ran" 2>/dev/null)"; ran=$((ran + ${n:-0}))
@@ -522,12 +471,8 @@ gate_par() { # → exit qua gate_report (rc = exit code nhóm đỏ đầu tiên
 }
 
 # --- test-shard / test-combine: chia bộ test cho job CI song song, gộp coverage ----------
-shard_jobs() {
-  if [ -n "${XT_CPU_SHARE_ID:-}" ] && [[ "${XT_JOBS:-}" =~ ^[1-9][0-9]{0,5}$ ]]; then
-    printf '%s' "$XT_JOBS"
-  else
-    ncpu
-  fi
+shard_jobs() { # số tiến trình của test-shard: XT_JOBS nguyên dương do người dùng đặt, không thì số nhân
+  if [[ "${XT_JOBS:-}" =~ ^[1-9][0-9]{0,5}$ ]]; then printf '%s' "$XT_JOBS"; else ncpu; fi
 }
 shard_decl() { # $1=khoá → lệnh khai báo (in ra); thiếu → log, 1
   local c; c="$(declared_cmd "$1")"

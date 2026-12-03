@@ -406,22 +406,20 @@ class GateFanOutTest(unittest.TestCase):
         self.assertIn("--fail-under=100", test)
 
     def test_fast_parallelism_preserved(self):
-        # Tách nproc ra biến trước số học: số job và đường lùi khi nproc lỗi giữ như lệnh trước P0. Từ T-5082 (ADR-0112)
-        # -P do khay CPU cấp; tắt khay (XT_CPU_SHARE=off) phải ra đúng số cũ; khay hỏng thì `jobs` trả "1" và `run` thoát 2.
+        # Tách nproc ra biến trước số học: số job và đường lùi khi nproc lỗi giữ như lệnh trước P0 (-P = ceil(nproc/2)).
         before = '"$(( ("$(nproc 2>/dev/null || echo 2)" + 1) / 2 ))"'
         command = xt._xt_keys(ROOT)["test_fast"]
         setup = command.partition(" && python3 scripts/xt.py test-select")[0]
-        self.assertIn("scripts/xt_cpu_share.py jobs", setup)
+        self.assertNotIn("xt_cpu_share", command)
         match = re.search(r" -P (.*) -n 1 python3 -m unittest$", command)
         self.assertIsNotNone(match)
         after = match[1]
-        env = {**os.environ, "XT_CPU_SHARE": "off"}
         for cpus in (1, 2, 3, 4, 5, 8, 16, 63, 64, 127, 128, 1024, None):
             with self.subTest(cpus=cpus):
                 stub = "return 1" if cpus is None else f"printf '%s' {cpus}"
                 source = f"nproc() {{ {stub}; }}; printf '%s\\n' {before}; {setup}; printf '%s\\n' {after}"
                 got = subprocess.run(
-                    ["bash", "-c", source], capture_output=True, text=True, timeout=60, check=True, cwd=ROOT, env=env
+                    ["bash", "-c", source], capture_output=True, text=True, timeout=60, check=True, cwd=ROOT
                 )
                 expected = str(((2 if cpus is None else cpus) + 1) // 2)
                 self.assertEqual(got.stdout.splitlines(), [expected, expected])
@@ -1046,13 +1044,13 @@ class TestShardTest(unittest.TestCase):
         )
         for env, expected in cases:
             with self.subTest(env=env):
-                r = self.run_dt("test-shard", "1", "2", XT_CPU_SHARE_ID="fixture", XT_JOBS="1", **env)
+                r = self.run_dt("test-shard", "1", "2", XT_JOBS="1", **env)
                 self.assertEqual(r.returncode, 0, r.stderr)
                 self.assertEqual(r.stdout.splitlines(), expected)
 
     def test_shard_first_keeps_all_selected_ids_with_parallel_workers(self):
         self.yaml(test_list=self.ids("a\nb\nc\nd\ne\nf\n"), test_unit=self.RECORD)
-        r = self.run_dt("test-shard", "1", "2", XT_CPU_SHARE_ID="fixture", XT_JOBS="2", XT_SHARD_FIRST="e")
+        r = self.run_dt("test-shard", "1", "2", XT_JOBS="2", XT_SHARD_FIRST="e")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(sorted(self.ran()), ["a", "c", "e"])
 

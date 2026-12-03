@@ -3,7 +3,7 @@
 | Trường | Giá trị |
 |---|---|
 | ID tính năng | RM2-00 (phần hợp đồng) — `T-5237` (SPEC này); dùng cho `T-5238`…`T-5244` |
-| Trạng thái | Draft — ngưỡng ở §2.6 chờ người duyệt chốt trước khi `T-5241` đo |
+| Trạng thái | **Huỷ (D-716, D-717)** — T-5241 và T-5244 huỷ, mã điều phối CPU đã gỡ ([ADR-0126](../adr/0126-remove-cpu-coordination.md)); giữ làm lịch sử |
 | Phiên bản | 0.1 (2026-11-30) |
 | Luật sẵn có (không chép lại) | ADR-0113 (lease và RAM admission), ADR-0115 (huỷ lease), D-630/D-633/D-636 (khay CPU T-5082), D-610 (không tự nâng repo đích), `LOOP-CI-001` (không nới cổng) |
 | Nguồn | [Nghiên cứu CPU/RAM toàn chuỗi](../../research/2026-11-30-cpu-ram-commit-optimization.md) §4–§7, §14–§15 |

@@ -265,12 +265,9 @@ def export(core: ModuleType, args: argparse.Namespace) -> int:
         if core.gate_noop(command) or core.guard_block(command, base):
             raise ValueError
         with tempfile.TemporaryFile() as out:
-            # Nhóm tiến trình riêng: hết giờ dừng cả nhóm (cả hậu duệ), không chỉ tiến trình con trực tiếp; bật adapter
-            # khay CPU thì lệnh chạy qua `run --same-group` trong cùng nhóm đó (T-5245).
+            # Nhóm tiến trình riêng: hết giờ dừng cả nhóm (cả hậu duệ), không chỉ tiến trình con trực tiếp.
             job = subprocess.Popen(
-                core._sibling_imports("xt_cpu_share", core.NO_TRAY).xt_argv(
-                    ["bash", "-o", "pipefail", "-c", command], "xt.field"
-                ),
+                ["bash", "-o", "pipefail", "-c", command],
                 cwd=base,
                 stdout=out,
                 stderr=subprocess.DEVNULL,

@@ -1,6 +1,8 @@
 # PLAN X-Templates 2026-11-30 — ngân sách CPU/RAM toàn chuỗi và nhiều phiên (hợp nhất RM2)
 
 > Duyệt: D-667 (phiên chính tự duyệt, ADR-0008; chủ dự án yêu cầu "nghiên cứu kỹ rồi hợp nhất vào kế hoạch tổng thể rồi triển khai lần lượt theo quy trình dự án") · Căn cứ: [nghiên cứu CPU/RAM toàn chuỗi](../../research/2026-11-30-cpu-ram-commit-optimization.md) (#958, gói RM2-00…10) · Mở rộng T-5082/ADR-0113/ADR-0115, không thay chúng · D-610 vẫn hiệu lực
+> **Gỡ điều phối CPU (D-717, [ADR-0126](../adr/0126-remove-cpu-coordination.md)):** khay, lease và chính sách `fair` đã xoá khỏi mã; các task đã `[x]` bên dưới là lịch sử. Còn lại `xt_resource_baseline.py` (đo) và sổ lịch sử T-5251.
+
 
 ## Tóm tắt
 - Nghiên cứu đề xuất mở rộng `scripts/xt_cpu_share.py` (lease CPU, T-5082) thành bộ điều phối CPU+RAM theo phiên → chuỗi → pha: máy ≤ 4 CPU một chuỗi nặng dùng đủ ngân sách, máy > 4 CPU chia động có mượn. Phiên chính đã đối chiếu các khoảng trống §2.3 với mã ở `main` `90b562c`:

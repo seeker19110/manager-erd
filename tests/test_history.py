@@ -310,7 +310,7 @@ class DevTaskHookTests(unittest.TestCase):
     def run_task(self, cmd: str, **env: str) -> tuple[int, list[dict[str, Any]]]:
         (self.tmp / "xt.yaml").write_text(f"test: {cmd}\n", encoding="utf-8")
         base = {k: v for k, v in os.environ.items() if k not in ("CI", "XT_HISTORY", "XT_HISTORY_FILE")}
-        base.update(CLAUDE_PROJECT_DIR=str(self.tmp), XT_CPU_SHARE="off")
+        base.update(CLAUDE_PROJECT_DIR=str(self.tmp))
         sub = self.tmp / "sub"
         sub.mkdir(exist_ok=True)
         done = subprocess.run(
