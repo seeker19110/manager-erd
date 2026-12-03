@@ -6,6 +6,7 @@ chặn luồng — không có lát thì bỏ qua (như `pr reviewed`), lỗi ghi
 from __future__ import annotations
 
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -13,6 +14,31 @@ from types import ModuleType
 from typing import Any
 
 Doc = dict[str, Any]
+COST_ID_RE = re.compile(r"[A-Za-z0-9._-]{1,64}")
+COST_DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+LAYERS = ("cr", "cw5", "cw1h", "rs")  # lớp loại trừ nhau ngoài `in`/`out` (SPEC-slice-ledger §2.6)
+COST_KEYS = ("id", "usd", "in", "out", *LAYERS, "provider", "plan") + (
+    "price_in",
+    "price_out",
+    "price_cr",
+    "price_cw5",
+    "price_cw1h",
+    "price_rs",
+    "source",
+    "as_of",
+    "partial",
+)
+COST_PRICE_KEYS = {
+    "price_in": "usd_per_mtok_in",
+    "price_out": "usd_per_mtok_out",
+    "price_cr": "usd_per_mtok_cache_read",
+    "price_cw5": "usd_per_mtok_cache_write_5m",
+    "price_cw1h": "usd_per_mtok_cache_write_1h",
+    "price_rs": "usd_per_mtok_reasoning",
+    "source": "source",
+    "as_of": "as_of",
+}
+TEXT_KEYS = ("provider", "plan")
 SEVERITY_RE = re.compile(r"^\|\s*Mức\s*\|\s*SEV\s*([1-4])\s*\|", re.I | re.M)  # hàng `Mức` của mẫu POST-MORTEM
 
 
@@ -174,3 +200,96 @@ def on_incident(core: ModuleType, base: Path, ref: str, text: str, introduced_by
         return
     data = {"severity": f"sev{m[1]}", "introduced_by": pr}
     append(core, base, core.current_slice(base), "incident", "incident check", ref, data)
+
+
+def _cost_pairs(spec: str) -> dict[str, str]:
+    pairs: dict[str, str] = {}
+    for part in spec.split(","):
+        key, sep, val = part.partition("=")
+        key, val = key.strip(), val.strip()
+        if not sep or key not in COST_KEYS or key in pairs or not val:
+            raise ValueError(f"khoá không hợp lệ hay lặp: {part.strip()!r} (khoá: {', '.join(COST_KEYS)})")
+        pairs[key] = val
+    return pairs
+
+
+def _cost_amount(pairs: dict[str, str], key: str) -> float:
+    try:
+        n = float(pairs[key])
+    except ValueError:
+        n = math.nan
+    if not math.isfinite(n) or n < 0:
+        raise ValueError(f"`{key}` phải là số hữu hạn ≥ 0 ({pairs[key]!r})")
+    return int(n) if n.is_integer() else n
+
+
+def _cost_price(pairs: dict[str, str]) -> Doc:
+    price: Doc = {}
+    for key, name in COST_PRICE_KEYS.items():
+        if key in pairs:
+            price[name] = _cost_amount(pairs, key) if key.startswith("price_") else pairs[key]
+    if "as_of" in pairs and not COST_DATE_RE.fullmatch(pairs["as_of"]):
+        raise ValueError(f"`as_of` phải dạng YYYY-MM-DD ({pairs['as_of']!r})")
+    return price
+
+
+def parse_cost(spec: str) -> tuple[str, Doc]:
+    """`--cost` (SPEC-slice-ledger §2.3, §2.6) → (cost_id, data). `id=…,usd=<số>` hoặc `id=…,in=…,out=…` kèm tuỳ chọn lớp
+    `cr`/`cw5`/`cw1h`/`rs` (số đã chuẩn hoá), giá theo lớp, `provider`, `plan`. Thiếu một phần giá vẫn ghi (số đo báo
+    `unpriced`, không đoán giá). Sai → ValueError."""
+    pairs = _cost_pairs(spec)
+    cost_id, partial = pairs.get("id", ""), pairs.pop("partial", "0")  # partial=1: số chỉ là một phần của lượt (T-5011)
+    if not COST_ID_RE.fullmatch(cost_id) or partial not in ("0", "1"):
+        raise ValueError("cần id=<định danh duy nhất, chữ-số . _ ->; partial chỉ nhận 0 hoặc 1")
+    flag: Doc = {"partial": True} if partial == "1" else {}
+    if "usd" in pairs:
+        if len(pairs) > 2:
+            raise ValueError("`usd` không đi cùng token hay giá")
+        return cost_id, {"usd": _cost_amount(pairs, "usd"), **flag}
+    if "in" not in pairs or "out" not in pairs:
+        raise ValueError("cần usd=… hoặc cả in=… và out=…")
+    tokens = {k: _cost_amount(pairs, k) for k in ("in", "out", *LAYERS) if k in pairs}
+    data: Doc = {"tokens": tokens, **{k: pairs[k] for k in TEXT_KEYS if k in pairs}, **flag}
+    if price := _cost_price(pairs):
+        data["price"] = price
+    return cost_id, data
+
+
+def _count(raw: Any, key: str) -> int:
+    value = raw.get(key) if isinstance(raw, dict) else None
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else 0
+
+
+def _anthropic_usage(raw: Doc) -> Doc | None:
+    """Token vào của Anthropic không gồm cache; `rs` để trống (thinking chưa xác minh, §2.6)."""
+    created = raw.get("cache_creation")
+    if _count(raw, "cache_creation_input_tokens") and not isinstance(created, dict):
+        return None  # có ghi cache mà không rõ TTL: không đoán
+    return {
+        "in": _count(raw, "input_tokens"),
+        "out": _count(raw, "output_tokens"),
+        "cr": _count(raw, "cache_read_input_tokens"),
+        "cw5": _count(created, "ephemeral_5m_input_tokens"),
+        "cw1h": _count(created, "ephemeral_1h_input_tokens"),
+    }
+
+
+def _openai_usage(raw: Doc) -> Doc | None:
+    """`input_tokens` gồm đọc và ghi cache, `output_tokens` gồm reasoning. Ghi cache theo TTL 30 phút/12 giờ không khớp
+    5 phút/1 giờ → `unknown` cả sự kiện, không đoán (§2.6)."""
+    details, out_details = raw.get("input_tokens_details"), raw.get("output_tokens_details")
+    writes = details.get("cache_write_tokens_details") if isinstance(details, dict) else None
+    if _count(writes, "ttl_30m_tokens") or _count(writes, "ttl_12h_tokens"):
+        return None
+    cached, reasoning = _count(details, "cached_tokens"), _count(out_details, "reasoning_tokens")
+    plain, out = _count(raw, "input_tokens") - cached, _count(raw, "output_tokens") - reasoning
+    if plain < 0 or out < 0:
+        return None  # trường con lớn hơn tổng chứa nó: số thô không nhất quán
+    return {"in": plain, "out": out, "cr": cached, "rs": reasoning}
+
+
+def normalize_usage(provider: str, raw: Doc) -> Doc | None:
+    """Usage thô của nhà cung cấp → lớp loại trừ nhau (bảng §2.6); nhà chưa xác minh hay số không nhất quán → None
+    (`unknown`)."""
+    convert = {"anthropic": _anthropic_usage, "openai": _openai_usage}.get(provider.lower())
+    return convert(raw) if convert else None

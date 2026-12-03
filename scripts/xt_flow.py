@@ -404,16 +404,38 @@ def _amount(value: Any) -> TypeGuard[float]:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value >= 0
 
 
+PRICE_OF = {
+    "in": "in",
+    "out": "out",
+    "cr": "cache_read",
+    "cw5": "cache_write_5m",
+    "cw1h": "cache_write_1h",
+    "rs": "reasoning",
+}
+LAYER_KEYS = ("cr", "cw5", "cw1h", "rs")
+CACHE_HIT_DENOMINATOR = "sum(in + cr + cw5 + cw1h) của các sự kiện có lớp cache trong cohort"
+
+
+def _layer_price(price: Doc, layer: str) -> object:
+    """Giá USD/MTok của lớp; `reasoning` không có giá riêng thì tính theo giá `out` (SPEC-slice-ledger §2.6)."""
+    value = price.get(f"usd_per_mtok_{PRICE_OF[layer]}")
+    return price.get("usd_per_mtok_out") if value is None and layer == "rs" else value
+
+
 def _cost_usd(data: Doc) -> float | None:
-    """`usd` khai thẳng, hoặc token quy đổi bằng giá có nguồn và ngày; thiếu một phần → None (không đoán giá)."""
+    """`usd` khai thẳng, hoặc token quy đổi bằng giá có nguồn và ngày; thiếu giá của một lớp có token → None (không đoán
+    giá, không mượn giá lớp khác); lớp 0 token không cần giá."""
     if _amount(data.get("usd")):
         return float(data["usd"])
     price, tokens = data.get("price"), data.get("tokens")
     if not (isinstance(price, dict) and isinstance(tokens, dict) and price.get("source") and price.get("as_of")):
         return None
     total = 0.0
-    for k in ("in", "out"):
-        n, p = tokens.get(k), price.get(f"usd_per_mtok_{k}")
+    for k in ("in", "out", *LAYER_KEYS):
+        n = tokens.get(k)
+        if k in LAYER_KEYS and n in (None, 0):
+            continue  # lớp 0 token (hay vắng) không cần giá
+        p = _layer_price(price, k)
         if not (_amount(n) and _amount(p)):
             return None
         total += float(n) * float(p)
@@ -422,18 +444,53 @@ def _cost_usd(data: Doc) -> float | None:
 
 def cost_per_slice(events: list[Doc]) -> tuple[Doc | None, str]:
     """{lát: USD}; mỗi `cost_id` (ref) tính một lần. Không có sự kiện → `no_source`; một khoản không quy đổi → `unpriced`;
-    có khoản khai `partial` (số chỉ là một phần của lượt, T-5011) → giá trị kèm `partial` (tổng thấp hơn thật)."""
+    có khoản khai `partial` (số chỉ là một phần của lượt, T-5011) → giá trị kèm `partial` (tổng thấp hơn thật). Khoản của
+    gói thuê bao (`plan`) chỉ báo usage: không quy ra tiền, không vào tổng (§2.6)."""
     costs = _costs(events)
     if not costs:
         return None, "no_source"
     total: dict[str, float] = {}
-    for ev in costs.values():
+    for ev in (e for e in costs.values() if not e["data"].get("plan")):
         usd = _cost_usd(ev["data"])
         if usd is None:
             return None, "unpriced"
         total[ev["slice"]] = total.get(ev["slice"], 0.0) + usd
     why = "partial" if any(ev["data"].get("partial") is True for ev in costs.values()) else ""
     return {k: round(v, 6) for k, v in sorted(total.items())}, why
+
+
+def _layered(events: list[Doc]) -> list[dict[str, float]]:
+    """Token của các sự kiện `cost` (mỗi `cost_id` một lần) có ít nhất một lớp cache/reasoning hợp lệ; dòng cũ chỉ có
+    `in`/`out` là *thiếu* lớp, không phải 0 (§2.6)."""
+    out: list[dict[str, float]] = []
+    for ev in _costs(events).values():
+        tokens = ev["data"].get("tokens")
+        if isinstance(tokens, dict) and any(_amount(tokens.get(k)) for k in LAYER_KEYS if k in tokens):
+            out.append({k: float(tokens[k]) for k in ("in", "out", *LAYER_KEYS) if _amount(tokens.get(k))})
+    return out
+
+
+def cache_tokens(events: list[Doc]) -> tuple[Doc | None, str]:
+    """Tổng token theo lớp trên các sự kiện có lớp; chưa có sự kiện nào → `no_events`."""
+    layered = _layered(events)
+    if not layered:
+        return None, "no_events"
+    return {k: sum(t.get(k, 0.0) for t in layered) for k in ("in", "out", *LAYER_KEYS)}, ""
+
+
+def cache_hit_rate(events: list[Doc]) -> tuple[float | None, str]:
+    """`sum(cr)` / `sum(in + cr + cw5 + cw1h)`: cộng token rồi chia một lần, không trung bình tỉ lệ từng sự kiện; mẫu số 0
+    → `no_events` (không phải 0)."""
+    layered = _layered(events)
+    den = sum(t.get(k, 0.0) for t in layered for k in ("in", "cr", "cw5", "cw1h"))
+    if not den:
+        return None, "no_events"
+    return round(sum(t.get("cr", 0.0) for t in layered) / den, 6), ""
+
+
+def cache_layers(events: list[Doc]) -> Doc:
+    """Độ phủ lớp cache: `{events_total, events_with_layers}` (mỗi `cost_id` một lần)."""
+    return {"events_total": len(_costs(events)), "events_with_layers": len(_layered(events))}
 
 
 def _costs(events: list[Doc]) -> dict[str, Doc]:
@@ -546,6 +603,8 @@ def slice_metrics(base: Path, as_of: str, history: list[Path] | None = None) -> 
         "ever_conflicted_pr_rate": conflicted_rate(events),
         "escaped_after_merge": escaped(events, now),
         "lead_time_hours": lead_time_hours(events),
+        "cache_tokens": cache_tokens(events),
+        "cache_hit_rate": cache_hit_rate(events),
     }
     reasons = {k: why for k, (_, why) in found.items() if why}
     cov = {
@@ -554,6 +613,8 @@ def slice_metrics(base: Path, as_of: str, history: list[Path] | None = None) -> 
         "per_slice": kind_coverage(events),
         "history": origin,
         "cost_turns": cost_turns(events),
+        "cache_layers": cache_layers(events),
+        "cache_hit_denominator": CACHE_HIT_DENOMINATOR,
     }
     return {k: v for k, (v, _) in found.items()}, cov
 

@@ -3397,68 +3397,19 @@ def _slices() -> Any:
         return type("NoSlices", (), {"__getattr__": lambda _self, _name: lambda *_: None})()  # mọi nguồn: no-op
 
 
-COST_KEYS = ("id", "usd", "in", "out", "price_in", "price_out", "source", "as_of", "partial")
-COST_ID_RE = re.compile(r"[A-Za-z0-9._-]{1,64}")
-COST_DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 COST_HELP = (
     "chi phí của lát vào sổ lát (SPEC-slice-ledger): `id=<duy nhất>,usd=<số>` hoặc "
-    "`id=<duy nhất>,in=<token>,out=<token>,price_in=<USD/MTok>,price_out=<USD/MTok>,source=<nguồn giá>,as_of=<YYYY-MM-DD>`"
-    "; thêm `partial=1` khi số chỉ là một phần chi phí của lượt"
+    "`id=<duy nhất>,in=<token>,out=<token>[,cr=,cw5=,cw1h=,rs=<lớp cache/reasoning, đã chuẩn hoá §2.6>]"
+    "[,price_in=,price_out=,price_cr=,price_cw5=,price_cw1h=,price_rs=<USD/MTok>,source=<nguồn giá>,as_of=<YYYY-MM-DD>]"
+    "[,provider=<nhà>][,plan=<gói thuê bao>]`; thêm `partial=1` khi số chỉ là một phần chi phí của lượt"
 )
-COST_PRICE_KEYS = {"price_in": "usd_per_mtok_in", "price_out": "usd_per_mtok_out", "source": "source", "as_of": "as_of"}
 
 
-def _cost_pairs(spec: str) -> Dict[str, str]:
-    pairs: Dict[str, str] = {}
-    for part in spec.split(","):
-        key, sep, val = part.partition("=")
-        key, val = key.strip(), val.strip()
-        if not sep or key not in COST_KEYS or key in pairs or not val:
-            raise ValueError(f"khoá không hợp lệ hay lặp: {part.strip()!r} (khoá: {', '.join(COST_KEYS)})")
-        pairs[key] = val
-    return pairs
-
-
-def _cost_amount(pairs: Dict[str, str], key: str) -> float:
-    try:
-        n = float(pairs[key])
-    except ValueError:
-        n = math.nan
-    if not math.isfinite(n) or n < 0:
-        raise ValueError(f"`{key}` phải là số hữu hạn ≥ 0 ({pairs[key]!r})")
-    return int(n) if n.is_integer() else n
-
-
-def _cost_price(pairs: Dict[str, str]) -> Dict[str, Any]:
-    price: Dict[str, Any] = {}
-    for key, name in COST_PRICE_KEYS.items():
-        if key in pairs:
-            price[name] = _cost_amount(pairs, key) if key.startswith("price_") else pairs[key]
-    if "as_of" in pairs and not COST_DATE_RE.fullmatch(pairs["as_of"]):
-        raise ValueError(f"`as_of` phải dạng YYYY-MM-DD ({pairs['as_of']!r})")
-    return price
-
-
-def parse_cost(spec: str) -> Tuple[str, Dict[str, Any]]:
-    """`--cost` (SPEC-slice-ledger §2.3) → (cost_id, data). `id=<định danh duy nhất>,usd=<số>` hoặc
-    `id=…,in=<token vào>,out=<token ra>[,price_in=<USD/MTok>,price_out=<USD/MTok>,source=<nguồn giá>,as_of=<ngày>]`.
-    Thiếu một phần giá vẫn ghi (số đo báo `unpriced`, không đoán giá). Sai → ValueError."""
-    pairs = _cost_pairs(spec)
-    cost_id, partial = pairs.get("id", ""), pairs.pop("partial", "0")  # partial=1: số chỉ là một phần của lượt (T-5011)
-    if not COST_ID_RE.fullmatch(cost_id) or partial not in ("0", "1"):
-        raise ValueError("cần id=<định danh duy nhất, chữ-số . _ ->; partial chỉ nhận 0 hoặc 1")
-    flag: Dict[str, Any] = {"partial": True} if partial == "1" else {}
-    if "usd" in pairs:
-        if len(pairs) > 2:
-            raise ValueError("`usd` không đi cùng token hay giá")
-        return cost_id, {"usd": _cost_amount(pairs, "usd"), **flag}
-    if "in" not in pairs or "out" not in pairs:
-        raise ValueError("cần usd=… hoặc cả in=… và out=…")
-    data: Dict[str, Any] = {"tokens": {"in": _cost_amount(pairs, "in"), "out": _cost_amount(pairs, "out")}, **flag}
-    price = _cost_price(pairs)
-    if price:
-        data["price"] = price
-    return cost_id, data
+def parse_cost(spec: str) -> Optional[Tuple[str, Dict[str, Any]]]:
+    """`--cost` (SPEC-slice-ledger §2.3, §2.6) → (cost_id, data); phân tích ở `xt_slice.parse_cost`. Sai → ValueError;
+    thiếu `xt_slice.py` → None (đã cảnh báo ở `_slices`): số đo không chặn luồng."""
+    parsed: Optional[Tuple[str, Dict[str, Any]]] = _slices().parse_cost(spec)
+    return parsed
 
 
 def _cost_arg(args: argparse.Namespace) -> Tuple[Optional[Tuple[str, Dict[str, Any]]], int]:
