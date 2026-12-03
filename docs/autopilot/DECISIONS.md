@@ -1772,3 +1772,10 @@
 - Chọn: Cách hiểu chặt và đơn giản: cây tuần tự so với HEAD và chỉ cảnh báo; worktree đăng ký luôn cho file PLAN và changelog.d/<ID|nhánh>.md; task ngoài assigned thì đỏ; khoá state là worktrees theo git-dir
 - Lý do (tiêu chí chất lượng cuối): Đúng và chặt hơn ở phần chặn; so với HEAD không cảnh báo lẫn file của task trước; file PLAN do máy tick, luật PLAN trong worktree song song thuộc T-3852
 - Đường lùi: Đổi điểm so và danh sách phạm vi trong scripts/xt_parallel.py
+
+### D-708 · 2026-12-03T03:25:55+00:00 · T-3851 đã bật song song mặc định trước khi có đăng ký worktree và mảnh changelog (T-3852): có cắt bản ở trạng thái này không
+
+- Phương án: (1) Không cắt bản trước khi T-3852 xong · (2) Cắt bản kèm ghi chú dùng parallel: off
+- Chọn: Không cắt bản trước khi T-3852 xong
+- Lý do (tiêu chí chất lượng cuối): Ở dự án đích các PR cùng đợt dễ xung đột CHANGELOG và worktree chưa đăng ký chỉ cảnh báo; không phát hành là đường chặt và đảo ngược được
+- Đường lùi: Cắt bản và ghi khoá parallel: off trong CHANGELOG
