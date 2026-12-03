@@ -6,6 +6,10 @@
    "ids": ["AUD-HAR-685"]
   },
   {
+   "reason": "Chữ của SPEC-factory-parallel §2.3 (điều kiện `worker reassign`, chi phí lượt 1), chưa có mã T-3853; không phải hành vi guard/PR/CI; Gate là `tests.test_spec_factory_facts`.",
+   "ids": ["AUD-HAR-682", "AUD-HAR-683"]
+  },
+  {
    "reason": "Chữ của checklist, không phải hành vi guard/PR/CI; hành vi `parallel` do `tests.test_parallel_scope` giữ.",
    "ids": ["AUD-HAR-686"]
   },
