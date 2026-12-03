@@ -1800,3 +1800,10 @@
 - Chọn: Nhận cả sáu điểm như agent đề xuất (phiên khai bằng XT_RESOURCE_SESSION; mỗi round chạy cả hai arm xen kẽ chẵn/lẻ; bắt đầu = lần đầu thấy lease applied ≥ 1; so trung bình theo round, ngưỡng chờ giữ nguyên 1,25 × A1 không dung sai; ca solo chỉ xét overhead; thêm --pause/--cwd/--log-dir) và đóng băng ngưỡng §2.6 đúng cột đề xuất, không sửa sau khi đo
 - Lý do (tiêu chí chất lượng cuối): (1) đúng và an toàn: giữ ngưỡng chặt, lỗi lấy mẫu chỉ làm kết luận nghiêng về giữ opt-in nên không mở nhầm; đặt XT_CPU_SHARE_ID làm khay bị bỏ qua (cpu_share_wrap không bọc) nên phép đo vô nghĩa. (2) đường lùi: tuỳ chọn là cờ CLI, đổi được. (3) đơn giản, theo chuẩn SPEC: không sửa ngưỡng sau khi đo; dung sai là sửa ngưỡng ngầm. Cột 'người duyệt sửa' của §2.6 để trống nghĩa là chủ dự án không đổi ngưỡng; phiên chính đóng băng chúng ở D này.
 - Đường lùi: Đổi ngưỡng/cờ: sửa SPEC §2.6 và xt_resource_bench.py; mọi số đo lấy trước đó bị coi không hợp lệ và đo lại.
+
+### D-712 · 2026-12-03T10:23:56+00:00 · Có tiếp tục benchmark và chọn mặc định chia sẻ CPU giữa các phiên (T-5244, T-5241 phần đo) hay để scheduler WSL/Windows lo?
+
+- Phương án: (1) Tiếp tục đo T-5241/T-5244 trên nhiều mức CPU, kết luận mở hay giữ opt-in · (2) Dừng đầu tư: đóng T-5244 không làm, giữ cơ chế đã có ở chế độ opt-in, để WSL chia CPU; mở lại khi có triệu chứng thật
+- Chọn: Dừng đầu tư: đóng T-5244 không làm, giữ cơ chế đã có ở chế độ opt-in, để WSL chia CPU; mở lại khi có triệu chứng thật
+- Lý do (tiêu chí chất lượng cuối): Chủ dự án chốt 2026-12-03. (1) an toàn: không đổi mặc định khi chưa có số. (2) đường lùi: mã đã merge giữ nguyên, opt-in. (3) đơn giản: scheduler WSL đã chia công bằng, benchmark tốn máy thật và công người; T-5251 (D-710) vẫn thu dữ liệu để quyết lại bằng số. T-5242/T-5243/T-5245 đã xong từ trước, không đổi. Ngưỡng đóng băng D-711 vẫn giữ cho lần mở lại.
+- Đường lùi: Bỏ dấu đóng ở T-5244 trong PLAN-resource-2026-11-30.md, đo lại theo SPEC §2.6 và D-711
