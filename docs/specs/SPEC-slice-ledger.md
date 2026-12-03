@@ -4,7 +4,7 @@
 |---|---|
 | ID tính năng | Mục 12 của đề xuất 2026-11-23 — `T-4008` (SPEC này), `T-4009` (ghi và đọc), `T-4010` (baseline) |
 | Trạng thái | Approved for implementation (phiên chính tự duyệt, ADR-0008; PLAN đã duyệt ở D-544) |
-| Phiên bản | 1.5 (T-5121: nguồn ghi `introduced_by` bằng `--introduced-by` §2.4; 1.4, T-5011: lịch sử xuất §2.7, kết cục lượt `cost` §2.3, mã `partial` §2.4 — schema duyệt ở D-698; 1.3, T-5010: độ phủ loại sự kiện mỗi lát §2.4, `loop record --cost` ghi cả lượt đỏ §2.3; 1.2, T-5228: lớp token cache §2.6; 1.1, T-5215: hợp đồng đo cohort §2.5) |
+| Phiên bản | 1.6 (T-5229: §2.6 đã có mã; 1.5, T-5121: nguồn ghi `introduced_by` bằng `--introduced-by` §2.4; 1.4, T-5011: lịch sử xuất §2.7, kết cục lượt `cost` §2.3, mã `partial` §2.4 — schema duyệt ở D-698; 1.3, T-5010: độ phủ loại sự kiện mỗi lát §2.4, `loop record --cost` ghi cả lượt đỏ §2.3; 1.2, T-5228: lớp token cache §2.6; 1.1, T-5215: hợp đồng đo cohort §2.5) |
 | Luật sẵn có (không chép lại) | `LOOP-ORCH-020` (chỉ tăng agent khi có số), sổ triển khai `docs/ops/DEPLOYS.json`, `xt_flow.report()` |
 | Kế hoạch | [`PLAN-improve-2026-11-23.md`](../autopilot/PLAN-improve-2026-11-23.md) lát 1E |
 
@@ -102,7 +102,7 @@ Bổ sung cho §2.4 khi đo baseline hoặc so cohort; không đổi cách ghi s
   thu mà episode đó chạm tới.
 
 ### 2.6 Lớp token cache (T-5228, cho T-5229)
-Bổ sung cho §2.3 và §2.4; sự kiện `cost` cũ vẫn hợp lệ. Đây là hợp đồng ghi và đọc, chưa có mã (T-5229 triển khai).
+Bổ sung cho §2.3 và §2.4; sự kiện `cost` cũ vẫn hợp lệ. Hợp đồng ghi và đọc; T-5229 đã triển khai (`xt_slice.parse_cost`, `xt_slice.normalize_usage`, `xt_flow.cache_hit_rate`). Khoá `--cost` thêm `provider`, `plan`, `price_cr`, `price_cw5`, `price_cw1h`, `price_rs`; số đo mới `cache_tokens`, `cache_hit_rate`.
 - **Bốn lớp loại trừ nhau** trong `data` của `cost`, mỗi lớp đếm token một lần: `cache_read` (đọc cache), `cache_write_5m`
   (ghi cache 5 phút), `cache_write_1h` (ghi cache 1 giờ), `reasoning`; cùng `in` (token vào thường) và `out` (token ra) ở §2.3.
   Sổ lưu đúng các số **đã chuẩn hoá** ở bảng dưới, không lưu số thô của nhà cung cấp. Khoá `--cost` mới: `cr`, `cw5`, `cw1h`,

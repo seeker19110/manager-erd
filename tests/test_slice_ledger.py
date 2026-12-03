@@ -233,6 +233,8 @@ class SliceReadTest(unittest.TestCase):
                 "ever_conflicted_pr_rate": None,
                 "escaped_after_merge": None,
                 "lead_time_hours": None,
+                "cache_tokens": None,
+                "cache_hit_rate": None,
             },
         )
         self.assertEqual(cov["null_or_partial"]["cost_usd_per_slice"], "no_source")
@@ -257,6 +259,8 @@ class SliceReadTest(unittest.TestCase):
                 "ever_conflicted_pr_rate": "no_events",
                 "escaped_after_merge": "window_open",
                 "lead_time_hours": "no_events",
+                "cache_tokens": "no_events",
+                "cache_hit_rate": "no_events",
             },
         )
 
