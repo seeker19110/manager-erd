@@ -471,7 +471,9 @@ gate_par() { # → exit qua gate_report (rc = exit code nhóm đỏ đầu tiên
 }
 
 # --- test-shard / test-combine: chia bộ test cho job CI song song, gộp coverage ----------
-shard_jobs() { ncpu; }
+shard_jobs() { # số tiến trình của test-shard: XT_JOBS nguyên dương do người dùng đặt, không thì số nhân
+  if [[ "${XT_JOBS:-}" =~ ^[1-9][0-9]{0,5}$ ]]; then printf '%s' "$XT_JOBS"; else ncpu; fi
+}
 shard_decl() { # $1=khoá → lệnh khai báo (in ra); thiếu → log, 1
   local c; c="$(declared_cmd "$1")"
   [ -n "$c" ] && ! is_noop "$c" && { printf '%s' "$c"; return 0; }

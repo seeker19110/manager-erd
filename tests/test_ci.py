@@ -1044,13 +1044,13 @@ class TestShardTest(unittest.TestCase):
         )
         for env, expected in cases:
             with self.subTest(env=env):
-                r = self.run_dt("test-shard", "1", "2", **env)
+                r = self.run_dt("test-shard", "1", "2", XT_JOBS="1", **env)
                 self.assertEqual(r.returncode, 0, r.stderr)
                 self.assertEqual(r.stdout.splitlines(), expected)
 
     def test_shard_first_keeps_all_selected_ids_with_parallel_workers(self):
         self.yaml(test_list=self.ids("a\nb\nc\nd\ne\nf\n"), test_unit=self.RECORD)
-        r = self.run_dt("test-shard", "1", "2", XT_SHARD_FIRST="e")
+        r = self.run_dt("test-shard", "1", "2", XT_JOBS="2", XT_SHARD_FIRST="e")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(sorted(self.ran()), ["a", "c", "e"])
 
