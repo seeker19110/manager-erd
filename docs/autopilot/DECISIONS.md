@@ -1807,3 +1807,11 @@
 - Chọn: Dừng đầu tư: đóng T-5244 không làm, giữ cơ chế đã có ở chế độ opt-in, để WSL chia CPU; mở lại khi có triệu chứng thật
 - Lý do (tiêu chí chất lượng cuối): Chủ dự án chốt 2026-12-03. (1) an toàn: không đổi mặc định khi chưa có số. (2) đường lùi: mã đã merge giữ nguyên, opt-in. (3) đơn giản: scheduler WSL đã chia công bằng, benchmark tốn máy thật và công người; T-5251 (D-710) vẫn thu dữ liệu để quyết lại bằng số. T-5242/T-5243/T-5245 đã xong từ trước, không đổi. Ngưỡng đóng băng D-711 vẫn giữ cho lần mở lại.
 - Đường lùi: Bỏ dấu đóng ở T-5244 trong PLAN-resource-2026-11-30.md, đo lại theo SPEC §2.6 và D-711
+
+### D-713 · 2026-12-03T10:29:44+00:00 · SPEC-factory-parallel §2.3: điều kiện chung của worker reassign, trạng thái claim khi worker ở clone khác, thiết kế worker stop/claim/--replace-pr, và chi phí khi lượt trước chưa có commit riêng (AUD-HAR-682/683)
+
+- Phương án: (1) Một danh sách điều kiện duy nhất ở §2.3 (§6 chỉ liên kết); không có mục đăng ký tại máy gọi = claim unknown; --replace-pr là phần của D-NNN giao lại, có scenario riêng; lượt 1 của lát mới có chi phí 0, lượt N>1 mà lượt trước chưa có trailer thì null và chỉ giao lại khi khai --assume-spent-usd trong D-NNN · (2) Giữ ba cách nêu rải rác, lượt 1 chưa commit coi là null và dừng lát · (3) Bỏ --replace-pr và worker stop, chỉ cho nhận lại PR
+- Chọn: Một danh sách điều kiện duy nhất ở §2.3 (§6 chỉ liên kết); không có mục đăng ký tại máy gọi = claim unknown; --replace-pr là phần của D-NNN giao lại, có scenario riêng; lượt 1 của lát mới có chi phí 0, lượt N>1 mà lượt trước chưa có trailer thì null và chỉ giao lại khi khai --assume-spent-usd trong D-NNN
+- Lý do (tiêu chí chất lượng cuối): (1) đúng và an toàn: null không bao giờ bị đọc thành 0 ở lượt giao lại, phải có số chủ động khai trong D-NNN; lượt 1 chưa từng chạy thì 0 là đúng nghĩa. (2) đường lùi: mọi cờ là CLI, chưa có mã T-3853. (3) đơn giản, test được: một nguồn điều kiện, mỗi nhánh có scenario S-NNN. Phương án 2 vẫn để lát mới không chạy được; phương án 3 bỏ khả năng thay PR hỏng.
+- Đường lùi: Revert PR sửa SPEC, mở lại AUD-HAR-682/683
+

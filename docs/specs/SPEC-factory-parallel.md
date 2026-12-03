@@ -4,7 +4,7 @@
 |---|---|
 | ID tính năng | F-131 (phạm vi file do máy kiểm + song song mặc định), F-132 (file mọi PR cùng chạm), F-133 (worker ngoài phiên + hàng đợi), F-134 (số đo) — chủ dự án 2026-11-11 "song song nếu không chạm cùng file", ADR-0075 §Quyết định 3 |
 | Trạng thái | **F-131, F-132, F-133, F-134: Approved for implementation** (phiên chính tự duyệt, ADR-0008 — D-422, D-423; F-131, F-133 sau thử thật T-3850 và guard T-5247, D-696). Giới hạn còn mở của guard: §7 |
-| Phiên bản | 5 — trả nợ rà #1019; bản 4: §2.3, S-410 và S-421…S-424 theo [ADR-0124](../adr/0124-parallel-files-and-out-of-session-worker.md) (T-3850) |
+| Phiên bản | 6 — trả nợ rà #1020; bản 5: trả nợ rà #1019; bản 4: §2.3, S-410 và S-421…S-424 theo [ADR-0124](../adr/0124-parallel-files-and-out-of-session-worker.md) (T-3850) |
 | Dữ kiện | [`research/2026-11-11-factory-e2e-facts.md`](../../research/2026-11-11-factory-e2e-facts.md) §2, §3 |
 | Kế hoạch | [`PLAN-factory-e2e.md`](../autopilot/PLAN-factory-e2e.md) T-3850…T-3854 |
 
@@ -86,14 +86,22 @@ Worker lát:
   ở máy hoặc bản clone khác) → `unknown`; giao lại từ `unknown` cần D-NNN.
 - **Lệnh và trạng thái lượt:** mục đăng ký của worktree giữ `epoch` và `claim` (`held` khi nhận). `xt.py worker stop
   --slice … [--kill]` gửi SIGTERM (`--kill`: SIGKILL) cho nhóm tiến trình: chứng minh đã dừng → `released`, exit 0; nhóm
-  còn sống → giữ `held`, exit 1; không đọc được nhóm (máy hoặc bản clone khác) hay không chứng minh được sau SIGKILL →
-  `unknown`, exit 1. `worker reassign` khi `held` mà nhóm còn sống → exit 2; lượt hiện hành đã có PR mở → exit 2 và in số
-  PR (nhận lại PR đó), trừ khi thêm `--replace-pr` (tạo lượt mới rồi đóng PR cũ). `pr next` của PR có head là ref lượt cũ
-  trả `blocked`.
+  còn sống → giữ `held`, exit 1; không đọc được nhóm hay không chứng minh được sau SIGKILL → `unknown`, exit 1. Máy hoặc
+  bản clone gọi lệnh **không có mục đăng ký** của lát (worker chạy ở clone khác) → `claim` coi là `unknown`, lệnh không
+  ghi mục nào (D-713).
+- **Điều kiện của `worker reassign` (nguồn duy nhất; §6 chỉ liên kết về đây)**, kiểm theo thứ tự, vi phạm → exit 2:
+  (a) có `--decision D-NNN`; (b) chưa vượt `worker_max_reassign`; (c) `claim` không phải `held` với nhóm còn sống —
+  `released` hoặc `unknown` thì được, `unknown` cần D-NNN nêu lý do; (d) lượt hiện hành chưa có PR mở — có thì in số PR
+  để nhận lại; (e) lượt trước có trailer chi phí, hoặc D-NNN kèm `--assume-spent-usd <số ≥ 0>` (xem "Chi phí" dưới).
+  `--replace-pr` chỉ nới (d): tạo lượt mới trước, đóng PR cũ sau (kèm bình luận số lượt mới); lỗi giữa chừng thì còn cả
+  hai, không mất PR. `pr next` của PR có head là ref lượt cũ trả `blocked`.
 - **Chi phí cộng dồn đi theo nhánh:** mỗi commit worker đẩy mang trailer `Xt-Cost-Usd` cộng dồn của lát. "Trailer cuối" là
   commit gần nhất **có** khoá đó trên `--first-parent` trong khoảng `<merge-base với nhánh chính>..<ref lượt>`, bỏ qua
   commit merge không trailer (P-6), không bao giờ đọc lịch sử nhánh chính; không
-  commit nào có → `null`. Lượt giao lại chỉ được tiêu **phần còn lại** của `worker_budget_usd` — giao lại không cấp trần mới; chi phí `null` → lát dừng.
+  commit nào có → `null`, **trừ lượt 1 của lát chưa từng được giao: chi phí là 0** (chưa có lượt trước để đã tiêu; chi phí
+  lượt 1 do `loop run` ghi vào trailer ở commit đầu). Lượt giao lại chỉ được tiêu **phần còn lại** của `worker_budget_usd`
+  — giao lại không cấp trần mới. Ở lượt N>1 mà lượt trước chưa có commit riêng thì không rõ đã tiêu bao nhiêu: chi phí `null` → lát dừng,
+  trừ khi `reassign` có `--assume-spent-usd`: số khai trong D-NNN được dùng làm chi phí khởi đầu (D-713).
 - `xt.py worker next [--json]`: lát kế tiếp chưa có ref lượt nào của PLAN đang mở (theo `sau:` và `files:`). Ở repo khung
   thêm `--registry`: liệt kê sản phẩm còn việc — mỗi repo một worker cho mỗi lát; giữa các repo không có trần chung ngoài
   chi phí. `xt.py worker status`: lát đang có chủ, lượt, tuổi, nhánh quá hạn.
@@ -222,11 +230,21 @@ Worker lát:
 - Given đầu nhánh lượt là commit merge không trailer, commit trước có `Xt-Cost-Usd: 2.5` trên first-parent · Then chi phí
   đọc được là 2.5
 
-- And Given nhánh lượt chưa có commit riêng, commit trên nhánh chính mang `Xt-Cost-Usd` · Then chi phí là `null`
+- And Given nhánh lượt 2 chưa có commit riêng, commit trên nhánh chính mang `Xt-Cost-Usd` · Then chi phí là `null` (không đọc nhánh chính)
+- And Given lát mới chạy lượt 1, chưa có commit nào · Then chi phí là 0 và lát chạy được
 
 ### S-425 Lượt chết trước commit đầu
 - Given ref lượt 1 không có commit riêng · When `worker status` · Then "chưa rõ tuổi"
-- And When `worker reassign --slice … --decision D-NNN` rồi chạy lượt 2 · Then chi phí `null` → lát dừng
+- And When `worker reassign --slice … --decision D-NNN` không có `--assume-spent-usd` · Then exit 2 (điều kiện (e)), không tạo ref
+- And When thêm `--assume-spent-usd 3` (trần 10) · Then có ref lượt 2, ngân sách còn lại 7
+
+### S-426 Thay PR của lượt hiện hành
+- Given lượt hiện hành đã có PR mở · When `worker reassign … --decision D-NNN` · Then exit 2, in số PR
+- And When thêm `--replace-pr` · Then có ref lượt mới, PR cũ bị đóng kèm bình luận; lỗi khi đóng PR cũ thì ref lượt mới vẫn còn và lệnh exit 1
+
+### S-427 Worker ở clone khác
+- Given máy gọi không có mục đăng ký của lát · When `worker stop --slice …` · Then `claim` coi là `unknown`, exit 1, không ghi mục
+- And When `worker reassign … --decision D-NNN` (lý do ghi trong D-NNN) · Then được phép nếu thỏa (a)…(e)
 
 ## 4. Ca biên
 | Nhóm | Ca | Hành vi | Scenario |
@@ -253,7 +271,7 @@ Worker lát:
 ## 6. Lỗi
 | Khi nào | Exit |
 |---|---|
-| Thiếu trần worker, agent không có cờ ngân sách, lượt cũ ghi bằng chứng, `reassign` khi lượt còn `held` hay đã có PR mở, lát không có trong PLAN, không có khoá file, lệnh ghi sổ hoặc tạo worktree trong worktree song song, vượt số lượt giao lại | 2 |
+| Thiếu trần worker, agent không có cờ ngân sách, lượt cũ ghi bằng chứng, `reassign` vi phạm một điều kiện (a)…(e) của §2.3, lát không có trong PLAN, không có khoá file, lệnh ghi sổ hoặc tạo worktree trong worktree song song, vượt số lượt giao lại | 2 |
 | `worker stop` chưa chứng minh được nhóm đã dừng; agent không tiến triển, hết lượt hoặc hết ngân sách | 1 (như `loop run` hiện nay) |
 | Guard cấm lệnh agent đã ghép | 126 |
 
@@ -297,7 +315,7 @@ Chính là F-134; công bố trong báo cáo pilot và `PROGRESS.md` §Bàn giao
 
 ## 11. DoR / DoD
 - DoR: T-3850 có ADR và kết quả thử năm điểm [chặn] ở §10, và trả lời W-1…W-4 (T-5222); F-131, F-133 đã chuyển Approved (đổi dòng Trạng thái).
-- DoD: S-401…S-425 có test xanh; `orchestration-and-subagents.md`, mẫu PLAN, mẫu `xt.yaml`, skill `/autopilot`, CHANGELOG
+- DoD: S-401…S-427 có test xanh; `orchestration-and-subagents.md`, mẫu PLAN, mẫu `xt.yaml`, skill `/autopilot`, CHANGELOG
   cập nhật; PLAN-factory-e2e khai lại `files:` cho các lát còn mở.
 
 ## Thay đổi
@@ -308,3 +326,4 @@ Chính là F-134; công bố trong báo cáo pilot và `PROGRESS.md` §Bàn giao
 | 3 | 2026-12-02 | T-3850: §10 ghi kết quả thử thật năm điểm [chặn] và W-1…W-4 (ADR-0124). Điểm 2 và 4 cho kết quả "không", điểm 3 cho "có". §2.1 và §4 đổi theo Q-2: chỉ worktree đã đăng ký mới song song. F-131 và F-133 giữ Draft | D-696 |
 | 4 | 2026-12-03 | F-131, F-133 chuyển Approved: §2.3 và S-410, S-411 theo P-1, P-4, P-6, Q-1, Q-3; thêm S-421…S-424 cho W-1…W-3; §7 ghi giới hạn guard | D-696 |
 | 5 | 2026-12-03 | Trả nợ rà #1019: khoảng đọc trailer chi phí, lệnh và trạng thái lượt, S-419…S-425, §5–§7 | D-696 |
+| 6 | 2026-12-03 | Trả nợ rà #1020 (AUD-HAR-682/683): điều kiện `reassign` một nguồn, `claim` khi thiếu mục đăng ký, `--replace-pr`, `--assume-spent-usd`, chi phí lượt 1 = 0; S-426, S-427 | D-713 |
