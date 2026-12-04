@@ -7,6 +7,7 @@
   `xt.yaml` của repo khung `merge_autonomy: L2`; test `tests/test_hooks.py::MergeGuardTest`)
 - **Ngày:** 2026-10-16
 - **Mở rộng:** ADR-0013 (máy quyết khi nào merge) — không thay; quyết định D-010
+- **Bổ sung bởi:** ADR-0128 (ở chế độ Auto hook không trả `allow`; ngoài Auto ADR này giữ nguyên)
 
 ## Bối cảnh
 
