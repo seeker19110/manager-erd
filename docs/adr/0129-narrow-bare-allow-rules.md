@@ -1,7 +1,7 @@
-# ADR-0129: Thu hẹp luật allow tên trần `Edit`/`Write`/`WebFetch` (đề xuất)
+# ADR-0129: Thu hẹp luật allow tên trần `Edit`/`Write`/`WebFetch`
 
-- **Trạng thái:** Đề xuất ngày 2026-12-04 (T-5273) — chờ chủ dự án duyệt; chưa triển khai. Agent không tự sửa
-  `permissions` (luật Self-Modification, ADR-0002; D-723).
+- **Trạng thái:** Chấp nhận ngày 2026-12-04 — chủ dự án duyệt cả hai việc (D-725); đề xuất từ T-5273. Triển khai qua
+  T-5274 (`WebFetch` theo domain) và T-5275 (`blockWritesOutsideWorkingDirectories`, thử trên máy trước khi bật).
 - **Liên quan:** [ADR-0017](0017-allow-all-bash-behind-fences.md), [ADR-0127](0127-auto-mode-three-layers.md).
 - **Căn cứ:** [`research/2026-12-04-bare-allow-rules-auto.md`](../../research/2026-12-04-bare-allow-rules-auto.md).
 
