@@ -1912,3 +1912,10 @@
 - Chọn: Chỉ khi khoá hiệu lực bị nới sang session (thứ bậc human > steward > session); thêm steward/đổi sang human máy merge
 - Lý do (tiêu chí chất lượng cuối): Chủ dự án hỏi 2026-12-04 vì sao vẫn merge tay; tiêu chí 1 vẫn giữ: phiên không tự hạ về session (nới luôn cần người, khoá hiệu lực vẫn lấy giá trị chặt hơn cây/nhánh đích); tiêu chí 4: bỏ một lần merge tay vô ích cho PR T-5265 và mỗi lần dự án đích nâng bản
 - Đường lùi: Trả merge_actor về HARD_GATED_KEYS như D-726
+
+### D-728 · 2026-12-04T12:53:21+00:00 · T-5272: chặn pr steward --apply trong phiên agent thế nào?
+
+- Phương án: (1) Guard luôn chặn steward --apply trong phiên (mã MERGE_INELIGIBLE, mọi dạng gọi kể cả python3 -I/dev-task.sh/token mờ sau pr); xt.py tự từ chối --apply ngoài job CI (GITHUB_ACTIONS + GITHUB_RUN_ID số + GITHUB_EVENT_PATH có thật, và không phải phiên agent); --human cho người chạy tay ngoài phiên · (2) Guard xét từng PR qua merge-check theo merge_actor, cho qua khi đủ điều kiện · (3) Chỉ xt.py tự từ chối, guard không đổi
+- Chọn: Guard luôn chặn steward --apply trong phiên (mã MERGE_INELIGIBLE, mọi dạng gọi kể cả python3 -I/dev-task.sh/token mờ sau pr); xt.py tự từ chối --apply ngoài job CI (GITHUB_ACTIONS + GITHUB_RUN_ID số + GITHUB_EVENT_PATH có thật, và không phải phiên agent); --human cho người chạy tay ngoài phiên
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1: steward --apply là merge, phiên agent không merge khi steward lo (D-722/D-726); biến CI giả được nên hàng rào thật trong phiên là guard, xt.py là lớp thứ hai; luật mới là tập cha luật cũ (so 3530 lệnh, 0 ca lỏng hơn). Tiêu chí 3: một mã chung với merge chưa đủ điều kiện; pr-steward.yml không đổi
+- Đường lùi: Revert commit T-5272 (guard.py, xt_merge_actor.py, xt.py)
