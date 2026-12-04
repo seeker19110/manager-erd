@@ -23,5 +23,23 @@
 Giữ nguyên: squash-only, xoá nhánh sau merge, `default_workflow_permissions: read`, ruleset `main`
 (`strict_required_status_checks_policy: true`, 5 check), hai ruleset tag.
 
+## Dự án đích cùng tài khoản (registry, D-730)
+
+Áp cùng tám cài đặt cho sáu repo của `docs/ops/registry.json`, đều thuộc `www-donghanhcungban-org`, có quyền admin,
+không có `uses:` chưa ghim SHA. Đã kiểm lại bằng GET: cả sáu `allow_auto_merge` `false`, `has_wiki` `false`,
+`secret_scanning`/`push_protection`/`dependabot_security_updates` `enabled`, alerts 204, `can_approve` `false`,
+`sha_pinning_required` `true`. Khôi phục: cùng lệnh ở bảng trên, thay `OWNER/REPO`.
+
+| Repo | auto-merge | wiki | secret scanning | push protection | Dependabot sec. updates | alerts | can_approve | sha pinning |
+|---|---|---|---|---|---|---|---|---|
+| hotel-manager | true | true | disabled | disabled | disabled | tắt | true | false |
+| X-Company | true | true | disabled | disabled | disabled | tắt | true | false |
+| xboss | true | true | disabled | disabled | disabled | bật | false | false |
+| dhcb | true | true | disabled | disabled | disabled | tắt | false | false |
+| x-shop | true | true | disabled | disabled | disabled | tắt | true | false |
+| X-Scanner | false | true | disabled | disabled | disabled | bật | false | false |
+
+(Giá trị cũ, cột "alerts" = `vulnerability-alerts` trước khi đổi.)
+
 Việc cần người, chưa làm: chuyển repo sang tổ chức để dùng merge queue của GitHub (đổi URL, secret, environment);
 loại và hạn của `XT_STEWARD_TOKEN`; bypass App ở `tags-create.json` (file `[]`, live có App `5973824`).
