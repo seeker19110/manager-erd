@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import base64
 import sys
 import tempfile
 import types
@@ -168,44 +167,14 @@ class MergeActorTest(unittest.TestCase):
             (f"{k}human\n", f"{k}human\n{k}human\n", True),  # khoá lặp ở head
         ):
             with self.subTest(before=before, after=after):
-                self.assertEqual(ma.loosened(xt, before, after, before), hard)  # đầu nhánh đích = đáy
-                reads = iter([(before, False), (after, False), (before, False)])
+                self.assertEqual(ma.loosened(xt, before, after), hard)
+                reads = iter([(before, False), (after, False)])
                 with unittest.mock.patch.object(xt, "_contents_read", side_effect=lambda *a: next(reads)):
-                    self.assertEqual(xt._hard_key_changed("o/r", "b", "h", "", "main"), hard)
+                    self.assertEqual(xt._hard_key_changed("o/r", "b", "h"), hard)
         # khoá cứng khác vẫn như cũ: đổi `stage_approval` cạnh `merge_actor: steward` không đổi vẫn cần người
         reads = iter([(f"{k}steward\nstage_approval: human\n", False), (f"{k}steward\nstage_approval: agent\n", False)])
         with unittest.mock.patch.object(xt, "_contents_read", side_effect=lambda *a: next(reads)):
             self.assertTrue(xt._hard_key_changed("o/r", "b", "h"))
-
-    def test_loosening_against_target_tip(self) -> None:
-        """Review #1052: PR tách trước khi chủ siết `merge_actor: human` ở nhánh đích, chỉ DỜI dòng `steward` — đáy và
-        đầu PR cùng steward nhưng merge sạch (không strict up-to-date) thì dòng sau đè khoá của chủ → so cả đầu nhánh
-        đích hiện tại; không đọc được đầu nhánh đích → cần người (fail-closed)."""
-        k = "merge_actor: "
-        before, after = f"a: 1\n{k}steward\nb: 2\n", f"a: 1\nb: 2\n{k}steward\n"
-        for tip, hard in (
-            (f"a: 1\nb: 2\n{k}human\n", True),  # chủ đã siết ở nhánh đích → PR dời dòng đè khoá
-            (f"a: 1\n{k}steward\nb: 2\n", False),  # nhánh đích không đổi
-            (f"a: 1\n{k}session\nb: 2\n", False),  # nhánh đích lỏng hơn: PR không nới so với nó
-            ("", False),  # nhánh đích bỏ khoá = steward
-            (None, True),  # không đọc được đầu nhánh đích
-        ):
-            with self.subTest(tip=tip):
-                self.assertEqual(ma.loosened(xt, before, after, tip), hard)
-                reads = iter([(before, False), (after, False), (tip, False)])
-                with unittest.mock.patch.object(xt, "_contents_read", side_effect=lambda *a: next(reads)) as rd:
-                    self.assertEqual(xt._hard_key_changed("o/r", "b", "h", "apps/", "main"), hard)
-                self.assertEqual(rd.call_args_list[2].args, ("o/r", "apps/xt.yaml", "main"))
-
-        # không có tên nhánh đích (mặc định `tip=""`): `_contents_read` thật trả None, không gọi REST → cần người
-        def gh(path: str) -> dict:
-            self.assertTrue(path.endswith(("?ref=b", "?ref=h")), path)
-            body = base64.b64encode((before if path.endswith("=b") else after).encode()).decode()
-            return {"type": "file", "path": "xt.yaml", "encoding": "base64", "content": body}
-
-        with unittest.mock.patch.object(xt, "_gh_one", side_effect=gh) as rest:
-            self.assertTrue(xt._hard_key_changed("o/r", "b", "h"))
-        self.assertEqual(rest.call_count, 2)
 
     def test_framework_repo_uses_steward_with_workflow(self) -> None:
         """Repo khung có `pr-steward.yml` chạy `pr steward --apply` nên đặt `steward` — `doctor` không cảnh báo."""

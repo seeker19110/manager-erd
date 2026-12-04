@@ -6298,7 +6298,7 @@ def doctor_findings(base: Path, fw: Path, deep: bool = True, offline: bool = Fal
     out += _doctor_docs(base, fw) + _doctor_xt_yaml(base, fw) + _doctor_gate_floor(base) + _doctor_gitignore(base)
     out += _doctor_state(base) + _doctor_legacy(base) + _doctor_git(base) + _doctor_merge(base) + _doctor_memory(base)
     out += _doctor_orchestration(base) + _doctor_sandbox(base)
-    out += _sibling_imports("xt_merge_actor").doctor(sys.modules[__name__], base)  # ADR-0130
+    out += importlib.import_module("xt_merge_actor").doctor(sys.modules[__name__], base)  # ADR-0130
     if deep:
         out += _doctor_framework(fw) + _doctor_progress(base) + _doctor_github_text(base)
         if not offline:
@@ -7453,7 +7453,7 @@ def project_prefix() -> str:
     return r.stdout.strip() if r.returncode == 0 else ""
 
 
-def _hard_key_changed(repo: str, base_sha: str, head_sha: str, prefix: str = "", tip: str = "") -> bool:
+def _hard_key_changed(repo: str, base_sha: str, head_sha: str, prefix: str = "") -> bool:
     """So danh sách lần xuất hiện của `merge_hard_exceptions` (`_hard_key_lines`) trong xt.yaml gốc ở đáy (merge-base)
     với đầu PR — không dò chuỗi trong patch: dòng ngữ cảnh hay comment nhắc tên khoá không còn báo nhầm (review #103);
     thêm/xoá/sửa bất kỳ dòng khoá nào vẫn bị bắt, kể cả dòng bị che (review #105). Không đọc được một đầu, hoặc vắng
@@ -7468,9 +7468,8 @@ def _hard_key_changed(repo: str, base_sha: str, head_sha: str, prefix: str = "",
     # Khoá lặp ở đầu PR: dời từng dòng (danh sách mỗi PR không đổi) vẫn đảo được thứ tự sau merge 3 chiều (review #105).
     if _hard_key_lines(before) != lines or _hard_key_repeated(lines):
         return True
-    # `merge_actor` (ADR-0130): chỉ PR NỚI khoá (head lỏng hơn đáy hoặc đầu nhánh đích `tip`) cần người.
-    now = _contents_read(repo, prefix + "xt.yaml", tip)[0]  # `tip` rỗng/không đọc được → None → cần người
-    return bool(_sibling_imports("xt_merge_actor").loosened(sys.modules[__name__], before, after, now))
+    # `merge_actor` (ADR-0130): chỉ PR NỚI khoá (head lỏng hơn đáy) cần người; thêm `steward`, siết sang `human` thì không.
+    return bool(importlib.import_module("xt_merge_actor").loosened(sys.modules[__name__], before, after))
 
 
 def _gated_file(f: Dict[str, Any], prefix: str = "") -> bool:
@@ -7495,13 +7494,13 @@ def _merge_base(repo: str, base_sha: str, head_sha: str) -> str:
 
 
 def _touches_hard_key(
-    f: Dict[str, Any], repo: str = "", base_sha: str = "", head_sha: str = "", prefix: str = "", tip: str = ""
+    f: Dict[str, Any], repo: str = "", base_sha: str = "", head_sha: str = "", prefix: str = ""
 ) -> bool:
     """Diff chạm chốt người của ngoại lệ cứng: dòng khoá `merge_hard_exceptions` của xt.yaml gốc đổi (hoặc không xác minh
     được) hoặc ủy quyền production của PLAN.md đổi hiệu lực (ADR-0022). `base_sha` là đáy của PR — merge-base."""
     names = [n for n in (f.get("filename"), f.get("previous_filename")) if isinstance(n, str)]
     if prefix + "xt.yaml" in names:
-        return _hard_key_changed(repo, base_sha, head_sha, prefix, tip)
+        return _hard_key_changed(repo, base_sha, head_sha, prefix)
     if _gated_file(f, prefix):
         return _plan_grants_changed(f, repo, base_sha, head_sha)
     return False
@@ -7883,7 +7882,6 @@ def _pr_rest_details(
     prefix = project_prefix()
     gated = any(isinstance(f, dict) and _gated_file(f, prefix) for f in files)
     bottom = _merge_base(repo, str(base.get("sha", "")), sha) if gated else ""
-    tip = str(base.get("ref") or "")  # đầu nhánh đích HIỆN TẠI (tên nhánh, không phải `base.sha` cũ) — ADR-0130
     # GitHub chưa tính xong / báo xung đột → kiểm cục bộ để biết ngay sạch hay xung đột ở file nào (không đợi `wait`).
     conflicts = (
         local_merge_conflicts(str(base.get("ref") or ""), str(base.get("sha") or ""), sha, str(n))
@@ -7957,7 +7955,7 @@ def _pr_rest_details(
                 "deletions": f.get("deletions", 0),
                 # xt.yaml đổi dòng khoá ngoại lệ cứng / PLAN.md đổi hiệu lực ủy quyền, so merge-base với head; không
                 # xác minh được → chạm.
-                **({"hard_key": True} if _touches_hard_key(f, repo, bottom, sha, prefix, tip) else {}),
+                **({"hard_key": True} if _touches_hard_key(f, repo, bottom, sha, prefix) else {}),
             }
             for f in files
         ],
@@ -18551,7 +18549,7 @@ def _steward_one(pr_arg: str, target: RepoTarget, base: Path, apply: bool) -> Di
     # PR từ fork/người ngoài chỉ ở làn này.
     why_not = "" if d["lane"] == "derived" else steward_untrusted(pr)
     d, next_step = _eval_pr_next(pr, d, rec, base, check_base=not why_not)
-    next_step = _sibling_imports("xt_merge_actor").on_next(sys.modules[__name__], pr, d, next_step, True)
+    next_step = importlib.import_module("xt_merge_actor").on_next(sys.modules[__name__], pr, d, next_step, True)
     out = {**next_step, "applied": False}
     if apply and not pr.get("live_intent"):
         return {**out, "action": "error", "why": "chưa xác minh đủ đích và head của PR", "do": ""}
@@ -19019,7 +19017,7 @@ def cmd_pr(args: argparse.Namespace) -> int:
     d, _, rec = _pr_next_state(pr, base)
     _, out = _eval_pr_next(pr, d, rec, base)
     _slices().on_pr(sys.modules[__name__], loop_root(base), pr, d)  # sổ của cây đang sửa như `loop` (AUD-HAR-628)
-    out = _sibling_imports("xt_merge_actor").on_next(sys.modules[__name__], pr, d, out)  # ai merge (ADR-0130)
+    out = importlib.import_module("xt_merge_actor").on_next(sys.modules[__name__], pr, d, out)  # ai merge (ADR-0130)
     if out["action"] == "merge" and d.get("lane") == "derived":  # chỉ steward merge làn derived (ADR-0087)
         out.pop("merge_intent", None)
         out = {**out, "action": "wait", "why": DERIVED_STEWARD, "do": DERIVED_WAIT}

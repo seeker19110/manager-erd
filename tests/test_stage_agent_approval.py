@@ -228,9 +228,9 @@ class StageAgentApprovalCliTest(TmpRepoCase):
             ("lint: a\n", "lint: b\n", False),
         ):
             with self.subTest(before=before, after=after):
-                reads = iter([(before, False), (after, False), (before, False)])  # đáy · đầu PR · đầu nhánh đích
+                reads = iter([(before, False), (after, False)])
                 with unittest.mock.patch.object(xt, "_contents_read", side_effect=lambda *a: next(reads)):
-                    self.assertEqual(xt._hard_key_changed("o/r", "b", "h", "", "main"), changed)
+                    self.assertEqual(xt._hard_key_changed("o/r", "b", "h"), changed)
         self.assertIn("`stage_approval`", xt.HARD_KEY_REASON)
 
     def test_stage_facts_and_next_step_route(self):

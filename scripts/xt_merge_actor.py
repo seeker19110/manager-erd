@@ -44,17 +44,13 @@ def error(keys: dict[str, str]) -> str | None:
     return f"xt.yaml: {KEY} '{value}' không hợp lệ ({'|'.join(ACTORS)}) — đang dùng human"
 
 
-def loosened(runtime: ModuleType, before: str, after: str, tip: str | None) -> bool:
-    """PR (xt.yaml ở đáy `before` → đầu `after`) nới khoá: hiệu lực ở đầu lỏng hơn ở đáy HOẶC ở đầu nhánh đích hiện tại
-    `tip` (human > steward > session; vắng = steward, lạ = human), hoặc khoá lặp ở đầu (dời dòng đảo được thứ tự sau
-    merge 3 chiều — review #105). So cả `tip`: PR tách trước khi chủ siết khoá chỉ dời dòng cũ thì merge sạch mà đè khoá
-    mới (nhánh đích không bật strict up-to-date). `tip` None = không đọc được → cần người. Thêm `steward`, siết sang
-    `human`, giữ nguyên → không cần người vì khoá này."""
-    if tip is None:
-        return True
+def loosened(runtime: ModuleType, before: str, after: str) -> bool:
+    """PR (xt.yaml ở đáy `before` → đầu `after`) nới khoá: hiệu lực ở đầu lỏng hơn ở đáy (human > steward > session;
+    vắng = steward, lạ = human), hoặc khoá lặp ở đầu (dời dòng đảo được thứ tự sau merge 3 chiều — review #105). Thêm
+    `steward`, siết sang `human`, giữ nguyên → không cần người vì khoá này."""
     hits = [m for m in map(runtime.YAML_KEY_RE.match, after.splitlines()) if m and m[1] == KEY]
-    head, *bases = (ACTORS.index(actor_of(runtime._yaml_keys(text))) for text in (after, before, tip))
-    return len(hits) > 1 or head < max(bases)
+    head, bottom = (actor_of(runtime._yaml_keys(text)) for text in (after, before))
+    return len(hits) > 1 or ACTORS.index(head) < ACTORS.index(bottom)
 
 
 def has_steward(base: Path) -> bool:

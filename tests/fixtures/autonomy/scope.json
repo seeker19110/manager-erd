@@ -1252,12 +1252,6 @@
     "AUD-HAR-702",
     "AUD-HAR-703"
    ]
-  },
-  {
-   "reason": "Review #1052: phép so khoá `merge_actor` giữa merge-base, head PR và đầu nhánh đích (`xt_merge_actor.loosened`) quyết ai merge chứ không phải quyết định cho/chặn một lệnh mà corpus mô phỏng; ca hồi quy: `python3 -m unittest tests.test_merge_actor`.",
-   "ids": [
-    "AUD-HAR-705"
-   ]
   }
  ]
 }
