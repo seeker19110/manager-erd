@@ -506,12 +506,12 @@ class ReviewSourceTest(unittest.TestCase):
         stale = (
             {**mark(True)},
             {**clean, "reviewer_model": "sonnet"},
-            {
+            {  # ADR-0131 (D-732): opus/high là trần, hợp lệ với mọi người viết — ca cùng họ cũ hạ xuống dưới trần
                 **clean,
                 "reviewer_model": "opus",
                 "author_model": "claude-opus-5-5",
-                "reviewer_effort": "high",
-                "author_effort": "high",
+                "reviewer_effort": "medium",
+                "author_effort": "medium",
             },
             {**clean, "reviewer_effort": 3},
             {**clean, "reviewer_model": "claude"},

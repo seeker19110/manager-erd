@@ -46,6 +46,19 @@ def reviewer_ceiling_error(
     return None
 
 
+CEILING_FAMILY = "opus"
+
+
+def at_ceiling(
+    model: Optional[str], effort: Optional[str], tiers: Mapping[str, int], family: Callable[[str], Optional[str]]
+) -> bool:
+    """Reviewer ở đúng trần cố định của bảng tuyến — họ `opus`, effort `high`, không phải bậc cao nhất — thì review sạch
+    hợp lệ với mọi người viết (ADR-0131, D-732). Khai thấp hơn hay vượt trần không vào đây: luật năng lực cũ và
+    `reviewer_ceiling_error` vẫn áp."""
+    name = model or ""
+    return effort == EFFORT_CEILING and family(name) == CEILING_FAMILY and not is_top_model(name, tiers, family)
+
+
 def is_top_model(model: str, tiers: Mapping[str, int], family: Callable[[str], Optional[str]]) -> bool:
     """Model thuộc bậc cao nhất của bảng: họ nhận diện được ở bậc cao nhất, hoặc tên chứa nguyên ID của một model ở bậc
     đó (biến thể do người khai tự ghi như `gpt-6.2-astra-preview`, tiền tố nhà cung cấp, hậu tố ngày; AUD-HAR-604).

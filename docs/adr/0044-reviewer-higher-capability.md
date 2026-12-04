@@ -1,7 +1,8 @@
 # ADR-0044: Reviewer năng lực cao hơn người viết thay cho "khác họ model"
 
 - **Trạng thái:** Đã chấp nhận (chủ repo 2026-10-24: "có thể cùng họ nhưng khác effort cũng được, review phải có năng
-  lực cao hơn"; phiên chính tự duyệt thiết kế theo D-161)
+  lực cao hơn"; phiên chính tự duyệt thiết kế theo D-161) — bị thay một phần bởi
+  [ADR-0131](0131-reviewer-at-ceiling-valid.md): reviewer ở đúng trần opus/`high` nhận clean với mọi người viết (D-732)
 - **Trạng thái triển khai:** Đã triển khai — `scripts/xt.py` (thang năng lực trong `pr reviewed --clean`, cờ
   `--reviewer-effort`/`--author-effort`, khoá `author_effort`/`reviewer_effort` của xt.yaml, `ci-check`);
   `.claude/agents/reviewer-alt.md` (`model: opus`, `effort: max`), `executor-deep.md` (`effort: high`).
