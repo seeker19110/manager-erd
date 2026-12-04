@@ -43,6 +43,7 @@ ARTIFACT_SCRIPTS = (
     "xt_toolcfg.py",
     "xt_shard.py",
     "xt_merge_queue.py",
+    "xt_merge_actor.py",
     "xt_review_ceiling.py",
     "xt_slice.py",
     "xt_worker.py",

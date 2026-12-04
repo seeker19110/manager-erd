@@ -110,7 +110,7 @@ class RouteDouble:
 
 
 class MergeTargetBindingTest(TmpRepoCase):
-    CONFIG = "merge_autonomy: L3\nmerge_review: optional\nmerge_hard_exceptions: auto\n"
+    CONFIG = "merge_autonomy: L3\nmerge_review: optional\nmerge_hard_exceptions: auto\nmerge_actor: session\n"
 
     def setUp(self):
         super().setUp()

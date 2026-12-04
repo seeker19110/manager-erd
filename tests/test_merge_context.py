@@ -23,7 +23,11 @@ class MergeContextTest(TmpRepoCase):
         env = {k: v for k, v in os.environ.items() if not k.startswith(("GH_", "GITHUB_"))}
         self.enterContext(mock.patch.dict(os.environ, {**env, "CLAUDE_PROJECT_DIR": str(self.repo)}, clear=True))
         self.basis = self.commit_files(
-            {".gitignore": ".autopilot/\n", "xt.yaml": "merge_autonomy: L3\nmerge_review: optional\n"}, 1700000000
+            {
+                ".gitignore": ".autopilot/\n",
+                "xt.yaml": "merge_autonomy: L3\nmerge_review: optional\nmerge_actor: session\n",
+            },
+            1700000000,
         )
         self.git("update-ref", "refs/remotes/origin/main", self.basis)
         self.head = self.commit_files({"README.md": "candidate\n"}, 1700000001)
@@ -81,6 +85,25 @@ class MergeContextTest(TmpRepoCase):
                 self.assertEqual(len(self.gh.calls), calls)
                 self.assertEqual(self.checkpoints(), [])
                 self.gh.calls.clear()
+
+    def test_merge_actor_steward_waits_and_human_defers(self):
+        """ADR-0130: PR đủ điều kiện mà `merge_actor` khác `session` — `merge-watch` chờ tiếp (steward) hoặc trả việc
+        cho người; `pr next` không đưa lệnh merge."""
+        self.gh.merged = False
+        wf = self.repo / ".github" / "workflows"
+        wf.mkdir(parents=True)
+        (wf / "pr-steward.yml").write_text("jobs:\n  s:\n    steps:\n      - run: xt.py pr steward --apply\n")
+        open_pr = {**self.gh.pull(HOST, SLUG), "state": "open"}
+        for actor, watch_rc, action in [("steward", 3, "wait"), ("human", 1, "defer-human")]:
+            with self.subTest(actor=actor), mock.patch.object(self.gh, "pull", return_value=open_pr):
+                (self.repo / "xt.yaml").write_text(
+                    f"merge_autonomy: L3\nmerge_review: optional\nmerge_actor: {actor}\n"
+                )
+                rc, out, err = self.watch("--max-minutes", "0")
+                self.assertEqual(rc, watch_rc, out + err)
+                rc, out, err = run_main("pr", "next", "--pr", pr_url(), "--json")
+                self.assertEqual((rc, json.loads(out)["action"]), (0, action), err)
+                self.assertNotIn("merge_intent", json.loads(out))
 
     def test_recovery_rejects_bad_bytes_and_rebuilds_from_rest(self):
         self.assertEqual(self.watch("--observe-context")[0], 0)

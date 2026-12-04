@@ -348,7 +348,14 @@ class StopGuardSubprocessTest(unittest.TestCase):
     def test_stop_guard_honours_wait(self) -> None:
         tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
         (tmp / "scripts").mkdir()
-        for module in ("xt.py", "xt_merge_queue.py", "xt_merge_intent.py", "xt_review_ceiling.py", "xt_slice.py"):
+        for module in (
+            "xt.py",
+            "xt_merge_queue.py",
+            "xt_merge_intent.py",
+            "xt_merge_actor.py",
+            "xt_review_ceiling.py",
+            "xt_slice.py",
+        ):
             shutil.copy(ROOT / "scripts" / module, tmp / "scripts" / module)
         shutil.copy(ROOT / "scripts" / "xt_loop_wait.py", tmp / "scripts" / "xt_loop_wait.py")
         (tmp / "docs" / "autopilot").mkdir(parents=True)

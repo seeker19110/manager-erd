@@ -7,6 +7,7 @@
   `tests/test_hooks.py::MergeGuardTest`); từ #56 đọc PR qua REST (`gh api`) thay cho `gh pr view` (D-009); mở rộng bởi
   ADR-0014 (merge ghim head qua REST/MCP)
 - **Bổ sung bởi:** ADR-0128 (ở chế độ Auto hook không trả `allow`; ngoài Auto ADR này giữ nguyên)
+- **Thay một phần bởi:** ADR-0130 (phiên tự merge chỉ khi `merge_actor: session`; mặc định chờ steward)
 - **Ngày:** 2026-10-16
 
 ## Bối cảnh
