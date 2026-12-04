@@ -62,6 +62,10 @@ def commit_base_xt(base: Path, committed: str, working: str | None = None) -> No
     đọc khoá ở nhánh đích, không ở cây làm việc."""
     if "merge_review:" not in committed:
         committed += "\nmerge_review: required\n"
+    # Test merge ở đây xét verdict của phiên (ADR-0013): mặc định `merge_actor: session`; ca chờ steward ở test_merge_actor.
+    session = "\nmerge_actor: session\n"
+    committed += "" if "merge_actor:" in committed else session
+    working = working if working is None or "merge_actor:" in working else working + session
     (base / "xt.yaml").write_text(committed, encoding="utf-8")
     git = ["git", "-C", str(base), "-c", "user.email=t@t", "-c", "user.name=t", "-c", "commit.gpgsign=false"]
     for args in (

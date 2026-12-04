@@ -6298,6 +6298,7 @@ def doctor_findings(base: Path, fw: Path, deep: bool = True, offline: bool = Fal
     out += _doctor_docs(base, fw) + _doctor_xt_yaml(base, fw) + _doctor_gate_floor(base) + _doctor_gitignore(base)
     out += _doctor_state(base) + _doctor_legacy(base) + _doctor_git(base) + _doctor_merge(base) + _doctor_memory(base)
     out += _doctor_orchestration(base) + _doctor_sandbox(base)
+    out += importlib.import_module("xt_merge_actor").doctor(sys.modules[__name__], base)  # ADR-0130
     if deep:
         out += _doctor_framework(fw) + _doctor_progress(base) + _doctor_github_text(base)
         if not offline:
@@ -6653,7 +6654,7 @@ HARD_RISK_LABELS = {"risk:auth", "risk:payment", "risk:pii", "risk:crypto", "ris
 # Harness agent: "session"/"permission" ở đây là phiên/quyền của agent (`.claude/hooks/session-start.sh`), không phải
 # xác thực của ứng dụng — miễn nhóm "auth"; vẫn vào làn chuẩn qua "cổng/CI" (D-020).
 HARD_KEY = "merge_hard_exceptions"
-HARD_KEY_REASON = f"đổi `{HARD_KEY}`/`stage_approval`/`stage_approval_max`/`release_signoff`/`release_signoff_scale` trong xt.yaml hoặc hiệu lực ủy quyền production trong PLAN.md (ADR-0020, ADR-0022, ADR-0069, ADR-0074) — luôn người merge"
+HARD_KEY_REASON = f"đổi `{HARD_KEY}`/`stage_approval`/`stage_approval_max`/`release_signoff`/`release_signoff_scale` hoặc nới `merge_actor` (human > steward > session) trong xt.yaml hoặc hiệu lực ủy quyền production trong PLAN.md (ADR-0020, ADR-0022, ADR-0069, ADR-0074, ADR-0130) — luôn người merge"
 TRUNCATED_REASON = (
     "danh sách file của PR bị cắt (quá giới hạn REST) — không xác minh được ủy quyền/khoá, luôn người merge"
 )
@@ -7465,7 +7466,10 @@ def _hard_key_changed(repo: str, base_sha: str, head_sha: str, prefix: str = "")
         return True
     lines = _hard_key_lines(after)
     # Khoá lặp ở đầu PR: dời từng dòng (danh sách mỗi PR không đổi) vẫn đảo được thứ tự sau merge 3 chiều (review #105).
-    return _hard_key_lines(before) != lines or _hard_key_repeated(lines)
+    if _hard_key_lines(before) != lines or _hard_key_repeated(lines):
+        return True
+    # `merge_actor` (ADR-0130): chỉ PR NỚI khoá (head lỏng hơn đáy) cần người; thêm `steward`, siết sang `human` thì không.
+    return bool(importlib.import_module("xt_merge_actor").loosened(sys.modules[__name__], before, after))
 
 
 def _gated_file(f: Dict[str, Any], prefix: str = "") -> bool:
@@ -13153,10 +13157,12 @@ def cmd_merge_check(args: argparse.Namespace) -> int:
         return 2
     d, notes = _merge_eval(pr, local=True)
     _sibling_imports()
+    from xt_merge_actor import on_check
     from xt_merge_intent import merge_check_result as render_merge_check
     from xt_merge_queue import gate
 
     d = render_merge_check(pr, derived_steward_only(gate(sys.modules[__name__], pr, d, "")))
+    d = on_check(sys.modules[__name__], pr, d)  # ai merge (ADR-0130): sau mọi chốt, chỉ đổi verdict `merge` còn lại
     if args.json:
         print(json.dumps({**d, "notes": notes}, ensure_ascii=False))
     else:
@@ -18543,6 +18549,7 @@ def _steward_one(pr_arg: str, target: RepoTarget, base: Path, apply: bool) -> Di
     # PR từ fork/người ngoài chỉ ở làn này.
     why_not = "" if d["lane"] == "derived" else steward_untrusted(pr)
     d, next_step = _eval_pr_next(pr, d, rec, base, check_base=not why_not)
+    next_step = importlib.import_module("xt_merge_actor").on_next(sys.modules[__name__], pr, d, next_step, True)
     out = {**next_step, "applied": False}
     if apply and not pr.get("live_intent"):
         return {**out, "action": "error", "why": "chưa xác minh đủ đích và head của PR", "do": ""}
@@ -19010,6 +19017,7 @@ def cmd_pr(args: argparse.Namespace) -> int:
     d, _, rec = _pr_next_state(pr, base)
     _, out = _eval_pr_next(pr, d, rec, base)
     _slices().on_pr(sys.modules[__name__], loop_root(base), pr, d)  # sổ của cây đang sửa như `loop` (AUD-HAR-628)
+    out = importlib.import_module("xt_merge_actor").on_next(sys.modules[__name__], pr, d, out)  # ai merge (ADR-0130)
     if out["action"] == "merge" and d.get("lane") == "derived":  # chỉ steward merge làn derived (ADR-0087)
         out.pop("merge_intent", None)
         out = {**out, "action": "wait", "why": DERIVED_STEWARD, "do": DERIVED_WAIT}

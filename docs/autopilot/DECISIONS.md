@@ -1898,3 +1898,17 @@
 - Chọn: Duyệt cả hai: WebFetch theo domain; blockWritesOutsideWorkingDirectories sau khi thử trên máy
 - Lý do (tiêu chí chất lượng cuối): Chủ dự án duyệt 2026-12-04: lỗ ghi ngoài thư mục làm việc và WebFetch mọi URL là thật; việc 1 phải thử worktree/scratchpad/memory/loop trước khi bật; làm theo thứ tự PLAN hiện tại (T-5274, T-5275 sau T-5266)
 - Đường lùi: Gỡ khoá blockWritesOutsideWorkingDirectories và trả WebFetch tên trần trong .claude/settings.json
+
+### D-726 · 2026-12-04T11:29:18+00:00 · T-5265: cưỡng chế merge_actor thế nào (session chỉ chủ dự án đặt; repo khung để giá trị gì)?
+
+- Phương án: (1) merge_actor vào HARD_GATED_KEYS (PR đổi khoá cần người merge), khoá hiệu lực = giá trị chặt hơn giữa cây làm việc và xt.yaml nhánh đích, giá trị lạ = human, merge-check của phiên áp khoá (steward → wait + merge-watch), job steward CI tôn trọng human; repo khung = steward · (2) Chỉ pr next đọc khoá từ cây làm việc, không vào HARD_GATED_KEYS, merge-check giữ nguyên · (3) Bỏ session, chỉ steward/human
+- Chọn: merge_actor vào HARD_GATED_KEYS (PR đổi khoá cần người merge), khoá hiệu lực = giá trị chặt hơn giữa cây làm việc và xt.yaml nhánh đích, giá trị lạ = human, merge-check của phiên áp khoá (steward → wait + merge-watch), job steward CI tôn trọng human; repo khung = steward
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1: phiên không tự hạ khoá về session trong PR của chính nó (đọc nhánh đích, PR đổi khoá cần người); giá trị lạ rơi về chặt nhất. Tiêu chí 2: giữ session cho chủ dự án muốn ADR-0013. Tiêu chí 3: repo khung có pr-steward.yml chạy steward --apply nên steward là thực tế; test khoá. Chi phí: dự án đích nâng bản có một lần người merge PR thêm dòng merge_actor; doctor cảnh báo thêm khi thiếu workflow steward
+- Đường lùi: Đặt merge_actor: session trong xt.yaml (qua PR người merge) hoặc revert commit T-5265
+
+### D-727 · 2026-12-04T12:05:22+00:00 · T-5265: PR chạm merge_actor có luôn cần người merge (D-726)?
+
+- Phương án: (1) Chỉ khi khoá hiệu lực bị nới sang session (thứ bậc human > steward > session); thêm steward/đổi sang human máy merge · (2) Mọi thay đổi khoá đều cần người (D-726 cũ)
+- Chọn: Chỉ khi khoá hiệu lực bị nới sang session (thứ bậc human > steward > session); thêm steward/đổi sang human máy merge
+- Lý do (tiêu chí chất lượng cuối): Chủ dự án hỏi 2026-12-04 vì sao vẫn merge tay; tiêu chí 1 vẫn giữ: phiên không tự hạ về session (nới luôn cần người, khoá hiệu lực vẫn lấy giá trị chặt hơn cây/nhánh đích); tiêu chí 4: bỏ một lần merge tay vô ích cho PR T-5265 và mỗi lần dự án đích nâng bản
+- Đường lùi: Trả merge_actor về HARD_GATED_KEYS như D-726
