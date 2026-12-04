@@ -5642,6 +5642,8 @@ def _doctor_xt_yaml(base: Path, fw: Path) -> List[Finding]:
     rethink_err = max_rethink_error(scalars)
     if rethink_err:
         out.append(Finding("xt-yaml", "warn", f"{rethink_err} — đang dùng trần mặc định {MAX_RETHINK_DEFAULT}"))
+    if tmp_warn := (tc := addon("tmpclean")) and tc.config_error(scalars):  # D-729
+        out.append(Finding("xt-yaml", "warn", tmp_warn))
     missing = [k for k in DOCTOR_YAML_KEYS if k not in keys]
     if missing:
         out.append(
@@ -23430,6 +23432,7 @@ def build_parser() -> argparse.ArgumentParser:
     pcl.set_defaults(fn=cmd_changelog_check)
     (par := addon("parallel")) and par.add_parsers(sub, pcl, sys.modules[__name__])  # mảnh changelog.d/ (F-132)
     (wk := addon("worker")) and wk.add_parsers(sub, sys.modules[__name__])  # worker ngoài phiên (F-133, T-3853)
+    (tc := addon("tmpclean")) and tc.add_parsers(sub, sys.modules[__name__])  # dọn /tmp theo tiền tố (D-729)
     plc = sub.add_parser("license-check")
     plc.add_argument(
         "--requirements", action="append", help="file requirements ghim `==` (mặc định requirements-dev.txt)"
