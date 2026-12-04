@@ -3183,8 +3183,9 @@ class PrNextCliTest(unittest.TestCase):
         self.assertEqual(
             run("--reviewer-model", "haiku", "--author-model", "sonnet", *low)[0], 2
         )  # effort không bù bậc
-        for eff in ((), ("--reviewer-effort", "max"), ("--author-effort", "low"), ("--reviewer-effort", "high",
-                    "--author-effort", "high"), ("--reviewer-effort", "low", "--author-effort", "high")):  # fmt: skip
+        # ADR-0131 (D-732): opus/high là trần — nhận mọi người viết, nên ca (high, high) cũ chuyển sang ca dưới trần
+        for eff in ((), ("--reviewer-effort", "max"), ("--author-effort", "low"), ("--reviewer-effort", "medium",
+                    "--author-effort", "medium"), ("--reviewer-effort", "low", "--author-effort", "high")):  # fmt: skip
             rc, _, err = run("--reviewer-model", "Opus 5.5", *opus, *eff)
             self.assertEqual(rc, 2, eff)
             self.assertIn("cùng họ", err)
@@ -4558,8 +4559,11 @@ class StewardFollowupTest(unittest.TestCase):
         eff = {"reviewer_effort": "high", "author_effort": "medium"}  # reviewer ≤ trần `high` (ADR-0110, AUD-HAR-611)
         self.assertIn("cùng họ", err(keys) or "")
         self.assertIsNone(err({**keys, **eff}))
-        self.assertIn("cùng họ", err({**keys, "reviewer_effort": "high", "author_effort": "high"}) or "")
-        self.assertIn("cùng họ", err({**keys, "reviewer_effort": "high"}) or "")  # thiếu effort tác giả
+        # ADR-0131 (D-732): reviewer opus/high ở trần nhận mọi người viết, kể cả cùng effort hay thiếu effort tác giả
+        self.assertIsNone(err({**keys, "reviewer_effort": "high", "author_effort": "high"}))
+        self.assertIsNone(err({**keys, "reviewer_effort": "high"}))
+        self.assertIn("cùng họ", err({**keys, "reviewer_effort": "medium", "author_effort": "medium"}) or "")
+        self.assertIn("cùng họ", err({**keys, "reviewer_effort": "medium"}) or "")  # thiếu effort tác giả
         self.assertIn("vượt trần", err({**keys, "reviewer_effort": "max", "author_effort": "high"}) or "")
         self.assertIn("reviewer_effort 'ultra'", err({**keys, **eff, "reviewer_effort": "ultra"}) or "")
         self.assertIn("author_effort 'High'", err({"author_effort": "High"}) or "")
@@ -4585,7 +4589,8 @@ class StewardFollowupTest(unittest.TestCase):
         ns = unittest.mock.Mock(
             clean=True, reviewer_model=None, author_model="opus", reviewer_effort=None, author_effort=None
         )
-        self.assertIn("cùng họ", xt._review_models_error(ns, {**keys, **eff}) or "")  # effort tác giả cấu hình không áp
+        # effort tác giả cấu hình không áp; reviewer cấu hình ở trần opus/high nên vẫn nhận (ADR-0131, D-732)
+        self.assertIsNone(xt._review_models_error(ns, {**keys, **eff}))
         self.assertEqual((ns.reviewer_effort, ns.author_effort), ("high", None))
 
     def test_config_capability_rule_in_ci_check(self):

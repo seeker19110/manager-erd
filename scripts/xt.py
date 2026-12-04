@@ -17863,12 +17863,7 @@ def model_vendor(family: str) -> str:
 
 EFFORTS = ("low", "medium", "high", "xhigh", "max")  # mức effort, tăng dần
 REVIEW_EFFORT_KEYS = ("reviewer_effort", "author_effort")
-TIER_ORDER = (
-    "bottom",
-    "top-2",
-    "top-1",
-    "top",
-)  # bậc khai báo theo vị trí so với đỉnh của nhà cung cấp, tăng dần (ADR-0098)
+TIER_ORDER = ("bottom", "top-2", "top-1", "top")  # bậc khai báo so với đỉnh nhà cung cấp, tăng dần (ADR-0098)
 REVIEW_TIER_KEYS = ("author_tier", "reviewer_tier")
 REVIEW_KEYS = (
     "review_identity",
@@ -17883,9 +17878,11 @@ REVIEW_KEYS = (
 def review_capability_error(
     reviewer: str, author: str, reviewer_effort: Optional[str] = None, author_effort: Optional[str] = None
 ) -> Optional[str]:
-    """Reviewer có năng lực cao hơn người viết không (LOOP-ORCH-005, D-161): khác nhà cung cấp → nhận (máy không xếp hạng
-    được, như D-045); khác họ cùng nhà cung cấp → cả hai phải có bậc và bậc reviewer cao hơn (effort không bù bậc); cùng
-    họ → chỉ nhận khi khai cả hai effort và effort reviewer cao hơn. None = nhận."""
+    """Reviewer đủ năng lực không (LOOP-ORCH-005): ở đúng trần opus/high → nhận mọi người viết (ADR-0131, D-732); khác nhà
+    cung cấp → nhận (như D-045); khác họ cùng nhà cung cấp → cả hai có bậc, bậc reviewer cao hơn (effort không bù bậc);
+    cùng họ → khai cả hai effort, effort reviewer cao hơn (D-161). None = nhận."""
+    if __import__("xt_review_ceiling").at_ceiling(reviewer, reviewer_effort, MODEL_TIER, model_family):
+        return None
     fr, fa = model_family(reviewer), model_family(author)
     if fr != fa:
         if model_vendor(fr) != model_vendor(fa):
@@ -17910,8 +17907,8 @@ def review_capability_error(
         return None
     return (
         f"reviewer ({reviewer}, effort {reviewer_effort or '?'}) cùng họ model với người viết ({author}, effort "
-        f"{author_effort or '?'}) — cần effort reviewer cao hơn (--reviewer-effort > --author-effort) hoặc reviewer bậc "
-        "cao hơn: reviewer phải có năng lực cao hơn người viết (LOOP-ORCH-005)"
+        f"{author_effort or '?'}) — cần reviewer ở trần opus/high (ADR-0131), effort reviewer cao hơn "
+        "(--reviewer-effort > --author-effort) hoặc reviewer bậc cao hơn (LOOP-ORCH-005)"
     )
 
 

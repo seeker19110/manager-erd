@@ -84,14 +84,16 @@ class ModelTiersTest(unittest.TestCase):
         self.assertTrue((ROOT / "docs" / "adr" / "0110-reviewer-effort-ceiling-and-routing.md").is_file())
 
     def test_deep_executor_defaults_to_opus_medium_and_pairs_with_reviewer_high(self):
-        # D-627: mặc định của vai là medium (không phải tham số lần gọi); cặp (medium, high) hợp lệ, (high, high) bị từ chối
+        # D-627: mặc định của vai là medium (không phải tham số lần gọi); cặp (medium, high) hợp lệ. ADR-0131 (D-732):
+        # reviewer ở trần opus/high nhận cả (high, high); dưới trần cùng họ không cao hơn thì vẫn bị từ chối
         meta = frontmatter(AGENTS["executor-deep"])
         self.assertEqual((meta["model"], meta["effort"], meta["maxTurns"]), ("opus", "medium", "160"))
         reviewer = frontmatter(AGENTS["reviewer-alt"])
         self.assertIsNone(
             xt.review_capability_error(reviewer["model"], meta["model"], reviewer["effort"], meta["effort"])
         )
-        self.assertIsNotNone(xt.review_capability_error("opus", "opus", "high", "high"))
+        self.assertIsNone(xt.review_capability_error("opus", "opus", "high", "high"))
+        self.assertIsNotNone(xt.review_capability_error("opus", "opus", "medium", "medium"))
 
     def test_main_session_rule(self):
         self.assertEqual(
@@ -197,6 +199,63 @@ class ModelTiersTest(unittest.TestCase):
             self.assertIn("bậc cao nhất", self.err(reviewer_model=model) or "", model)
         for model in ("tier:top-1", "sonnet", "gpt-6.2-sol", "gpt-6.2-sol-preview", "", "lạ"):
             self.assertIsNone(self.err(reviewer_model=model), model)
+
+    # ADR-0131 (D-732): reviewer ở đúng trần opus/high nhận clean bất kể bậc người viết; mọi kiểm khác giữ.
+    def ledger_ok(self, reviewer, author, reviewer_effort=None, author_effort=None):
+        record = {"clean": True, "reviewer_model": reviewer, "author_model": author}
+        record.update(reviewer_effort=reviewer_effort, author_effort=author_effort)
+        return xt._ledger_clean_valid(record)  # cùng chuỗi kiểm với `pr reviewed --clean` (năng lực + trần)
+
+    def test_reviewer_at_ceiling_accepts_any_author(self):
+        for author, effort in (
+            ("claude-opus-5-5", "xhigh"),
+            ("opus", "max"),
+            ("Opus 5.5", None),
+            ("claude-fable-5-2", "max"),
+            ("fable", None),
+            ("sonnet", "max"),
+        ):
+            for reviewer in ("opus", "claude-opus-5-5", "Opus 5.5", "anthropic/claude-opus-5-5"):
+                with self.subTest(reviewer=reviewer, author=author, effort=effort):
+                    self.assertIsNone(xt.review_capability_error(reviewer, author, "high", effort))
+                    self.assertTrue(self.ledger_ok(reviewer, author, "high", effort))
+
+    def test_reviewer_below_ceiling_keeps_capability_rule(self):
+        for reviewer_effort, author_effort in (("medium", "high"), ("medium", "medium"), ("low", None), (None, "low")):
+            with self.subTest(reviewer_effort=reviewer_effort, author_effort=author_effort):
+                err = xt.review_capability_error("opus", "claude-opus-5-5", reviewer_effort, author_effort)
+                self.assertIn("cùng họ", err or "")
+                self.assertFalse(self.ledger_ok("opus", "claude-opus-5-5", reviewer_effort, author_effort))
+        self.assertIn("bậc thấp hơn", xt.review_capability_error("opus", "fable", "medium", "low") or "")
+        self.assertIsNone(xt.review_capability_error("opus", "opus", "medium", "low"))  # luật cũ: effort cao hơn
+        self.assertIn("cùng họ", xt.review_capability_error("sonnet", "sonnet", "high", "high") or "")  # trần là opus
+
+    def test_reviewer_above_ceiling_is_still_refused(self):
+        self.assertFalse(self.ledger_ok("opus", "claude-opus-5-5", "xhigh", "high"))  # năng lực qua, trần từ chối
+        self.assertFalse(self.ledger_ok("opus", "fable", "max", "low"))
+        self.assertFalse(self.ledger_ok("claude-fable-5-2", "opus", "high", "high"))  # bậc cao nhất không phải trần
+        self.assertIn("vượt trần", self.err(reviewer_effort="xhigh") or "")
+
+    def test_at_ceiling_needs_exact_family_effort_and_not_top(self):
+        from xt_review_ceiling import at_ceiling
+
+        def ok(model, effort):
+            return at_ceiling(model, effort, xt.MODEL_TIER, xt.model_family)
+
+        self.assertTrue(ok("claude-opus-5-5", "high"))
+        for model, effort in (
+            ("opus", None),
+            ("opus", "medium"),
+            ("opus", "xhigh"),
+            ("opus", "HIGH"),  # giá trị lạ không phải trần
+            (None, "high"),
+            ("", "high"),
+            ("fable", "high"),
+            ("tier:top-1", "high"),  # bậc khai báo không phải tên model
+            ("claude-opus-5-5-fable", "high"),  # tên lai chứa ID bậc cao nhất: thiên về từ chối
+            ("gpt-6.2-sol", "high"),
+        ):
+            self.assertFalse(ok(model, effort), (model, effort))
 
     def test_only_clean_marks_are_limited(self):
         self.assertIsNone(self.err(clean=False, reviewer_effort="max", reviewer_model="fable"))
