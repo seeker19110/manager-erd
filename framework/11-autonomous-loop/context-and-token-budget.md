@@ -3,7 +3,7 @@ title: Ngân sách context/token, compaction, bàn giao phiên
 kind: module
 prefix: LOOP-CTX
 applies_to: [all]
-updated: 2026-12-02
+updated: 2026-12-04
 ---
 
 # Ngân sách context/token, compaction, bàn giao phiên
@@ -96,7 +96,7 @@ của `merge-watch`. Chế độ nén của phiên do cấu hình riêng điều
 - [ ] `LOOP-CTX-017` **MUST** Bàn giao chỉ khi chạm ≥ 80% **trần máy** (vòng/giờ/tiền), không vì context: context đầy → compaction có checkpoint rồi làm tiếp; khi bàn giao: chỗ dở + bước kế tiếp + SHA vào PROGRESS, commit + push, không mở task mới. → Kiểm: `.claude/settings.json` có hook `PreCompact`; PROGRESS "Bàn giao phiên" chỉ cập nhật khi `loop status --json` `iterations/max_iterations` ≥ 0.8 hoặc verdict `budget`. · Nguồn: ADR-0009, stored 21 §10
 - [ ] `LOOP-CTX-018` **SHOULD** Autopilot chạy một phiên tới `done`/`done-pending-human` (`loop init --single-session`): xong một mảng → gate → commit → cập nhật PROGRESS rồi làm tiếp trong cùng phiên; trạng thái trên đĩa đủ để phiên chết bất ngờ vẫn "tiếp tục" được. → Kiểm: `state.json` `single_session: true`; số phiên của một PLAN = 1 trừ khi `budget`/phiên chết. · Nguồn: ADR-0009
 - [ ] `LOOP-CTX-019` **SHOULD** Ước lượng token mỗi task khi lập PLAN, nhân 1.5 dự phòng, để đặt `--max-budget-usd`/`--hours`; tổng vượt ngân sách → thu hẹp phạm vi PLAN theo tiêu chí chất lượng cuối (ghi `D-NNN`), không chia phiên; nâng ngân sách tiền là việc của người. → Kiểm: PLAN có dòng ước lượng; D-NNN cho phần cắt. · Nguồn: stored 21 §10, ADR-0008, ADR-0009
-- [ ] `LOOP-CTX-020` **SHOULD** Autopilot chạy ở chế độ quyền không hỏi (`claude --permission-mode auto`; `bypassPermissions` chỉ trong container dùng một lần; `dontAsk` cho headless) — bật bằng cờ hoặc settings người dùng vì settings dự án bị bỏ qua; hook `deny` vẫn chặn. → Kiểm: `.autopilot/state.json` `permission_mode` (Stop hook ghi) ∉ {`default`, `plan`, `acceptEdits`}; Stop hook nhắc khi vi phạm. · Nguồn: Claude Code permission modes + hooks docs (`permission_mode` trong input Stop, xác minh 2026-10-15), ADR-0009
+- [ ] `LOOP-CTX-020` **SHOULD** Autopilot chạy ở chế độ quyền không hỏi (Auto; `bypassPermissions` chỉ trong container dùng một lần; `dontAsk` cho headless khoá chặt). Terminal tương tác mặc định đã là Auto — chỉ cần chọn lại khi người dùng tự chuyển sang chế độ hỏi; `claude -p`/SDK mặc định Manual nên **phải** truyền `--permission-mode` tường minh. Không đặt `defaultMode` ở settings dự án (bị bỏ qua và che mặc định của người dùng); hook `deny` vẫn chặn, và ở Auto bộ phân loại là lớp thứ ba (ADR-0127). → Kiểm: `.autopilot/state.json` `permission_mode` (Stop hook ghi) ∉ {`default`, `plan`, `acceptEdits`}; Stop hook nhắc khi vi phạm. · Nguồn: Claude Code permission modes + hooks docs (`permission_mode` trong input Stop, xác minh 2026-10-15; terminal mặc định Auto, `-p` mặc định Manual: `research/2026-12-04-auto-mode.md` §5 dòng 2, đọc 2026-12-04), ADR-0009
 
 ## Bẫy thường gặp
 

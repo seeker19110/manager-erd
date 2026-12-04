@@ -7,6 +7,7 @@
 - **Làm rõ:** ADR-0002 (harness fail-closed về hành động nguy hiểm) — không thay
 - **Thay một phần bởi:** ADR-0018 (§2: `ask` rỗng); §3 — từ 2026-10-17 `install.py` `merge_permissions` gộp `Bash`,
   `deny` của khung vào `settings.json` đã có của dự án đích và gỡ `ask` mặc định cũ (quyền riêng giữ nguyên)
+- **Bổ sung bởi:** ADR-0127 (ở Auto luật `Bash` trống không có hiệu lực; bộ phân loại là lớp thứ ba)
 
 ## Bối cảnh
 

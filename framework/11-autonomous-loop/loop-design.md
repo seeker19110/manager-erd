@@ -3,7 +3,7 @@ title: Thiết kế vòng lặp: 4 con số, tiêu chí dừng máy kiểm, bằ
 kind: module
 prefix: LOOP-DESIGN
 applies_to: [all]
-updated: 2026-11-30
+updated: 2026-12-04
 ---
 
 # Thiết kế vòng lặp: 4 con số, tiêu chí dừng máy kiểm, bằng chứng
@@ -99,7 +99,7 @@ và `--max-budget-usd` (cùng `--permission-mode` và `--settings .claude/settin
 | Tick `[x]` rồi mới chạy test, hoặc chạy test bằng tay không qua `loop record` | Verdict `verify` kẹt vòng; không có bằng chứng | Luôn `loop record` với đúng chuỗi Gate |
 | Sửa lệnh Gate trong PLAN cho khớp lệnh "dễ xanh" | Bằng chứng đúng cú pháp nhưng sai nội dung | Đổi Gate phải ghi lý do ở PROGRESS; `pre-edit-guard.sh` hỏi khi sửa cấu hình cổng |
 | `claude -p --bare` trong CI, hoặc dựa vào mặc định của `-p` | Mất hook, skill, CLAUDE.md → mọi cổng của khung biến mất; docs ghi `--bare` sẽ thành mặc định của `-p`, và từ 2.1.302 `-p` khởi đầu ở `default` | CI dùng `-p` không `--bare`, truyền `--settings .claude/settings.json` và `--permission-mode` tường minh |
-| Đặt `permissions.defaultMode: auto` trong `.claude/settings.json` của dự án | Bị bỏ qua; vẫn hỏi quyền | Đặt ở settings người dùng/managed hoặc cờ `--permission-mode auto` |
+| Đặt `permissions.defaultMode: auto` trong `.claude/settings.json` của dự án | Bị bỏ qua **và che** `defaultMode` ở settings người dùng — phiên về mặc định dựng sẵn (terminal: Auto; `-p`: Manual), không theo ý người dùng (`research/2026-12-04-auto-mode.md` §5 dòng 3) | Đặt ở settings người dùng/managed hoặc cờ `--permission-mode auto` |
 | Runaway: một tool lỗi bị gọi hàng trăm lần | Đốt ngân sách, không tiến triển | Chữ ký lỗi 3 lần → blocked; trần vòng; cap 8 lần chặn liên tiếp |
 | "Context anxiety": agent vội kết luận xong khi context đầy | Code dở, tài liệu thiếu | Bàn giao theo `context-and-token-budget.md`; verdict không cho dừng khi còn task |
 | Nhiều lần `loop init` để "reset" chuỗi lỗi | Mất lịch sử lỗi lặp, lặp lại sai lầm | Sau BLOCKED dùng `loop unblock --reason` (giữ số vòng, việc chờ; đặt lại đếm lỗi) khi người đã xem lý do và ghi vào PROGRESS; `loop init` chỉ khi đổi PLAN/ngân sách |
