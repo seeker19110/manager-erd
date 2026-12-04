@@ -23,6 +23,8 @@ import xt
 import xt_worker as w
 from git_fixture import isolated_git_environment
 
+REAL_COMMITTED_KEYS = w.committed_keys
+
 NOW = dt.datetime(2026, 12, 4, 12, 0, tzinfo=dt.timezone.utc)
 PLAN = """# PLAN
 
@@ -193,9 +195,12 @@ class StatusTest(unittest.TestCase):
 
 class CostTest(unittest.TestCase):
     def test_parse_cost_takes_newest_valid(self) -> None:
-        self.assertEqual(w.parse_cost(["", "bad\n", "1.5\n", "9\n"]), 1.5)
-        self.assertEqual(w.parse_cost(["-1\n", "2\nextra"]), 2.0)
+        self.assertEqual(w.parse_cost(["", "1.5\n", "9\n"]), 1.5)
+        self.assertIsNone(w.parse_cost(["bad\n", "1.5\n"]))  # trailer mới nhất hỏng: không lùi về giá trị cũ
+        self.assertIsNone(w.parse_cost(["-1\n", "2\n"]))
+        self.assertIsNone(w.parse_cost(["2\nextra\n", "1\n"]))  # nhiều giá trị trong một commit
         self.assertIsNone(w.parse_cost(["", "x"]))
+        self.assertIsNone(w.parse_cost(["", "  \n"]))
         self.assertIsNone(w.parse_cost([]))
 
     def git(self, cwd: Path, *args: str) -> str:
@@ -249,6 +254,8 @@ class CommandsTest(unittest.TestCase):
         (self.tmp / "PLAN.md").write_text(PLAN, encoding="utf-8")
         self.enterContext(unittest.mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(self.tmp)}))
         self.enterContext(unittest.mock.patch.object(xt, "progress_base_ref", return_value=None))
+        self.keys: dict | None = {}
+        self.enterContext(unittest.mock.patch.object(w, "committed_keys", side_effect=lambda *_: self.keys))
 
     def run_cmd(self, fn, remote: FakeRemote, **kw) -> tuple[int, str, str]:
         args = argparse.Namespace(plan="PLAN.md", json=kw.pop("json", False))
@@ -273,6 +280,31 @@ class CommandsTest(unittest.TestCase):
         with unittest.mock.patch.object(w, "committed_keys", return_value=keys):
             code, out, _ = self.run_cmd(w.cmd_next, FakeRemote([ref("T-0010", 1)]))
         self.assertEqual((code, "max_parallel" in out), (1, True))
+
+    def test_next_refuses_when_the_parallel_ceiling_cannot_be_read(self) -> None:
+        for keys in (None, {"worker_max_parallel": "abc"}, {"worker_max_parallel": "-1"}):
+            self.keys = keys
+            code, out, err = self.run_cmd(w.cmd_next, FakeRemote())
+            self.assertEqual((code, out, "worker_max_parallel" in err), (2, "", True))
+        self.keys = {"worker_budget_usd": "1"}  # thiếu khoá bắt buộc khác là việc của loop run, không chặn next
+        self.assertEqual(self.run_cmd(w.cmd_next, FakeRemote())[0], 0)
+
+    def test_status_and_next_survive_gh_failures_and_bad_json(self) -> None:
+        class BadAhead(FakeRemote):
+            def ahead(self, base_sha: str, sha: str) -> tuple[int, str | None]:
+                raise xt.PrInputError("compare 404")
+
+        class BadJson(FakeRemote):
+            def refs(self, plan: str) -> list[dict]:
+                raise ValueError("không phải JSON")
+
+        with unittest.mock.patch.object(w, "_main_sha", return_value=("origin/main", "m" * 40)):
+            self.assertEqual(self.run_cmd(w.cmd_status, BadAhead([ref("T-0010", 1)]), now=NOW)[0], 2)
+            self.assertEqual(self.run_cmd(w.cmd_status, BadJson(), now=NOW)[0], 2)
+        self.assertEqual(self.run_cmd(w.cmd_next, BadJson())[0], 2)
+
+    def test_naive_commit_date_is_read_as_utc(self) -> None:
+        self.assertEqual(w._age_hours("2026-12-04T00:00:00", NOW), 12.0)
 
     def test_missing_plan_and_gh_errors_exit_2(self) -> None:
         args = argparse.Namespace(plan="không-có.md", json=False)
@@ -307,12 +339,12 @@ class CommandsTest(unittest.TestCase):
         with unittest.mock.patch.object(xt, "progress_base_ref", return_value="origin/main"):
             shown = subprocess.CompletedProcess([], 0, "worker_budget_usd: 5\n", "")
             with unittest.mock.patch.object(xt, "_git", return_value=shown):
-                self.assertEqual(w.committed_keys(xt, self.tmp)["worker_budget_usd"], "5")
+                self.assertEqual(REAL_COMMITTED_KEYS(xt, self.tmp)["worker_budget_usd"], "5")
             failed = subprocess.CompletedProcess([], 128, "", "x")
             with unittest.mock.patch.object(xt, "_git", return_value=failed):
-                self.assertIsNone(w.committed_keys(xt, self.tmp))
+                self.assertIsNone(REAL_COMMITTED_KEYS(xt, self.tmp))
                 self.assertIsNone(w._main_sha(xt, self.tmp))
-        self.assertIsNone(w.committed_keys(xt, self.tmp))
+        self.assertIsNone(REAL_COMMITTED_KEYS(xt, self.tmp))
 
     def test_default_plan_comes_from_loop_state(self) -> None:
         args = argparse.Namespace(plan=None, json=False)

@@ -140,11 +140,13 @@ def limits(keys: Optional[dict[str, str]]) -> tuple[Doc, list[str]]:
 
 
 def parse_cost(blocks: list[str]) -> Optional[float]:
-    """Chi phí cộng dồn từ trailer `Xt-Cost-Usd` của các commit, mới nhất trước: giá trị đầu tiên hợp lệ; không có → None."""
+    """Chi phí cộng dồn từ trailer `Xt-Cost-Usd` của commit gần nhất CÓ khoá đó (mới nhất trước). Giá trị hỏng hoặc nhiều
+    giá trị trong commit đó → None (không lùi về giá trị cũ hơn: chi phí không được báo thấp đi); không có → None."""
     for block in blocks:
-        value = _number(block.strip().splitlines()[0] if block.strip() else None, integer=False)
-        if value is not None:
-            return float(value)
+        lines = [x for x in block.splitlines() if x.strip()]
+        if lines:
+            value = _number(lines[0], integer=False) if len(lines) == 1 else None
+            return float(value) if value is not None else None
     return None
 
 
@@ -168,6 +170,8 @@ def _age_hours(last: Optional[str], now: dt.datetime) -> Optional[float]:
         when = dt.datetime.fromisoformat(last.replace("Z", "+00:00")) if last else None
     except ValueError:
         return None
+    if when is not None and when.tzinfo is None:
+        when = when.replace(tzinfo=dt.timezone.utc)
     return round((now - when).total_seconds() / 3600, 2) if when else None
 
 
@@ -244,10 +248,14 @@ def cmd_next(core: ModuleType, args: argparse.Namespace, remote: Optional[Remote
     if ctx is None:
         return 2
     base, plan, stem = ctx
-    got, _ = limits(committed_keys(core, base))
+    keys = committed_keys(core, base)
+    got, _ = limits(keys)
+    if keys is None or ("worker_max_parallel" in keys and "worker_max_parallel" not in got):
+        print("✗ không đọc được trần worker_max_parallel ở xt.yaml trên nhánh chính — không nhận việc", file=sys.stderr)
+        return 2
     try:
         held = claims((remote or GhRemote(core)).refs(stem))
-    except core.PrInputError as exc:
+    except (core.PrInputError, ValueError) as exc:
         print(f"✗ {exc}", file=sys.stderr)
         return 2
     chosen, why = next_slice(slices(core, plan), held, got.get("worker_max_parallel"))
@@ -276,17 +284,17 @@ def cmd_status(
     open_slices = {s["first"] for s in slices(core, plan) if s["open"]}
     try:
         held = claims(live.refs(stem))
-    except core.PrInputError as exc:
+        rows = status(
+            live,
+            held,
+            main[1],
+            stale if stale is not None else STALE_HOURS_DEFAULT,
+            now or dt.datetime.now(dt.timezone.utc),
+            open_slices,
+        )
+    except (core.PrInputError, ValueError) as exc:
         print(f"✗ {exc}", file=sys.stderr)
         return 2
-    rows = status(
-        live,
-        held,
-        main[1],
-        stale if stale is not None else STALE_HOURS_DEFAULT,
-        now or dt.datetime.now(dt.timezone.utc),
-        open_slices,
-    )
     if args.json:
         print(json.dumps(rows, ensure_ascii=False, sort_keys=True))
         return 0
