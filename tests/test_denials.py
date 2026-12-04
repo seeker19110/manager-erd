@@ -49,13 +49,31 @@ class PureTest(unittest.TestCase):
         prog = xt_denials.program_of
         self.assertEqual(prog(xt, "Bash", {"command": "A=1 /usr/bin/git push origin x"}), "git push")
         self.assertEqual(prog(xt, "Bash", {"command": "rm -rf /tmp/x"}), "rm")  # lệnh con là cờ → chỉ tên
-        self.assertEqual(prog(xt, "Bash", {"command": "echo 'mở"}), "echo 'mở")  # shlex hỏng → tách theo khoảng trắng
+        self.assertEqual(prog(xt, "Bash", {"command": "echo 'mở"}), "echo")  # shlex hỏng → tách theo khoảng trắng
+        self.assertEqual(prog(xt, "Bash", {"command": "A=1 B=2"}), "")  # chỉ có gán biến
+        self.assertEqual(prog(xt, "Bash", {"command": "aws s3 cp x y"}), "aws s3")  # chữ số trong từ ngắn vẫn giữ
         self.assertEqual(prog(xt, "Bash", {"command": "ls\nrm -rf /"}), "ls")  # chỉ dòng đầu
         self.assertEqual(prog(xt, "Edit", {"command": "git"}), "")
         self.assertEqual(prog(xt, "Bash", {"command": 5}), "")
         self.assertEqual(prog(xt, "Bash", "rác"), "")
         leak = prog(xt, "Bash", {"command": "curl ghp_" + "a" * 36})
         self.assertNotIn("a" * 36, leak)
+
+    def test_program_of_drops_bare_secret_second_word(self) -> None:
+        prog = xt_denials.program_of
+        self.assertEqual(prog(xt, "Bash", {"command": "git push origin"}), "git push")
+        for cmd, secret in (
+            ("sshpass mySecretPw ssh host", "mySecretPw"),
+            ("echo hunter2secretpw | sudo -S rm", "hunter2secretpw"),
+            ("mysql p4ssw0rd-x", "p4ssw0rd"),
+            ("tool password=hunter", "hunter"),
+        ):
+            with self.subTest(cmd=cmd):
+                got = prog(xt, "Bash", {"command": cmd})
+                self.assertNotIn(secret, got)
+                self.assertEqual(got, cmd.split()[0])
+        with unittest.mock.patch.object(xt, "redact", side_effect=lambda t: t.replace("token", "***")):
+            self.assertEqual(prog(xt, "Bash", {"command": "cli token"}), "cli")  # redact đổi từ → bỏ
 
     def test_digest_stable_and_survives_unserializable(self) -> None:
         a = xt_denials.digest("Bash", {"command": "x", "n": 1})
@@ -109,15 +127,28 @@ class LedgerTest(unittest.TestCase):
         self.assertIn("LOOP-STOP-025", xt_denials.stop_reminder(self.tmp, "S1"))
         self.assertEqual(xt_denials.stop_reminder(self.tmp, "S2"), "")
 
-    def test_reminder_on_total_threshold(self) -> None:
-        for i in range(xt_denials.REMIND_TOTAL):
-            self.rec(payload(f"S{i}"))
-        self.assertTrue(xt_denials.stop_reminder(self.tmp, "S0").startswith(" ⚠"))
+    def test_reminder_counts_session_not_ledger(self) -> None:
+        for i in range(xt_denials.REMIND_TOTAL):  # 20 dòng rải trên bốn phiên cũ
+            self.rec(payload(f"old{i % 4}"))
+        self.assertEqual(xt_denials.stop_reminder(self.tmp, "brand-new-session"), "")
+        old = xt_denials.stop_reminder(self.tmp, "old0")  # 5 lần trong phiên old0
+        self.assertIn("đã từ chối 5 lần trong phiên này", old)
+        self.assertNotIn("trong sổ", old)
+        self.assertIn("sau 3 lần liên tiếp", old)
+
+    def test_reminder_on_session_total_threshold(self) -> None:
+        for _ in range(xt_denials.REMIND_TOTAL):
+            self.rec(payload("S0"))
+        msg = xt_denials.stop_reminder(self.tmp, "S0")
+        self.assertTrue(msg.startswith(" ⚠ bộ phân loại Auto đã từ chối 20 lần trong phiên này"))
+        self.assertIn("đã chạm ngưỡng 20 lần cộng dồn trong phiên", msg)
 
     def test_junk_payload_and_corrupt_ledger_never_raise(self) -> None:
-        for junk in ("không phải json", "[1, 2]", "", "{" * 100000):
+        for junk in ("không phải json", "[1, 2]", "", " \n\t", "{" * 100000):
             self.rec(junk)
-        self.assertEqual(xt_denials.summary(self.tmp)["total"], 1)  # chỉ "" (→ {}) ghi một dòng trơn; rác bị bỏ
+        self.assertEqual(xt_denials.read(self.tmp), [])  # rỗng/khoảng trắng không ghi dòng ma; rác bị bỏ
+        self.rec("{}")
+        self.assertEqual(xt_denials.summary(self.tmp)["total"], 1)  # object rỗng vẫn là một lần từ chối hợp lệ
         ledger = self.tmp / ".autopilot" / xt_denials.FILE
         ledger.write_text('rác\n{"schema": 99}\n[1]\n' + json.dumps({"schema": 1, "session": "S"}) + "\n", "utf-8")
         self.assertEqual(xt_denials.summary(self.tmp)["total"], 1)
@@ -125,9 +156,15 @@ class LedgerTest(unittest.TestCase):
         self.assertEqual(xt_denials.summary(Path(self.tmp / "vắng"))["session"], "")
 
     def test_write_failure_is_swallowed(self) -> None:
-        with unittest.mock.patch.object(xt, "_append_line", side_effect=OSError("đầy")):
-            self.rec(payload())
+        for err in (OSError("đầy"), UnicodeEncodeError("utf-8", "\ud800", 0, 1, "surrogates not allowed")):
+            with self.subTest(err=type(err).__name__), unittest.mock.patch.object(xt, "_append_line", side_effect=err):
+                self.rec(payload())
         self.assertEqual(xt_denials.read(self.tmp), [])
+
+    def test_lone_surrogate_payload_still_recorded(self) -> None:
+        self.rec('{"tool_name":"Bash","session_id":"\\ud800"}')
+        rows = xt_denials.read(self.tmp)
+        self.assertEqual((len(rows), rows[0]["tool"], rows[0]["session"]), (1, "Bash", "\ud800"))
 
 
 class WiringTest(unittest.TestCase):
@@ -159,9 +196,12 @@ class WiringTest(unittest.TestCase):
             res = self.xt("loop", "denied", stdin=json.dumps(payload()))
             self.assertEqual((res.returncode, res.stdout), (0, ""))
         self.assertEqual(self.xt("loop", "denied", stdin="rác").returncode, 0)
+        surrogate = self.xt("loop", "denied", stdin='{"tool_name":"Bash","session_id":"\\ud800"}')
+        self.assertEqual((surrogate.returncode, surrogate.stdout), (0, ""))
+        self.assertEqual(self.xt("loop", "denied", stdin="  \n").returncode, 0)
         status = json.loads(self.xt("loop", "status", "--json").stdout)
-        self.assertEqual((status["denials"]["total"], status["denials"]["session_total"]), (3, 3))
-        self.assertIn("bộ phân loại Auto đã từ chối 3 lần", self.xt("loop", "status").stdout)
+        self.assertEqual((status["denials"]["total"], status["denials"]["session_total"]), (4, 3))
+        self.assertIn("bộ phân loại Auto đã từ chối 4 lần (phiên này ≤ 3", self.xt("loop", "status").stdout)
 
     def test_stop_hook_reminds_after_three_in_session(self) -> None:
         with unittest.mock.patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": "S1"}):
