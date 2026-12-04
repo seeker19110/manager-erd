@@ -106,6 +106,12 @@
         "hooks": [
           { "type": "command", "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/auto-format.sh\"", "timeout": 60 }
         ]
+      },
+      {
+        "matcher": "SubagentHandback",
+        "hooks": [
+          { "type": "command", "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/subagent-handback.sh\"", "timeout": 10 }
+        ]
       }
     ],
     "PostToolUseFailure": [
