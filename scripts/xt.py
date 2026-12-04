@@ -6654,7 +6654,7 @@ HARD_RISK_LABELS = {"risk:auth", "risk:payment", "risk:pii", "risk:crypto", "ris
 # Harness agent: "session"/"permission" ở đây là phiên/quyền của agent (`.claude/hooks/session-start.sh`), không phải
 # xác thực của ứng dụng — miễn nhóm "auth"; vẫn vào làn chuẩn qua "cổng/CI" (D-020).
 HARD_KEY = "merge_hard_exceptions"
-HARD_KEY_REASON = f"đổi `{HARD_KEY}`/`stage_approval`/`stage_approval_max`/`release_signoff`/`release_signoff_scale`/`merge_actor` trong xt.yaml hoặc hiệu lực ủy quyền production trong PLAN.md (ADR-0020, ADR-0022, ADR-0069, ADR-0074, ADR-0130) — luôn người merge"
+HARD_KEY_REASON = f"đổi `{HARD_KEY}`/`stage_approval`/`stage_approval_max`/`release_signoff`/`release_signoff_scale` hoặc nới `merge_actor` (human > steward > session) trong xt.yaml hoặc hiệu lực ủy quyền production trong PLAN.md (ADR-0020, ADR-0022, ADR-0069, ADR-0074, ADR-0130) — luôn người merge"
 TRUNCATED_REASON = (
     "danh sách file của PR bị cắt (quá giới hạn REST) — không xác minh được ủy quyền/khoá, luôn người merge"
 )
@@ -7431,7 +7431,6 @@ HARD_GATED_KEYS = (
     "worker_max_turns",
     "worker_max_parallel",
     "worker_max_reassign",
-    "merge_actor",
 )  # khoá chỉ người đổi: ngoại lệ cứng (ADR-0020), quyền tự duyệt giai đoạn (ADR-0069) và tự ký phát hành (ADR-0074)
 
 
@@ -7467,7 +7466,10 @@ def _hard_key_changed(repo: str, base_sha: str, head_sha: str, prefix: str = "")
         return True
     lines = _hard_key_lines(after)
     # Khoá lặp ở đầu PR: dời từng dòng (danh sách mỗi PR không đổi) vẫn đảo được thứ tự sau merge 3 chiều (review #105).
-    return _hard_key_lines(before) != lines or _hard_key_repeated(lines)
+    if _hard_key_lines(before) != lines or _hard_key_repeated(lines):
+        return True
+    # `merge_actor` (ADR-0130): chỉ PR NỚI khoá (head lỏng hơn đáy) cần người; thêm `steward`, siết sang `human` thì không.
+    return bool(importlib.import_module("xt_merge_actor").loosened(sys.modules[__name__], before, after))
 
 
 def _gated_file(f: Dict[str, Any], prefix: str = "") -> bool:

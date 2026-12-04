@@ -7,6 +7,7 @@ import sys
 import tempfile
 import types
 import unittest
+import unittest.mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -140,9 +141,40 @@ class MergeActorTest(unittest.TestCase):
         (self.base / "xt.yaml").write_text("merge_actor: bot\n", encoding="utf-8")
         msgs = [f.msg for f in xt.doctor_findings(self.base, ROOT / "framework", deep=False) if f.code == "merge"]
         self.assertTrue(any("merge_actor" in m for m in msgs))
-        self.assertIn("merge_actor", xt.HARD_GATED_KEYS)
-        self.assertIn("`merge_actor`", xt.HARD_KEY_REASON)
-        self.assertEqual(xt._hard_key_lines("merge_actor: session\n"), ["merge_actor=session"])
+        self.assertNotIn("merge_actor", xt.HARD_GATED_KEYS)  # chỉ nới mới cần người, không phải mọi lần chạm
+        self.assertIn("nới `merge_actor`", xt.HARD_KEY_REASON)
+        self.assertEqual(xt._hard_key_lines("merge_actor: session\n"), [])
+
+    def test_only_loosening_needs_human(self) -> None:
+        """PR đổi `merge_actor` cần người merge chỉ khi head lỏng hơn đáy (human > steward > session; vắng = steward,
+        lạ = human) hoặc khoá lặp ở head — thêm `steward`, siết sang `human`, giữ nguyên thì không."""
+        k = "merge_actor: "
+        for before, after, hard in (
+            ("lint: x\n", f"lint: x\n{k}steward\n", False),  # thêm bằng mặc định
+            (f"{k}steward\n", f"{k}human\n", False),  # siết
+            ("", f"{k}human\n", False),
+            (f"{k}session\n", f"{k}steward\n", False),
+            (f"{k}session\n", "lint: x\n", False),  # bỏ khoá = steward, chặt hơn session
+            (f"{k}steward\n", f"{k}steward\n", False),
+            (f"{k}bot\n", f"{k}human\n", False),  # lạ = human
+            ("", f"{k}bot\n", False),
+            (f"{k}steward\n", f"{k}session\n", True),  # nới sang session
+            ("lint: x\n", f"lint: x\n{k}session\n", True),  # thiếu → session
+            (f"{k}human\n", f"{k}session\n", True),
+            (f"{k}human\n", f"{k}steward\n", True),
+            (f"{k}human\n", "", True),  # bỏ khoá: human → steward
+            (f"{k}bot\n", f"{k}steward\n", True),
+            (f"{k}human\n", f"{k}human\n{k}human\n", True),  # khoá lặp ở head
+        ):
+            with self.subTest(before=before, after=after):
+                self.assertEqual(ma.loosened(xt, before, after), hard)
+                reads = iter([(before, False), (after, False)])
+                with unittest.mock.patch.object(xt, "_contents_read", side_effect=lambda *a: next(reads)):
+                    self.assertEqual(xt._hard_key_changed("o/r", "b", "h"), hard)
+        # khoá cứng khác vẫn như cũ: đổi `stage_approval` cạnh `merge_actor: steward` không đổi vẫn cần người
+        reads = iter([(f"{k}steward\nstage_approval: human\n", False), (f"{k}steward\nstage_approval: agent\n", False)])
+        with unittest.mock.patch.object(xt, "_contents_read", side_effect=lambda *a: next(reads)):
+            self.assertTrue(xt._hard_key_changed("o/r", "b", "h"))
 
     def test_framework_repo_uses_steward_with_workflow(self) -> None:
         """Repo khung có `pr-steward.yml` chạy `pr steward --apply` nên đặt `steward` — `doctor` không cảnh báo."""

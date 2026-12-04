@@ -6,8 +6,8 @@
 - **Nối tiếp:** [ADR-0027](0027-pr-steward-on-github.md) (job `pr-steward`), [ADR-0128](0128-hooks-never-allow-in-auto.md) (hook
   không trả `allow` ở Auto).
 - **Trạng thái triển khai:** Đã triển khai — `scripts/xt_merge_actor.py` (`effective`, `on_check`, `on_next`, `doctor`);
-  `scripts/xt.py` gọi ở `cmd_merge_check`, `cmd_pr` (`pr next`), `_steward_one`, `doctor_findings`; `merge_actor` thuộc
-  `HARD_GATED_KEYS`; test `tests/test_merge_actor.py`.
+  `scripts/xt.py` gọi ở `cmd_merge_check`, `cmd_pr` (`pr next`), `_steward_one`, `doctor_findings`; PR nới khoá bị
+  `_hard_key_changed` bắt qua `loosened`; test `tests/test_merge_actor.py`.
 
 ## Bối cảnh
 Ở chế độ Auto, bộ phân loại mặc định chặn merge PR chưa có người duyệt (`research/2026-12-04-auto-mode.md`). Phiên làm theo
@@ -23,7 +23,11 @@
    - `human` — luôn chờ người: `pr next` trả `defer-human`, `merge-check` trả `human`, steward cũng không merge.
 2. Vắng/rỗng → `steward`; giá trị lạ → `human` (giá trị hỏng không nới quyền merge); `doctor` báo lỗi.
 3. Khoá hiệu lực là giá trị chặt hơn giữa cây làm việc và `xt.yaml` đã commit ở nhánh đích (như `merge_autonomy`).
-   Không đọc được nhánh đích → coi nhánh đích là `steward`. Khoá thuộc `HARD_GATED_KEYS`: PR đổi nó là ngoại lệ cứng.
+   Không đọc được nhánh đích → coi nhánh đích là `steward`. PR **nới** khoá là ngoại lệ cứng (`HARD_KEY_REASON`, luôn
+   người merge): giá trị ở đầu PR lỏng hơn ở đáy theo thứ tự human > steward > session (vắng = `steward`, lạ = `human`),
+   hoặc khoá lặp ở đầu PR. Thêm khoá bằng `steward`, siết sang `human`, giữ nguyên → không cần người vì khoá này;
+   đổi sang `session` (từ `steward`/`human`/vắng) luôn cần người. Khoá không thuộc `HARD_GATED_KEYS` (nhóm đó cần người
+   ở mọi lần đổi, kể cả khi siết).
 4. `steward` mà repo không có workflow chạy `pr steward --apply` (`.github/workflows/*.yml|yaml`, dòng không phải chú
    thích) → `pr next` trả `defer-human` nêu hai lựa chọn cho chủ dự án: cài workflow `pr-steward`
    (`install.py --with-github`) hoặc đặt `merge_actor: session`/`human`. `doctor` cảnh báo cùng điều kiện.
@@ -34,12 +38,15 @@
   `pr steward --apply` chạy trong phiên được guard xét như merge ở T-5272.
 - `merge-watch` ở `steward` chờ tới khi PR đóng (steward merge) hoặc hết `--max-minutes`; steward chết (token, workflow)
   thì PR nằm chờ — dấu hiệu là `merge-watch` hết giờ lặp lại và `merge_queue_stall_minutes`.
-- Dự án đích nâng bản: hành vi đổi từ "phiên merge" sang "chờ steward". Dự án muốn giữ cũ đặt `merge_actor: session`.
+- Dự án đích nâng bản: hành vi đổi từ "phiên merge" sang "chờ steward". Dự án muốn giữ cũ đặt `merge_actor: session`
+  (PR đó cần người merge). PR nâng bản chỉ thêm `merge_actor: steward` hay đặt `human` không cần người vì khoá này.
 
 ## Phương án đã loại
+- Khoá thuộc `HARD_GATED_KEYS` (mọi PR chạm khoá cần người): PR thêm `steward` (bằng mặc định) hay siết sang `human`
+  cũng phải merge tay, kể cả chính PR T-5265 và mỗi lần dự án đích nâng bản; chỉ nới mới đổi quyền merge.
 - Phiên thử merge, bị chặn thì chuyển sang chờ: cố ý chạm kết luận đã biết; cần trạng thái phiên (D-722).
 - Khung khuyên thêm ngoại lệ merge vào `autoMode` của người dùng: gỡ luật an toàn là quyền của chủ dự án.
 - Auto-merge của GitHub kèm bắt buộc review: đảo ADR-0036.
 
 ## Đường lùi
-Đặt `merge_actor: session` ở `xt.yaml` của dự án (qua PR, vì khoá thuộc `HARD_GATED_KEYS`); hoặc revert PR của T-5265.
+Đặt `merge_actor: session` ở `xt.yaml` của dự án (qua PR người merge, vì đó là nới khoá); hoặc revert PR của T-5265.

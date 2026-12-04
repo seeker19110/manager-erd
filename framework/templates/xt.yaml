@@ -38,7 +38,7 @@ merge_queue: fifo
 merge_queue_stall_minutes: 120
 # merge_actor (ADR-0130 của khung): steward = job pr-steward trên CI merge, phiên chỉ chờ (`pr next` trả wait + merge-watch;
 # cần `.github/workflows/pr-steward.yml` — cài bằng `install.py --with-github`) · session = phiên tự merge khi đủ điều kiện
-# (chỉ chủ dự án đặt) · human = người merge, steward cũng không. Vắng = steward; PR đổi khoá luôn người merge
+# (chỉ chủ dự án đặt) · human = người merge, steward cũng không. Vắng = steward; PR nới khoá (human > steward > session) luôn người merge
 merge_actor: steward
 # delivery_phase xác định pha build hoặc harden. Review merge được cấu hình ở merge_review (ADR-0079).
 # Dù merge_review: optional, PR chạm hook, settings.json, workflow, ruleset hay xt.yaml vẫn cần một lượt review ở head

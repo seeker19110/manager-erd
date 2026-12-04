@@ -44,6 +44,15 @@ def error(keys: dict[str, str]) -> str | None:
     return f"xt.yaml: {KEY} '{value}' không hợp lệ ({'|'.join(ACTORS)}) — đang dùng human"
 
 
+def loosened(runtime: ModuleType, before: str, after: str) -> bool:
+    """PR (xt.yaml ở đáy `before` → đầu `after`) nới khoá: hiệu lực ở đầu lỏng hơn ở đáy (human > steward > session;
+    vắng = steward, lạ = human), hoặc khoá lặp ở đầu (dời dòng đảo được thứ tự sau merge 3 chiều — review #105). Thêm
+    `steward`, siết sang `human`, giữ nguyên → không cần người vì khoá này."""
+    hits = [m for m in map(runtime.YAML_KEY_RE.match, after.splitlines()) if m and m[1] == KEY]
+    head, bottom = (actor_of(runtime._yaml_keys(text)) for text in (after, before))
+    return len(hits) > 1 or ACTORS.index(head) < ACTORS.index(bottom)
+
+
 def has_steward(base: Path) -> bool:
     """Repo có workflow GitHub Actions chạy `pr steward --apply` (đọc lỗi → coi như không có)."""
     root = base / ".github" / "workflows"

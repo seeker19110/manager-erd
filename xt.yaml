@@ -60,8 +60,8 @@ merge_queue: fifo
 merge_queue_stall_minutes: 120
 # Ai merge (ADR-0130, D-722): repo này có `.github/workflows/pr-steward.yml` chạy `pr steward --apply` và đa số PR đã
 # merge do danh tính khác tác giả (research/2026-12-04-auto-mode.md) → `steward`: phiên không gọi lệnh merge, `pr next`
-# trả chờ kèm `merge-watch`. `session` = phiên merge (ADR-0013) · `human` = người merge, steward cũng không. Khoá chỉ
-# người đổi (HARD_GATED_KEYS); hiệu lực là giá trị chặt hơn giữa cây làm việc và nhánh đích.
+# trả chờ kèm `merge-watch`. `session` = phiên merge (ADR-0013) · `human` = người merge, steward cũng không. PR nới
+# khoá (human > steward > session) cần người merge; hiệu lực là giá trị chặt hơn giữa cây làm việc và nhánh đích.
 merge_actor: steward
 # Ký §5 GO-NO-GO (ADR-0074): chủ repo 2026-11-08 "cho agent ký GO-NO-GO" (D-401) → agent ký bằng `xt.py release-sign`
 # khi release-check không FAIL và chỉ còn chữ ký; ô tên ghi `agent`. Bật ở PR RIÊNG sau khi mã ADR-0074 đã lên nhánh
