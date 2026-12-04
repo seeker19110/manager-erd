@@ -34,7 +34,7 @@
 - Coverage cục bộ < 100 % khi `coverage` cài ở site người dùng: hook chạy `python3 -I` nên tiến trình con không được đo — CI là cổng coverage (đo 2026-11-05).
 
 ## Bàn giao phiên
-- 2026-12-03: #1011–#1028 đã merge (che bí mật, guard, F-131/F-133, T-3851/T-3852, T-5251 sổ lịch sử #1027, AUD-HAR-682/683 #1028). **D-712/D-716/D-717**: huỷ T-5241/T-5244, gỡ mã khay CPU, để WSL chia CPU. Kế: T-3853 (SPEC đã chốt, D-713); T-5229…T-5231, T-5218 (token); AUD-HAR-688 trước khi cắt bản. Mở: AUD-HAR-657, 670–672, 689, 691–693; T-5218.
+- 2026-12-04: #1034–#1039 đã merge — huỷ T-5241/T-5244 và gỡ mã điều phối CPU (D-716/D-717), T-5229 lớp token cache (#1036), T-5230 quan sát nén (#1037), T-5218 phần giao thức (#1038), T-5231 giao thức phiên dài (#1039). Kế: chốt instance và chạy tám task (T-5218) cùng chuỗi 20 (T-5231) đều chờ chủ dự án duyệt ngân sách token; T-3853 (SPEC đã chốt, D-713). Mở: AUD-HAR-657, 670–672, 689, 691–693, 699, 700.
 - 2026-12-01: **3.39.0 đã phát hành** (tag `v3.39.0` ở `943ba624`, D-679). Audit delta: nợ chấp nhận hạn 2027-01-21 (D-678). Kế: T-5241…T-5244 (D-680…682; T-5241/T-5244 sau đó huỷ, D-716). `loop` BLOCKED: người `unblock`/`resolve`.
 - Mốc `main` `6c7ce823` (#979). Mở: AUD-HAR-541, 567/568, 581.
 - Cắt bản: CPython 3.15.2 (`dev-task.sh bootstrap`, `XT_PYTHON`); ký bằng `python3 scripts/xt.py release-sign --note …`. "Tiếp tục": đọc [sổ audit](docs/ops/AUDIT-STATUS.md) và CHANGELOG.
