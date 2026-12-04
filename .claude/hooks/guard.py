@@ -11503,8 +11503,7 @@ def _no_redirects(args: List[str]) -> List[str]:
 
 
 def _placeholders(argv: List[str], feeds: bool) -> Set[str]:
-    """Chuỗi thay chỗ do lệnh khác điền lúc chạy: `xargs -I R|-IR|-i[R]|-0I R|--replace[=R]` (khi có xargs/parallel);
-    mẫu `{…}` của `find -exec`/`parallel` tính riêng ở `_approves_stage`."""
+    """Chuỗi thay chỗ điền lúc chạy: `xargs -I R|-IR|-i[R]|-0I R|--replace[=R]`; mẫu `{…}` tính ở `_approves_stage`."""
     out: Set[str] = set()
     for i, t in enumerate(argv if feeds else []):
         r = _xargs_replace(argv[i : i + 2])
@@ -11513,9 +11512,8 @@ def _placeholders(argv: List[str], feeds: bool) -> Set[str]:
 
 
 def _approves_at(n: List[str], k: int, runs: Tuple[bool, bool], feeds: bool) -> bool:
-    """`n[k]` là script `xt.py` (theo tên, hay đường mờ của lệnh chạy script mà lệnh con là `stage`) và lệnh có thể là
-    `stage approve`/`init --adopt`. `runs` = (lệnh không chỉ đọc file — `cat scripts/xt.py "$F"` thì không; có `python`
-    đứng trước hay là lệnh — đường mờ của `deploy.sh "$APP" stage "$TAG"` thì không)."""
+    """`n[k]` là script `xt.py` (theo tên, hay đường mờ chạy với lệnh con `stage`) và lệnh có thể là `stage approve`/`init
+    --adopt`. `runs` = (không chỉ đọc file như `cat scripts/xt.py "$F"`; có `python` trước hay là lệnh, khác `deploy.sh`)."""
     named = _xt_named(n, k)
     if not named and not (runs[1] and _vague(n[k])):
         return False
@@ -11540,10 +11538,8 @@ def _approves_at(n: List[str], k: int, runs: Tuple[bool, bool], feeds: bool) -> 
 
 
 def _approves_stage(argv: List[str]) -> bool:
-    """`… xt.py stage approve …` hay `… xt.py stage init --adopt …` (qua `python3`, `env`, đường dẫn bất kỳ) ở MỌI vị
-    trí script (`perf sample -- python3 xt.py stage approve`); lệnh con, tuỳ chọn `init`, đường script mờ hay chuỗi
-    thay chỗ có thể là chúng nên cũng tính (`stage "$(echo approve)"`, `xargs -I{} … stage {}` — AUD-SEC-155). Luật
-    chữ cũ (`_approves_literal`) luôn áp thêm để không bao giờ yếu hơn trước (review #352 lượt 3, D-265)."""
+    """`… xt.py stage approve|init --adopt …` ở MỌI vị trí script (`perf sample -- python3 xt.py …`); lệnh con, đường
+    script mờ hay chuỗi thay chỗ cũng tính (AUD-SEC-155); luật chữ `_approves_literal` luôn áp thêm (D-265)."""
     if _approves_literal(normalize(argv)):
         return True
     feeds = any(posixpath.basename(t) in STDIN_FEEDERS for t in argv)
@@ -11580,8 +11576,7 @@ def _approve_opts(rest: List[str], opts: Tuple[str, ...] = PLAIN_APPROVE_OPTS) -
 
 
 def _own_xt_rest(argv: List[str], root: str, cwd: Optional[str]) -> List[str]:
-    """`[python3|python] <xt.py của dự án> …` không token mờ → phần sau trình thông dịch (bắt đầu bằng đường xt.py); dạng
-    khác → []. Đường tương đối chỉ khi thư mục chạy là gốc dự án."""
+    """`[python3|python] <xt.py của dự án> …` không token mờ → phần từ đường xt.py; khác → [] (tương đối: cwd là gốc)."""
     if any(_vague(t) for t in argv):
         return []
     rest = argv[1:] if argv[:1] and argv[0] in PLAIN_APPROVE_PY else argv
@@ -11591,17 +11586,14 @@ def _own_xt_rest(argv: List[str], root: str, cwd: Optional[str]) -> List[str]:
 
 
 def _plain_approve(argv: List[str], root: str, cwd: Optional[str], single: bool) -> bool:
-    """Dạng DUY NHẤT ADR-0069 cho qua: cả lệnh Bash là MỘT lệnh đơn `[python3|python] <xt.py của dự án> stage approve`
-    chỉ với `--sha`/`--note`, không token mờ. Review harden F1 (PLAN-harden-2026-11-05): `env -u CLAUDECODE …`, `unset …;`,
-    gán biến (`CLAUDE_PROJECT_DIR=`, `PYTHONPATH=`), cờ trình thông dịch (`-c`, `-m pdb`, `-i`), xt.py ngoài dự án, nối
-    lệnh hay lệnh lồng đều rơi về luật ADR-0058 (deny). Đường tương đối chỉ khi thư mục chạy là gốc dự án."""
+    """Dạng DUY NHẤT ADR-0069 cho qua: MỘT lệnh đơn `[python3|python] <xt.py của dự án> stage approve` chỉ `--sha`/`--note`,
+    không token mờ; `env -u`, gán biến, cờ trình thông dịch, nối/lồng lệnh → luật ADR-0058 (review harden F1)."""
     rest = _own_xt_rest(argv, root, cwd) if single else []
     return len(rest) >= 3 and rest[1:3] == ["stage", "approve"] and _approve_opts(rest[3:])
 
 
 def _stage_approve_denied(argv: List[str], root: str, cwd: Optional[str] = None, single: bool = False) -> bool:
-    """Lệnh duyệt giai đoạn bị chặn: mọi dạng (ADR-0058), trừ dạng chữ rõ của `_plain_approve` khi `agent_stage_approval`
-    (ADR-0069)."""
+    """Duyệt giai đoạn bị chặn (ADR-0058), trừ dạng chữ rõ `_plain_approve` khi `agent_stage_approval` (ADR-0069)."""
     return _approves_stage(argv) and not (_plain_approve(argv, root, cwd, single) and agent_stage_approval(root))
 
 
@@ -11610,10 +11602,8 @@ def _stage_approve_denied(argv: List[str], root: str, cwd: Optional[str] = None,
 # `release_signoff: agent`; mọi dạng khác của lệnh này → GO_SIGN. Ghi dòng ký bằng Edit/Write/Bash/MCP vẫn chặn như cũ.
 RELEASE_SIGN_OPTS = ("--file", "--note")  # không nhận blueprint/sổ khác: đường ngoài cây làm giả `release-check`
 RELEASE_SIGN_WHY = (
-    "ký GO-NO-GO bằng `xt.py release-sign` ngoài dạng cho phép — "
-    + GO_SIGN_WHY
-    + "; agent ký được bằng một lệnh đơn chữ rõ khi xt.yaml ở cây VÀ bản đã commit ở nhánh chính khai"
-    " `release_signoff: agent` (ADR-0074)"
+    f"ký GO-NO-GO bằng `xt.py release-sign` ngoài dạng cho phép — {GO_SIGN_WHY}; agent ký được bằng một lệnh đơn chữ rõ"
+    " khi xt.yaml ở cây VÀ bản đã commit ở nhánh chính khai `release_signoff: agent` (ADR-0074)"
 )
 RELEASE_SIGNOFF_LINE_RE = re.compile(r"^release_signoff:[ \t]*([\"']?)([A-Za-z]*)\1[ \t]*(?:#.*)?$", re.M)
 _RELEASE_AGENT: Dict[str, bool] = {}
@@ -11645,45 +11635,55 @@ def _release_sign_form(argv: List[str], root: str, cwd: Optional[str]) -> bool:
 
 
 def _release_sign_denied(argv: List[str], root: str, cwd: Optional[str] = None, single: bool = False) -> bool:
-    """`… xt.py … release-sign …` (luật chữ, mọi vị trí sau `xt.py` đầu tiên) bị chặn, trừ dạng chữ rõ một lệnh đơn khi
-    `agent_release_signoff`."""
+    """`… xt.py … release-sign …` (mọi dạng gọi xt) bị chặn, trừ dạng chữ rõ một lệnh đơn khi `agent_release_signoff`."""
     n = normalize(argv)
     at = next((k for k, t in enumerate(n) if posixpath.basename(t) == "xt.py"), len(n))
-    if "release-sign" not in n[at + 1 :] and not _signs_release(argv):
+    if "release-sign" not in n[at + 1 :] and all(_xt_sub(r, 0)[1] != "release-sign" for r in _xt_runs(argv)):
         return False
     if _release_sign_help(argv, root, cwd):
         return False
     return not (single and _release_sign_form(argv, root, cwd) and agent_release_signoff(root))
 
 
-RELEASE_SIGN_HELP = ("-h", "--help")
-
-
 def _release_sign_help(argv: List[str], root: str, cwd: Optional[str]) -> bool:
-    """AUD-HAR-342: `[python3|python] <xt.py của dự án> release-sign` có `-h`/`--help` nguyên văn, phần còn lại chỉ
-    `RELEASE_SIGN_OPTS`, không token mờ — argparse in trợ giúp rồi thoát ở `parse_args` (xt.py `main`) trước khi gọi
-    lệnh con, không ký. Dạng khác (xt mờ, `--he`, sau `--`) giữ luật chặn."""
+    """AUD-HAR-342: `<xt.py của dự án> release-sign` có `-h`/`--help` nguyên văn, còn lại chỉ `RELEASE_SIGN_OPTS`, không
+    token mờ — argparse in trợ giúp rồi thoát, không ký. Dạng khác (xt mờ, `--he`, sau `--`) giữ luật chặn."""
     rest = _own_xt_rest(argv, root, cwd)
     if len(rest) < 3 or rest[1] != "release-sign":
         return False
     tail = rest[2:]
-    others = [t for t in tail if t not in RELEASE_SIGN_HELP]
+    others = [t for t in tail if t not in ("-h", "--help")]
     return len(others) < len(tail) and "--" not in tail and _approve_opts(others, RELEASE_SIGN_OPTS)
 
 
 PY_STDIN_SCRIPTS = frozenset({"-", "/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"})  # script đọc từ stdin
 
 
-def _signs_release(argv: List[str]) -> bool:
-    """AUD-SEC-545: `release-sign` qua mọi dạng gọi xt mà luật `stage approve` nhận (`python3 -m xt`, glob `x?.py`, đường
-    mờ `"$XT"` sau `python`) — cùng bộ nhận dạng script (`_xt_named`, `_vague`, `_xt_sub`)."""
+def _xt_runs(argv: List[str]) -> Iterator[List[str]]:
+    """Phần sau script của mọi dạng gọi xt mà luật `stage approve` nhận (`python3 -m xt`, `x?.py`, `"$XT"`, `python3 -`)."""
     n = normalize(_no_redirects(argv))
     py = False
     for k, t in enumerate(n):
-        if _xt_named(n, k) or (k == 0 or py) and (_vague(t) or t in PY_STDIN_SCRIPTS):  # T-3954 C7: `python3 -`
-            if _xt_sub(n, k + 1)[1] == "release-sign":
-                return True
+        if _xt_named(n, k) or (k == 0 or py) and (_vague(t) or t in PY_STDIN_SCRIPTS):
+            yield n[k + 1 :]
         py = py or bool(PYTHON_RE.fullmatch(posixpath.basename(t)))
+
+
+STEWARD_APPLY_WHY = CodedReason(
+    f"{EXTERNAL_ASK} — `xt.py pr steward --apply` là merge của job CI pr-steward (T-5272): phiên theo `xt.py pr next`",
+    "MERGE_INELIGIBLE",
+)
+
+
+def _steward_applies(argv: List[str]) -> bool:
+    """T-5272: `xt.py pr steward … --apply|--ap` merge như `gh pr merge` (cùng mã); lệnh con/token mờ cũng tính."""
+    feeds = any(posixpath.basename(t) in STDIN_FEEDERS for t in argv)  # `xargs xt.py pr steward`: cờ đến từ stdin
+    for rest in _xt_runs(argv):
+        j, sub = _xt_sub(rest, 0)
+        act = next((i for i, t in enumerate(rest) if i > j and (not t.startswith("-") or _vague(t))), 0)
+        hit = feeds or any(_vague(t) or len(t) > 2 and "--apply".startswith(t) for t in rest[act + 1 :])
+        if sub == "pr" and act and (_vague(rest[act]) or rest[act] == "steward" and hit):
+            return True
     return False
 
 
@@ -11726,7 +11726,7 @@ XT_INPROC_NAME_RE = re.compile(r"(?:.*[/\\.])?xt(?:_design)?(?:\.pyc?)?", re.S) 
 # Tên/chữ thư viện đọc của xt không cần — đi cùng `import xt` thì chặn (gọi CLI, sửa biến agent, truy cập động)
 XT_INPROC_RISKY_RE = re.compile(
     r"main|stage|approv|adopt|sign|release|decide|prod|environ|putenv|unsetenv|CLAUDE|AI_AGENT|agent_session|[gsd]etattr"
-    r"|^vars$|^dir$|globals|locals"
+    r"|^vars$|^dir$|globals|locals|steward"  # T-5272: `xt.cmd_pr_steward(…)` merge
     r"|__dict__|__getattribute__|attrgetter|methodcaller|getmembers|^exec|^eval$|^compile$|__import__|import_module"
     r"|builtins|modules|__loader__|__spec__",
     re.I,
@@ -23805,7 +23805,6 @@ def _rest_gh_scripts(cmd: str, tokens: List[str]) -> List[str]:
 
 
 # F6: `env -S '<lệnh>'`/`--split-string`: env tách chuỗi thành argv — quét như một lệnh (bản viết lại cùng lệnh).
-ENV_VALUE_FLAGS = ("-u", "--unset", "-C", "--chdir")
 
 
 def _env_split_scripts(tokens: List[str]) -> List[str]:
@@ -24341,6 +24340,7 @@ def _bash_decision(
     RESTORE_SOLO.set(whole and _restore_solo(simple))
     asks += [STAGE_APPROVE_WHY] if any(_stage_approve_denied(c, root, cwd, single) for c in simple) else []
     asks += [RELEASE_SIGN_WHY] if any(_release_sign_denied(c, root, cwd, single) for c in simple) else []
+    asks += [STEWARD_APPLY_WHY] if any(_steward_applies(c) for c in simple) else []
     asks += _go_patch_asks(cmd, placed, root, cwd, strict)  # AUD-SEC-534: diff từ tệp/stdin ở dự án có GO-NO-GO
     asks += _prod_patch_asks(cmd, placed)  # AUD-SEC-804: diff đọc được chạm sổ quyết định
     braces = brace_variants(cmd)

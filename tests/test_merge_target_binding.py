@@ -14,8 +14,10 @@ from urllib.parse import parse_qs, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_merge import REAL_RUN, mark, pr
+from test_merge import setUpModule as ci_job
 from test_xt_cli import TmpRepoCase, run_main, xt
 
+setUpModule = ci_job  # `pr steward --apply` như job CI (T-5272)
 HOST = "git.example"
 PUBLIC = "github.com"
 SLUG = "o/r"

@@ -15474,5 +15474,117 @@ class NoUpdatedInputTest(unittest.TestCase):
         self.assertGreater(checked, 40)
 
 
+class StewardApplyGuardTest(unittest.TestCase):
+    """T-5272: `xt.py pr steward --apply` là hành động merge — guard xếp cùng lớp merge chưa đủ điều kiện (mã
+    MERGE_INELIGIBLE: mặc định chặn, strict hỏi) ở mọi dạng gọi; steward chỉ in và chữ đọc thuần vẫn qua."""
+
+    BLOCKED = (
+        "python3 scripts/xt.py pr steward --apply",
+        "python3 -I scripts/xt.py pr steward --repo o/r --pr 3 --apply",
+        "python3 -I -S -B .xtemplates/scripts/xt.py --framework x pr steward --json --ap",
+        f"python3 {ROOT}/scripts/xt.py pr steward --apply",
+        "env GITHUB_ACTIONS=true GITHUB_RUN_ID=1 python3 scripts/xt.py pr steward --apply",
+        "python3 -m xt pr steward --apply",
+        "python3 scripts/x?.py pr steward --apply",
+        'python3 scripts/xt.py pr steward "$FLAG"',
+        'python3 scripts/xt.py pr "$SUB" --apply',
+        'XT=scripts/xt.py; python3 "$XT" pr steward --apply',
+        "echo --apply | xargs python3 scripts/xt.py pr steward",
+        "bash -c 'python3 scripts/xt.py pr steward --apply --pr 1'",
+        "cd . && python3 scripts/xt.py pr steward --apply >/dev/null 2>&1",
+    )
+    # Luật cũ chặt hơn giữ mã của nó (lệnh con mờ → STAGE_APPROVE; nạp `xt` trong tiến trình kèm tên `steward`).
+    EARLIER = ('python3 scripts/xt.py "$CMD" steward --apply', "python3 -c 'import xt; xt.cmd_pr_steward(None)'")
+    PASSING = (
+        "python3 scripts/xt.py pr steward",
+        "python3 scripts/xt.py pr steward --json --pr 3",
+        "python3 scripts/xt.py pr next --pr 3",
+        'python3 scripts/xt.py pr next --pr "$N"',
+        "python3 scripts/xt.py pr stats --apply-x",
+        "grep -n 'pr steward --apply' .github/workflows/pr-steward.yml",
+        "python3 scripts/xt.py loop status",
+    )
+
+    def test_all_forms_blocked_in_both_policies(self):
+        g = _guard()
+        for cmd in self.BLOCKED + self.EARLIER:
+            for policy, want in (("", "deny"), ("strict", "ask")):
+                with (
+                    self.subTest(cmd=cmd, policy=policy),
+                    mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(ROOT), "XT_GUARD_POLICY": policy}),
+                ):
+                    raw = g.bash_decision(cmd, str(ROOT))
+                    out = g.apply_policy(raw) if policy == "" else raw
+                    code = "MERGE_INELIGIBLE" if cmd in self.BLOCKED else raw.get("code")
+                    self.assertEqual((out["decision"], raw.get("code")), (want, code), raw["reason"])
+
+    def test_concurrent_decisions_match_serial(self):
+        """Quyết định không mang trạng thái giữa các lệnh: chạy đồng thời (luồng) cho cùng kết quả như tuần tự."""
+        g = _guard()
+        cmds = [*self.BLOCKED, *self.PASSING] * 2
+
+        def one(cmd: str) -> object:
+            return g.apply_policy(g.bash_decision(cmd, str(ROOT)))["decision"] or None
+
+        self.enterContext(mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(ROOT), "XT_GUARD_POLICY": ""}))
+        serial = [one(c) for c in cmds]
+        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+            parallel = list(pool.map(one, cmds))
+        self.assertEqual(parallel, serial)
+        self.assertEqual(serial.count("deny"), 2 * len(self.BLOCKED))
+
+    def test_dry_run_and_reading_still_pass(self):
+        for cmd in self.PASSING:
+            for policy in ("", "strict"):
+                with self.subTest(cmd=cmd, policy=policy):
+                    self.assertIsNone(guard_decision("bash", cmd, policy=policy))
+
+    def test_hook_and_guard_check_block(self):
+        """Đường thật: hook Bash (deny ở chính sách mặc định) và `xt.py guard-check` (exit 126) cho dạng trực tiếp lẫn
+        `python3 -I`; dạng chỉ in → 0."""
+        cmd = "python3 scripts/xt.py pr steward --apply --pr 1"
+        code, out, _ = run_hook(
+            "pre-bash-guard.sh", {"tool_input": {"command": cmd}}, extra_env={"XT_GUARD_POLICY": ""}
+        )
+        self.assertEqual((code, decision(out)), (0, "deny"))
+        self.assertIn("pr steward --apply", json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"])
+        env = dict(os.environ, CLAUDE_PROJECT_DIR=str(ROOT), XT_GUARD_POLICY="")
+        for check, want in (
+            (cmd, 126),
+            ("python3 -I scripts/xt.py pr steward --apply", 126),
+            ("python3 scripts/xt.py pr steward", 0),
+        ):
+            with self.subTest(check=check):
+                r = subprocess.run(
+                    [sys.executable, str(ROOT / "scripts" / "xt.py"), "guard-check", "--", check],
+                    capture_output=True,
+                    text=True,
+                    env=env,
+                    timeout=120,
+                    check=False,
+                )
+                self.assertEqual(r.returncode, want, r.stderr)
+
+    def test_dev_task_declared_command_blocked(self):
+        """Lệnh xt.yaml chạy qua `dev-task.sh` hỏi guard trước (LOOP-STOP-027): `steward --apply` → 126, không chạy; dạng
+        chỉ in qua guard rồi mới chạy (ở đây đỏ vì dự án tạm không có xt.py — khác 126)."""
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        for task, want in (("python3 scripts/xt.py pr steward --apply", 126), ("python3 scripts/xt.py pr steward", 2)):
+            for policy in ("default", "strict"):
+                with self.subTest(task=task, policy=policy):
+                    (tmp / "xt.yaml").write_text(f"lint: {task}\n", encoding="utf-8")
+                    env = dict(os.environ, CLAUDE_PROJECT_DIR=str(tmp), XT_GUARD_POLICY=policy)
+                    r = subprocess.run(
+                        ["bash", str(ROOT / "scripts" / "dev-task.sh"), "lint"],
+                        capture_output=True,
+                        text=True,
+                        env=env,
+                        cwd=tmp,
+                        timeout=120,
+                        check=False,
+                    )
+                    self.assertEqual(r.returncode, want, r.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()
