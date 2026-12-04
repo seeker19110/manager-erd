@@ -4474,6 +4474,7 @@ class HookFailOpenTest(unittest.TestCase):
         "task-completed.sh",
         "subagent-stop.sh",
         "post-tool-failure.sh",
+        "permission-denied.sh",  # T-5261
     )
 
     def test_every_hook_fail_open_on_empty_or_garbage_stdin(self):

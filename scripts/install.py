@@ -969,6 +969,7 @@ def install_framework(xt_dir: Path, label: str | None, repo: object = None) -> s
         "xt_slice.py",
         "xt_worker.py",
         "xt_compact.py",
+        "xt_denials.py",
         "xt_guard_profile.py",
         "xt_loop_wait.py",
         "xt_parallel.py",

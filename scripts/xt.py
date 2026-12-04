@@ -15,6 +15,7 @@ Lệnh:
   loop block                    Dừng khi mọi việc còn lại đều chờ người.
   loop defer                    Ghi việc chờ người và tiếp tục các việc khác.
   loop checkpoint               Ghi vị trí trước khi nén cho hook PreCompact, luôn exit 0.
+  loop denied                   Ghi sổ từ chối của bộ phân loại Auto cho hook PermissionDenied, luôn exit 0.
   loop decide                   Ghi D-NNN vào docs/autopilot/DECISIONS.md.
   loop attach                   Gắn phiên hiện tại vào vòng đang chạy (sau /clear); giữ việc chờ, đếm lỗi, BLOCKED.
   loop resolve --task ID --reason TEXT
@@ -3396,6 +3397,15 @@ def _slices() -> Any:
         return type("NoSlices", (), {"__getattr__": lambda _self, _name: lambda *_: None})()  # mọi nguồn: no-op
 
 
+def _denials() -> Any:
+    """`xt_denials`: sổ từ chối của bộ phân loại Auto (T-5261), nạp cạnh xt.py; thiếu module → mọi hàm no-op."""
+    _sibling_imports()
+    try:
+        return importlib.import_module("xt_denials")
+    except ImportError:
+        return type("NoDenials", (), {"__getattr__": lambda _self, _name: lambda *_: None})()
+
+
 def _compact() -> Any:
     """`xt_compact`: quan sát nén context (SPEC-uacm), nạp cạnh xt.py; thiếu module → mọi hàm no-op (số đo không chặn luồng)."""
     _sibling_imports()
@@ -3831,9 +3841,8 @@ def hook_stop(stdin_text: str, base: Optional[Path] = None) -> Tuple[str, int]:
         # chờ nền hợp lệ, lỗi khoá/rev, state biến mất, `loop stop` chen vào lúc tính verdict → cho dừng (fail-open)
         if not st or not st.get("active"):
             return "", 0
-        return json.dumps(
-            {"decision": "block", "reason": _stop_reason(st, v, mode, xt_cmd(base))}, ensure_ascii=False
-        ), 0
+        why = _stop_reason(st, v, mode, xt_cmd(base)) + str(_denials().stop_reminder(base, session_id()) or "")
+        return json.dumps({"decision": "block", "reason": why}, ensure_ascii=False), 0
     if st and st.get("active") and v["verdict"] in ("done", "blocked", "budget", PENDING_HUMAN):
         tasks = _plan_pairs(base, st.get("plan"))
         new = _stop_write(base, lambda cur: _stop_apply(cur, mode, v, end=True, tasks=tasks))
@@ -4976,6 +4985,7 @@ DOCTOR_HOOK_EVENTS = {
     "TaskCompleted": "warn",  # T-1514: chặn tick task thiếu evidence xanh
     "SubagentStop": "warn",  # T-1514: block executor thiếu "lệnh + exit code"
     "PostToolUseFailure": "warn",  # T-1822: Gate đỏ → trích lỗi tại chỗ
+    "PermissionDenied": "warn",  # T-5261: sổ từ chối của bộ phân loại Auto
 }
 DOCTOR_SKILLS = (
     "autopilot",
@@ -8526,7 +8536,7 @@ def _status_notes(st: Dict[str, Any], base: Path) -> List[str]:
     notes += _unknown_after_note(plan_unknown_after(tasks)) + _bad_links_note(plan_bad_links(tasks))
     cp = st.get("checkpoint")
     newer = (_evidence_latest(base) or {}).get("finished") or ""
-    notes += _compact().status_notes(st) or []
+    notes += (_compact().status_notes(st) or []) + (_denials().status_notes(base, session_id()) or [])
     if isinstance(cp, dict) and cp.get("schema") == CHECKPOINT_SCHEMA and str(newer) <= str(cp.get("at")):
         ev = cp.get("last_evidence") or {}
         notes.append(
@@ -8550,7 +8560,7 @@ def _loop_status(args: argparse.Namespace, base: Path) -> int:
             "unknown_after": plan_unknown_after(tasks),
             "bad_links": plan_bad_links(tasks),
         }
-        extra["session_mismatch"] = session_mismatch(st)
+        extra.update(session_mismatch=session_mismatch(st), denials=_denials().summary(base, session_id()))
         print(json.dumps({**v, **extra, "deferred": _deferred(st), **plan}, ensure_ascii=False))
     else:
         print(f"verdict: {v['verdict']} — {v['reason']}")
@@ -10640,6 +10650,12 @@ def _loop_stop(args: argparse.Namespace, base: Path) -> int:
     return 0
 
 
+def _loop_denied(args: argparse.Namespace, base: Path) -> int:
+    """`loop denied` (hook PermissionDenied): ghi sổ, không in gì — hook không bao giờ trả `retry` (D-721); exit 0."""
+    _denials().record(sys.modules[__name__], base, sys.stdin.read() if not sys.stdin.isatty() else "")
+    return 0
+
+
 def _loop_hook_stop(args: argparse.Namespace, base: Path) -> int:
     try:
         out, code = hook_stop(sys.stdin.read() if not sys.stdin.isatty() else "", base)
@@ -10744,6 +10760,7 @@ LOOP_HANDLERS: Dict[str, Callable[[argparse.Namespace, Path], int]] = {
     "ci-triage": _loop_ci_triage,
     "triage-local": _loop_triage_local,
     "checkpoint": _loop_checkpoint,
+    "denied": _loop_denied,
     "resume": _loop_resume,
     "attach": _loop_attach,
     "resolve": _loop_resolve,
@@ -10755,7 +10772,12 @@ LOOP_HANDLERS: Dict[str, Callable[[argparse.Namespace, Path], int]] = {
 }
 
 
-LOOP_HOOK_CMDS = ("hook-stop", "checkpoint", "wait")  # hook đọc/ghi: gốc theo CLAUDE_PROJECT_DIR, không theo cwd
+LOOP_HOOK_CMDS = (
+    "hook-stop",
+    "checkpoint",
+    "wait",
+    "denied",
+)  # hook đọc/ghi: gốc theo CLAUDE_PROJECT_DIR, không theo cwd
 
 
 def cmd_loop(args: argparse.Namespace) -> int:
@@ -23327,6 +23349,7 @@ def build_parser() -> argparse.ArgumentParser:
         "triage-local", help="dùng bởi hook PostToolUseFailure: trích ≤ 20 dòng lỗi Gate đã che bí mật; luôn exit 0"
     )
     lsub.add_parser("checkpoint", help="dùng bởi PreCompact hook: ghi vị trí làm việc trước khi nén; luôn exit 0")
+    lsub.add_parser("denied", help="dùng bởi hook PermissionDenied: ghi sổ từ chối (siêu dữ liệu); không in, exit 0")
     lsta = lsub.add_parser(
         "stats", help="số đo vòng từ .autopilot/runs.jsonl: lần chạy/task, xanh lần đầu (LOOP-DESIGN-024)"
     )
