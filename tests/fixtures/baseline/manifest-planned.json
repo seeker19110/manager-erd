@@ -1,0 +1,121 @@
+{
+ "config": {
+  "effort": "medium",
+  "model": "synthetic",
+  "permission_mode": "auto",
+  "tools": "synthetic"
+ },
+ "estimate": {
+  "base_tokens": 1000000,
+  "budget_tokens": 1500000,
+  "multiplier": 1.5
+ },
+ "formula": "misses=sum(context_misses); locating_share=sum(locating_tokens)/sum(total_tokens)",
+ "host": {
+  "name": "synthetic-host",
+  "version": "0"
+ },
+ "note": "DỮ LIỆU GIẢ cho test; không phải kết quả đo thật",
+ "repo_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+ "schema": 1,
+ "synthetic": true,
+ "tasks": [
+  {
+   "acceptance_review": {
+    "at": "2026-12-05T01:00:00Z",
+    "reviewer_model": "synthetic",
+    "verdict": "confirmed"
+   },
+   "acceptance_sha256": "8012f4a1fa6067eded11de7a52be003394a7d0d1cfe1f884d1896b1df1009fab",
+   "frozen_at": "2026-12-05T00:00:00Z",
+   "id": "B01",
+   "kind": "docs",
+   "run": null
+  },
+  {
+   "acceptance_review": {
+    "at": "2026-12-05T01:00:00Z",
+    "reviewer_model": "synthetic",
+    "verdict": "confirmed"
+   },
+   "acceptance_sha256": "10fe4048336084d0d576a3064a68eeacee1c6a3f1f100affa80f3a7d3cf8cd82",
+   "frozen_at": "2026-12-05T00:00:00Z",
+   "id": "B02",
+   "kind": "cli_fix",
+   "run": null
+  },
+  {
+   "acceptance_review": {
+    "at": "2026-12-05T01:00:00Z",
+    "reviewer_model": "synthetic",
+    "verdict": "confirmed"
+   },
+   "acceptance_sha256": "f460ed32edd5e8c09732c60d253aca4d730e73583409b5fd60402d852f8299c9",
+   "frozen_at": "2026-12-05T00:00:00Z",
+   "id": "B03",
+   "kind": "guard_bug",
+   "run": null
+  },
+  {
+   "acceptance_review": {
+    "at": "2026-12-05T01:00:00Z",
+    "reviewer_model": "synthetic",
+    "verdict": "confirmed"
+   },
+   "acceptance_sha256": "42b56ef1be3f8733b12a6c3bf799477c7b7f12275e19595f50fe91ac604e27fb",
+   "frozen_at": "2026-12-05T00:00:00Z",
+   "id": "B04",
+   "kind": "multi_module",
+   "run": null
+  },
+  {
+   "acceptance_review": {
+    "at": "2026-12-05T01:00:00Z",
+    "reviewer_model": "synthetic",
+    "verdict": "confirmed"
+   },
+   "acceptance_sha256": "1123139666710c49c7d7bfd63d0080a463d3ed3c394bf6dbbdf290522976aa55",
+   "frozen_at": "2026-12-05T00:00:00Z",
+   "id": "B05",
+   "kind": "ci_red",
+   "run": null
+  },
+  {
+   "acceptance_review": {
+    "at": "2026-12-05T01:00:00Z",
+    "reviewer_model": "synthetic",
+    "verdict": "confirmed"
+   },
+   "acceptance_sha256": "9f0634fa281f8de104e66e93af87de5d80cff30ef52b9960e17eeacc2a454e12",
+   "frozen_at": "2026-12-05T00:00:00Z",
+   "id": "B06",
+   "kind": "locate_in_large_file",
+   "run": null
+  },
+  {
+   "acceptance_review": {
+    "at": "2026-12-05T01:00:00Z",
+    "reviewer_model": "synthetic",
+    "verdict": "confirmed"
+   },
+   "acceptance_sha256": "a5f4ff25fe6c7634130ee7c1ee292ed1443b1cd1b4e7e7bf77104ceb8fa92a79",
+   "frozen_at": "2026-12-05T00:00:00Z",
+   "id": "B07",
+   "kind": "resume_dirty_after_compact",
+   "run": null
+  },
+  {
+   "acceptance_review": {
+    "at": "2026-12-05T01:00:00Z",
+    "reviewer_model": "synthetic",
+    "verdict": "confirmed"
+   },
+   "acceptance_sha256": "dcb68edc86b7b83b9144234cd119df9f62961b711a5773f82f856c9ead177617",
+   "frozen_at": "2026-12-05T00:00:00Z",
+   "id": "B08",
+   "kind": "review_base_changed",
+   "run": null
+  }
+ ],
+ "tokenizer": "unknown"
+}
