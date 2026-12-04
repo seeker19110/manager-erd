@@ -3396,6 +3396,15 @@ def _slices() -> Any:
         return type("NoSlices", (), {"__getattr__": lambda _self, _name: lambda *_: None})()  # mọi nguồn: no-op
 
 
+def _compact() -> Any:
+    """`xt_compact`: quan sát nén context (SPEC-uacm), nạp cạnh xt.py; thiếu module → mọi hàm no-op (số đo không chặn luồng)."""
+    _sibling_imports()
+    try:
+        return importlib.import_module("xt_compact")
+    except ImportError:
+        return type("NoCompact", (), {"__getattr__": lambda _self, _name: lambda *_: None})()
+
+
 COST_HELP = (
     "chi phí của lát vào sổ lát (SPEC-slice-ledger): `id=<duy nhất>,usd=<số>` hoặc "
     "`id=<duy nhất>,in=<token>,out=<token>[,cr=,cw5=,cw1h=,rs=<lớp cache/reasoning, đã chuẩn hoá §2.6>]"
@@ -8513,7 +8522,8 @@ def _status_notes(st: Dict[str, Any], base: Path) -> List[str]:
     notes += _unknown_after_note(plan_unknown_after(tasks)) + _bad_links_note(plan_bad_links(tasks))
     cp = st.get("checkpoint")
     newer = (_evidence_latest(base) or {}).get("finished") or ""
-    if isinstance(cp, dict) and str(newer) <= str(cp.get("at")):
+    notes += _compact().status_notes(st) or []
+    if isinstance(cp, dict) and cp.get("schema") == CHECKPOINT_SCHEMA and str(newer) <= str(cp.get("at")):
         ev = cp.get("last_evidence") or {}
         notes.append(
             f"checkpoint trước nén {cp.get('at')} ({cp.get('trigger')}): đang ở {cp.get('task') or '—'}; "
@@ -10219,6 +10229,7 @@ def _evidence_latest(base: Path) -> Optional[Dict[str, Any]]:
     return {k: ev.get(k) for k in ("task", "cmd", "exit_code", "finished")} if ev else None
 
 
+CHECKPOINT_SCHEMA = 1  # checkpoint sai/thiếu phiên bản thì bỏ qua, không đoán (SPEC-uacm §3)
 CHECKPOINT_LOG_FILE = "hook-checkpoint.log"  # checkpoint PreCompact không ghi được state (khoá bận, rev lệch, I/O)
 
 
@@ -10237,17 +10248,20 @@ def loop_checkpoint(stdin_text: str, base: Path) -> None:
         out = ""
     dirty = out.splitlines()
     point = {
+        "schema": CHECKPOINT_SCHEMA,
         "at": now_iso(),
         "trigger": _payload_field(stdin_text, "trigger") or "?",
         "verdict": v["verdict"],
         "task": v.get("task"),
         "head": _git_head(base),
         "dirty": [redact(line[3:]) for line in dirty[:20]],
+        "dirty_total": len(dirty),
         "last_evidence": _evidence_latest(base),
     }
     mode = _payload_field(stdin_text, "permission_mode")
     try:
-        update_loop_state(base, lambda cur: _checkpoint_apply(cur, point, mode))
+        saved = update_loop_state(base, lambda cur: _checkpoint_apply(cur, point, mode))
+        _compact().record(sys.modules[__name__], base, stdin_text, (saved or {}).get("compactions"))
     except OSError as exc:
         print(f"[xt checkpoint] không ghi được state, bỏ checkpoint: {type(exc).__name__}: {exc}", file=sys.stderr)
         with contextlib.suppress(OSError):
@@ -10261,6 +10275,7 @@ def _checkpoint_apply(cur: Dict[str, Any], point: Dict[str, Any], mode: Optional
         "same_failure_count": cur.get("same_failure_count", 0),
         "last_failure_task": cur.get("last_failure_task"),
     }
+    cur["compactions"] = _compact().advance(cur, point["at"])
     if mode:
         cur["permission_mode"] = mode
     return cur

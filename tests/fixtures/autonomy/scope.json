@@ -1193,6 +1193,12 @@
    "ids": [
     "AUD-HAR-658"
    ]
+  },
+  {
+   "reason": "Review #1037: danh sách tệp của gói `xt_pack` (`ARTIFACT_SCRIPTS`) lệch với `install.py` là nội dung đóng gói, không phải quyết định cho/chặn mà corpus mô phỏng; ca hồi quy: `python3 -m unittest tests.test_pack`.",
+   "ids": [
+    "AUD-HAR-697"
+   ]
   }
  ]
 }

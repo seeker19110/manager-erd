@@ -42,7 +42,7 @@ updated: 2026-12-02
 
 **Context** đi đường riêng: đầy → compaction tự nén (PreCompact → `xt.py loop checkpoint` ghi task đang làm, lệnh kiểm
 cuối + exit code, file chưa commit, lỗi lặp vào `.autopilot/state.json`, rồi in checkpoint đó ra stdout làm chỉ dẫn cho
-bản tóm tắt nén; SessionStart(compact) in lại qua `loop status`) rồi chạy tiếp. Áp dụng khi `loop init --single-session` (trần vòng tự tính `max(40, 8 × task chưa làm)`).
+bản tóm tắt nén; SessionStart(compact) in lại qua `loop status`) rồi chạy tiếp. Checkpoint có `schema`; sai hay thiếu phiên bản thì bị bỏ qua. Mỗi lần nén còn ghi một bản ghi quan sát (`.autopilot/compactions.jsonl`: `seq`, `gap_s`, `ctx_before`, `hit_since_prev`, số nào không đo được là `unknown` kèm mã lý do; SPEC-uacm §2) — chỉ quan sát, không đổi hành vi nén. Áp dụng khi `loop init --single-session` (trần vòng tự tính `max(40, 8 × task chưa làm)`).
 
 Ngưỡng 80/100 tương ứng circuit breaker 80/90/100 của stored 21 §10; 90% là mốc cảnh báo nếu harness có đo chi phí thật.
 

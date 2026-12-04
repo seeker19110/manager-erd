@@ -2488,6 +2488,9 @@ class LoopCommandsTest(TmpDirCase):
         st = xt.read_state(self.tmp)
         st["checkpoint"] = {"at": "2000-01-01T00:00:00+00:00", "trigger": "auto", "task": "T-001"}
         xt.write_state(st, self.tmp)
+        self.assertNotIn("checkpoint trước nén", run_main("loop", "status")[1])  # thiếu schema: bỏ qua (SPEC-uacm §3)
+        st["checkpoint"]["schema"] = xt.CHECKPOINT_SCHEMA
+        xt.write_state(st, self.tmp)
         self.assertIn("checkpoint trước nén", run_main("loop", "status")[1])
         run_main("loop", "record", "--task", "T-001", "--", "true")
         self.assertNotIn("checkpoint trước nén", run_main("loop", "status")[1])
