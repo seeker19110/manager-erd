@@ -1940,3 +1940,10 @@
 - Chọn: Không chuyển lúc này; steward theo sự kiện đã sửa là đủ; xét lại khi có bằng chứng merge queue dùng được và chi phí đổi URL/secret/environment chấp nhận được
 - Lý do (tiêu chí chất lượng cuối): Chủ dự án giao quyền quyết (2026-12-04). Tiêu chí 1: tài liệu GitHub không xác nhận merge queue dùng được cho repo public của tổ chức Free, còn chuyển repo khó đảo ngược hoàn toàn (URL, App phát hành, environment xt-release, ruleset chưa rõ có giữ không). Tiêu chí 3: lợi ích đã đạt bằng cách sửa trigger steward (workflow_run nghe mọi workflow có check)
 - Đường lùi: Không có gì để lùi; muốn chuyển thì thử một repo nhỏ trước theo bước ở docs/ops/GITHUB-SETTINGS-2026-12-04.md
+
+### D-732 · 2026-12-04T22:38:50+00:00 · Reviewer ở bậc cao nhất của bảng tuyến (opus/high, ADR-0110) có được ghi clean bất kể bậc của người viết không?
+
+- Phương án: (1) Có: reviewer/reviewer-alt ở đúng trần cố định (opus, effort high) nhận clean với mọi người viết; model/effort khai sai bị từ chối như cũ · (2) Không: giữ LOOP-ORCH-005 (reviewer phải cao hơn người viết); diff của phiên chính opus ≥ high chỉ ghi inconclusive
+- Chọn: Có: reviewer/reviewer-alt ở đúng trần cố định (opus, effort high) nhận clean với mọi người viết; model/effort khai sai bị từ chối như cũ
+- Lý do (tiêu chí chất lượng cuối): Chủ dự án chốt 2026-12-05: đã reviewer là cao nhất rồi thì hợp lệ hết, không cần biết người code là ai. Tiêu chí 1: review độc lập ở trần vẫn là kiểm tra thật và hai reviewer đã rà #1054; cái giá là bỏ ràng buộc cao hơn người viết — nợ rủi ro được chấp nhận, ghi vào ADR; không khai gian vì máy vẫn đối chiếu lời khai reviewer với trần
+- Đường lùi: ADR mới thay ADR-0131, khôi phục review_capability_error cũ; dấu review đã ghi giữ nguyên
