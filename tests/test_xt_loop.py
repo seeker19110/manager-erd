@@ -1639,6 +1639,17 @@ class LoopRunTest(TmpRepoCase):
         self.assertEqual(rc, 1)
         self.assertIn("⚠ agent:", err)
 
+    def test_mode_warning_covers_interactive_and_headless(self) -> None:
+        """T-5263: chế độ hỏi → lời cho phiên tương tác (chọn lại Auto) và cho `claude -p` (bắt buộc cờ); Auto/rỗng → im."""
+        for mode in xt.ASKING_MODES:
+            w = xt._mode_warning(mode)
+            self.assertIn(f"`{mode}`", w)
+            self.assertIn("Shift+Tab", w)
+            self.assertIn("claude -p", w)
+            self.assertIn("--permission-mode auto", w)
+        for mode in ("auto", "bypassPermissions", "dontAsk", "", None):
+            self.assertEqual(xt._mode_warning(mode), "")
+
     def test_claude_runs_in_auto_permission_mode(self) -> None:
         """AUD-HAR-205: `claude -p` không cờ chạy ở chế độ hỏi — tool cần quyền bị từ chối, vòng ngoài dừng "không tiến
         triển"; autopilot cần Auto (CLAUDE.md, ADR-0009; `--permission-mode auto`, docs CLI đọc 2026-11-02). Không
