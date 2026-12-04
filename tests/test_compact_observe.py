@@ -207,6 +207,20 @@ class IntegrationTest(unittest.TestCase):
         )
         self.assertEqual(rec["label"]["unknown"], ["ctx_before", "hit_since_prev"])
 
+    def test_bad_payload_still_records_with_unknown_trigger(self) -> None:
+        for text in ("không phải json", "[1]"):
+            self.checkpoint(text)
+        recs = self.records()
+        self.assertEqual([r["trigger"] for r in recs], ["unknown", "unknown"])
+        self.assertEqual([r["reasons"]["trigger"] for r in recs], ["bad_schema", "bad_schema"])
+
+    def test_head_is_recorded_when_known(self) -> None:
+        with unittest.mock.patch.object(xt, "_git_head", return_value="a" * 40):
+            self.checkpoint({"trigger": "auto"})
+        rec = self.records()[0]
+        self.assertEqual(rec["head"], "a" * 40)
+        self.assertNotIn("head", rec["reasons"])
+
     def test_unparsable_previous_time_makes_gap_unknown(self) -> None:
         self.checkpoint({"trigger": "auto"})
         st = self.state()
