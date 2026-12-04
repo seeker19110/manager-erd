@@ -20,6 +20,7 @@
 7. Giữ cổng: C901 ≤ 10, `mypy --strict`, coverage dòng + nhánh 100 %, `changelog-check`, trần byte (`tests/test_docs_budget.py`, ADR-0043), không ngưỡng thời gian/CPU cứng (BASE-GATE-005), quy ước tên định danh ở `scripts/AGENTS.md` — không `noqa`/pragma; nới trần chỉ bằng ADR (ADR-0092).
 8. **Dễ tiếp cận, đa host** ([PLAN](docs/autopilot/PLAN-approach-2026-11-28.md), D-650…D-652; [đối chiếu](research/2026-11-28-external-roadmap-assessment.md)): `T-5115` xong; 9 task mở.
 9. **Tối ưu có bằng chứng** ([PLAN](docs/autopilot/PLAN-optimize-2026-11-29.md), D-653): 5 task. AEF ([PLAN](docs/autopilot/PLAN-aef-2026-11-29.md), D-656): 3 SPEC. UACM ([PLAN](docs/autopilot/PLAN-uacm-2026-11-29.md), D-659). CPU/RAM toàn chuỗi ([PLAN](docs/autopilot/PLAN-resource-2026-11-30.md), D-667): 8 task; xong T-5237/5238/5239/5240 (#961/#962/#967/#964); nợ rà #964 (AUD-HAR-630…633) đã sửa; T-5241 và T-5244 huỷ (D-716); **mã điều phối CPU đã gỡ** (D-717, ADR-0126).
+10. **Chế độ quyền Auto** ([PLAN](docs/autopilot/PLAN-auto-mode-2026-12-04.md), D-719…D-723; [nghiên cứu](research/2026-12-04-auto-mode.md)): `T-5260`…`T-5273` mở; làm trước `T-5268` (guard không trả `allow` khi ở Auto) và `T-5265` (`merge_actor`).
 
 ## Quyết định
 > Chi tiết ở `docs/adr/` và `docs/autopilot/DECISIONS.md` (D-NNN); ở đây chỉ giữ điều chưa có nhà khác.
@@ -35,7 +36,7 @@
 
 ## Bàn giao phiên
 - 2026-12-04: #1034–#1039 đã merge — huỷ T-5241/T-5244 và gỡ mã điều phối CPU (D-716/D-717), T-5229 lớp token cache (#1036), T-5230 quan sát nén (#1037), T-5218 phần giao thức (#1038), T-5231 giao thức phiên dài (#1039). Kế: chốt instance và chạy tám task (T-5218) cùng chuỗi 20 (T-5231) đều chờ chủ dự án duyệt ngân sách token; T-3853 (SPEC đã chốt, D-713). Mở: AUD-HAR-657, 670–672, 689, 691–693, 699, 700.
-- 2026-12-01: **3.39.0 đã phát hành** (tag `v3.39.0` ở `943ba624`, D-679). Audit delta: nợ chấp nhận hạn 2027-01-21 (D-678). Kế: T-5241…T-5244 (D-680…682; T-5241/T-5244 sau đó huỷ, D-716). `loop` BLOCKED: người `unblock`/`resolve`.
+- 2026-12-01: **3.39.0 đã phát hành** (tag `v3.39.0` ở `943ba624`, D-679). Audit delta: nợ chấp nhận hạn 2027-01-21 (D-678). `loop` BLOCKED: người `unblock`/`resolve`.
 - Mốc `main` `6c7ce823` (#979). Mở: AUD-HAR-541, 567/568, 581.
 - Cắt bản: CPython 3.15.2 (`dev-task.sh bootstrap`, `XT_PYTHON`); ký bằng `python3 scripts/xt.py release-sign --note …`. "Tiếp tục": đọc [sổ audit](docs/ops/AUDIT-STATUS.md) và CHANGELOG.
 - Container mới: `scripts/dev-task.sh setup`; trước khi đẩy `gate-fast`, CI là cổng đầy đủ. Gate cục bộ: `coverage` và `pip` phải ở site-packages của `python3` (hook chạy `python3 -I`) — venv đầu PATH; G7 cần `fetch --unshallow --tags`; `release-check` chạy ở worktree sạch.
