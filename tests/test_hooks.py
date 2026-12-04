@@ -4748,6 +4748,22 @@ class MergeGuardPinnedMergeTest(MergeGuardBase):
         self.assertIn("merge-check", why)
         self.assertEqual(self.d(f"gh pr merge 7 --squash --match-head-commit={MERGE_HEAD}")[0], "allow")
 
+    def test_auto_mode_pinned_merge_hook_silent(self):
+        """D-720 (T-5268): ở Auto, merge đủ điều kiện qua hook thật không nhận `allow` (im lặng — bộ phân loại quyết);
+        PermissionRequest cũng không in gì; lệnh nguy hiểm vẫn deny; chế độ khác giữ `allow` (ADR-0013)."""
+        merge = f"gh pr merge 7 --squash --match-head-commit {MERGE_HEAD}"
+        for mode, want in (("auto", None), ("acceptEdits", "allow"), ("bypassPermissions", "allow")):
+            with self.subTest(mode=mode):
+                payload = {"tool_name": "Bash", "tool_input": {"command": merge}, "permission_mode": mode}
+                code, out, _ = run_hook("pre-bash-guard.sh", payload, self.proj, self.env())
+                self.assertEqual((code, decision(out)), (0, want), out)
+        payload = {"tool_name": "Bash", "tool_input": {"command": merge}, "permission_mode": "auto"}
+        code, out, _ = run_hook("permission-request.sh", payload, self.proj, self.env())
+        self.assertEqual((code, out.strip()), (0, ""))
+        danger = {"tool_name": "Bash", "tool_input": {"command": "rm -rf /"}, "permission_mode": "auto"}
+        code, out, _ = run_hook("pre-bash-guard.sh", danger, self.proj, self.env())
+        self.assertEqual((code, decision(out)), (0, "deny"))
+
     def test_numeric_pr_and_verified_worktree_for_environment_routing(self):
         sub = self.proj / "scripts"
         nested = sub / "nested"
@@ -8388,6 +8404,35 @@ class TypedDecisionTest(unittest.TestCase):
         ):
             self.assertEqual(self.g.main(), exit_code)
         return out.getvalue()
+
+    def test_auto_mode_never_allows(self):
+        """D-720 (T-5268): `permission_mode: auto` → không chế độ hook nào (bash, mcp, edit, permission) trả `allow`, kể
+        cả `XT_GUARD_POLICY=strict`; `deny` giữ nguyên; thiếu/khác `auto` hay payload không phải dict → giữ `allow`."""
+        g = self.g
+        allow = {"decision": "allow", "reason": "merge-check: head đã ghim", "code": g.RULE_ALLOW}
+        deny = {"decision": "deny", "reason": "x", "code": g.RULE_DENY}
+        tools = {"bash": "Bash", "mcp": "mcp__github__merge_pull_request", "edit": "Edit"}
+        for policy in ("", "strict"):
+            for mode, tool in tools.items():
+                with self.subTest(policy=policy, mode=mode), mock.patch.object(g, "_rule_decision", return_value=allow):
+                    auto = {"tool_name": tool, "tool_input": {}, "permission_mode": "auto"}
+                    self.assertEqual(json.loads(self._main([mode], auto, policy))["decision"], "")
+                    self.assertEqual(self._main(["permission"], auto, policy), "")
+                    manual = {**auto, "permission_mode": "default"}
+                    self.assertEqual(json.loads(self._main([mode], manual, policy))["decision"], "allow")
+                    behavior = json.loads(self._main(["permission"], manual, policy))
+                    self.assertEqual(behavior["hookSpecificOutput"]["decision"]["behavior"], "allow")
+                with (
+                    self.subTest(policy=policy, mode=mode, d="deny"),
+                    mock.patch.object(g, "_rule_decision", return_value=deny),
+                ):
+                    auto = {"tool_name": tool, "tool_input": {}, "permission_mode": "auto"}
+                    self.assertEqual(json.loads(self._main([mode], auto, policy))["decision"], "deny")
+        with mock.patch.object(g, "_rule_decision", return_value=allow):
+            odd = {"tool_name": "Bash", "tool_input": {}, "permission_mode": 5}
+            self.assertEqual(json.loads(self._main(["bash"], odd))["decision"], "allow")
+            silenced = json.loads(self._main(["bash"], {**odd, "permission_mode": "auto"}))
+            self.assertEqual((silenced["decision"], silenced["code"], silenced["reason"]), ("", g.NO_OBJECTION, ""))
 
     def test_typed_decision_codes_from_reasons(self):
         g = self.g

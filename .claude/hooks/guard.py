@@ -24734,14 +24734,15 @@ def main() -> int:
         out = _failure_decision(mode, payload, _payload_cmd(payload))
     if sys.argv[1:2] == ["core"]:
         return _core_output(out)
-    # strict = hành vi cũ (hỏi): chỉ chặt hơn, không phải công tắc tắt hook.
-    if os.environ.get("XT_GUARD_POLICY") != "strict":
+    if os.environ.get("XT_GUARD_POLICY") != "strict":  # strict = hành vi cũ (hỏi): chặt hơn, không tắt hook
         out = apply_policy(out)
-    if sys.argv[1:2] != ["permission"]:  # PermissionRequest lặp lại quyết định PreToolUse — đếm một lần
-        _log_decision(mode, payload, out, os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
-    if sys.argv[1:2] == ["permission"]:
+    auto = isinstance(payload, dict) and payload.get("permission_mode") == "auto" and out.get("decision") == "allow"
+    out = {**out, "decision": "", "reason": "", "code": NO_OBJECTION} if auto else out  # ADR-0128: Auto không allow
+    if sys.argv[1:2] == ["permission"]:  # PermissionRequest lặp lại quyết định PreToolUse — không ghi log lần hai
         sys.stdout.write(permission_output(out))
-    elif sys.argv[2:3] == ["nul"]:
+        return 0
+    _log_decision(mode, payload, out, os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
+    if sys.argv[2:3] == ["nul"]:
         sys.stdout.write("".join(f"{v}\0" for v in ["ok", *(_sh_field(out.get(k)) for k in NUL_FIELDS)]))
     else:
         sys.stdout.write(json.dumps(out, ensure_ascii=False))
