@@ -4,7 +4,7 @@
 |---|---|
 | ID tính năng | F-131 (phạm vi file do máy kiểm + song song mặc định), F-132 (file mọi PR cùng chạm), F-133 (worker ngoài phiên + hàng đợi), F-134 (số đo) — chủ dự án 2026-11-11 "song song nếu không chạm cùng file", ADR-0075 §Quyết định 3 |
 | Trạng thái | **F-131, F-132, F-133, F-134: Approved for implementation** (phiên chính tự duyệt, ADR-0008 — D-422, D-423; F-131, F-133 sau thử thật T-3850 và guard T-5247, D-696). Giới hạn còn mở của guard: §7 |
-| Phiên bản | 6 — trả nợ rà #1020; bản 5: trả nợ rà #1019; bản 4: §2.3, S-410 và S-421…S-424 theo [ADR-0124](../adr/0124-parallel-files-and-out-of-session-worker.md) (T-3850) |
+| Phiên bản | 7 — T-3853 lát 1 (`<lát>` của ref là task đầu của lát); bản 6: trả nợ rà #1020; bản 5: trả nợ rà #1019; bản 4: §2.3, S-410 và S-421…S-424 theo [ADR-0124](../adr/0124-parallel-files-and-out-of-session-worker.md) (T-3850) |
 | Dữ kiện | [`research/2026-11-11-factory-e2e-facts.md`](../../research/2026-11-11-factory-e2e-facts.md) §2, §3 |
 | Kế hoạch | [`PLAN-factory-e2e.md`](../autopilot/PLAN-factory-e2e.md) T-3850…T-3854 |
 
@@ -66,7 +66,7 @@ Worker lát:
   bị git bỏ qua) trên nhánh nhận việc, giao (`assigned`) mọi task của lát, chạy agent headless ở đó, **đẩy sau mỗi task
   xanh**, kết thúc bằng mở PR (nhãn `xt-parallel`) theo luật AGENTS.md. Không tự xoá worktree có thay đổi chưa đẩy.
 - **Nhận việc bằng phép tạo ref cùng tên, nguyên tử phía máy chủ** (P-1): gọi API tạo ref của GitHub cho
-  `refs/heads/xt/<plan>/<lát>/r<N>` trỏ đầu nhánh chính (`N` = lượt giao, bắt đầu từ 1; tên không mang thời điểm). `201` →
+  `refs/heads/xt/<plan>/<lát>/r<N>` trỏ đầu nhánh chính (`N` = lượt giao, bắt đầu từ 1; tên không mang thời điểm). `<plan>` là tên PLAN không đuôi, `<lát>` là **task đầu của lát** (cùng id sổ lát `<plan>/<task đầu>`), không phải tên mục `###` — tên mục có dấu cách và đổi được (D-718). `201` →
   có chủ; `422` "đã tồn tại" → lát đã có chủ, chọn lát kế; lỗi mạng hay mã khác → coi như chưa nhận, không làm việc.
   Không có bước "liệt kê lại, sớm hơn thắng". Thời điểm nhận là trailer `Xt-Claimed-At` trên commit đầu tiên worker đẩy
   (Q-1); `worker status` in thời điểm đó. Chưa cần coordinator phát lease cho phần nhận việc (P-2).
@@ -327,3 +327,4 @@ Chính là F-134; công bố trong báo cáo pilot và `PROGRESS.md` §Bàn giao
 | 4 | 2026-12-03 | F-131, F-133 chuyển Approved: §2.3 và S-410, S-411 theo P-1, P-4, P-6, Q-1, Q-3; thêm S-421…S-424 cho W-1…W-3; §7 ghi giới hạn guard | D-696 |
 | 5 | 2026-12-03 | Trả nợ rà #1019: khoảng đọc trailer chi phí, lệnh và trạng thái lượt, S-419…S-425, §5–§7 | D-696 |
 | 6 | 2026-12-03 | Trả nợ rà #1020 (AUD-HAR-682/683): điều kiện `reassign` một nguồn, `claim` khi thiếu mục đăng ký, `--replace-pr`, `--assume-spent-usd`, chi phí lượt 1 = 0; S-426, S-427 | D-713 |
+| 7 | 2026-12-04 | T-3853 lát 1: `<lát>` của ref = task đầu của lát; T-3853 chia bốn lát PR (nhận việc và đọc · reassign và stop · `loop run --worktree` · hàng đợi nhiều dự án); lát 1 có `worker next`, `worker status`, trần đọc ở nhánh chính, chi phí theo trailer | D-718 |

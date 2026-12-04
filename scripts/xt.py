@@ -7415,6 +7415,10 @@ HARD_GATED_KEYS = (
     "stage_approval_max",
     "release_signoff",
     "release_signoff_scale",
+    "worker_budget_usd",
+    "worker_max_turns",
+    "worker_max_parallel",
+    "worker_max_reassign",
 )  # khoá chỉ người đổi: ngoại lệ cứng (ADR-0020), quyền tự duyệt giai đoạn (ADR-0069) và tự ký phát hành (ADR-0074)
 
 
@@ -23393,6 +23397,7 @@ def build_parser() -> argparse.ArgumentParser:
     pcl.add_argument("file", nargs="?", default="CHANGELOG.md")
     pcl.set_defaults(fn=cmd_changelog_check)
     (par := addon("parallel")) and par.add_parsers(sub, pcl, sys.modules[__name__])  # mảnh changelog.d/ (F-132)
+    (wk := addon("worker")) and wk.add_parsers(sub, sys.modules[__name__])  # worker ngoài phiên (F-133, T-3853)
     plc = sub.add_parser("license-check")
     plc.add_argument(
         "--requirements", action="append", help="file requirements ghim `==` (mặc định requirements-dev.txt)"
