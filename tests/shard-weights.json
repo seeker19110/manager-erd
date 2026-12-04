@@ -611,6 +611,7 @@
  "tests.test_hooks.MergeGuardTest": 18.1,
  "tests.test_hooks.MergeHookFailClosedTest": 1.2,
  "tests.test_hooks.MissingGuardTest": 1.9,
+ "tests.test_hooks.NoUpdatedInputTest": 66.0,
  "tests.test_hooks.PreBashGuardTest": 13.5,
  "tests.test_hooks.PreEditGateFilesTest": 1.4,
  "tests.test_hooks.PreEditGuardTest": 3.4,
