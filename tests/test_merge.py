@@ -23,9 +23,11 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 import xt
+import xt_merge_actor
 from xt_merge_intent import RepoTarget
 
 REAL_RUN = subprocess.run
+REAL_STEWARD_REFUSED = xt_merge_actor.steward_refused  # trước khi `setUpModule` giả lập job CI
 TEST_TARGET = RepoTarget("github.com", "o/r")
 
 GREEN = [
@@ -215,6 +217,14 @@ def _unpage(path: str) -> tuple[str, bool]:
     """Route không mang `page=N` của phân trang tự làm; True khi là trang ≥ 2."""
     m = re.search(r"[?&]page=(\d+)$", path)
     return (path[: m.start()], int(m.group(1)) > 1) if m else (path, False)
+
+
+def setUpModule() -> None:
+    """`pr steward --apply` chỉ chạy trong job CI (T-5272): module dùng hàm này làm `setUpModule` giả lập job CI; ca từ
+    chối (phiên agent, ngoài CI, `--human`) ở `test_merge_actor`."""
+    patcher = unittest.mock.patch("xt_merge_actor.steward_refused", return_value=False)
+    patcher.start()
+    unittest.addModuleCleanup(patcher.stop)
 
 
 def run_main(*args: str, stdin: str | None = None) -> tuple[int, str, str]:
@@ -3767,6 +3777,66 @@ def mark(head: str, verdict: str, at: str, assoc: str = TRUSTED) -> dict:
         "author_association": assoc,
         "created_at": at,
     }
+
+
+class StewardApplyRefusalTest(unittest.TestCase):
+    """T-5272: `pr steward --apply` là hành động merge — chỉ job GitHub Actions thật hoặc người (`--human`) chạy; phiên
+    agent luôn bị từ chối (kể cả `--human`, kể cả biến CI); `pr steward` không `--apply` không đổi."""
+
+    def setUp(self):
+        self.base = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(unittest.mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(self.base)}))
+        for key in ("GITHUB_STEP_SUMMARY", "GITHUB_ACTIONS", "GITHUB_RUN_ID", "GITHUB_EVENT_PATH", *xt.STAGE_AGENT_ENV):
+            os.environ.pop(key, None)
+        os.environ["XT_STEWARD_UPDATE"] = "off"
+        commit_base_xt(self.base, "merge_autonomy: L3\n")
+        self.enterContext(unittest.mock.patch("xt_merge_actor.steward_refused", REAL_STEWARD_REFUSED))
+        self.event = self.base / "event.json"
+        self.event.write_text("{}", encoding="utf-8")
+
+    def ci(self, **over: str) -> dict[str, str]:
+        return {"GITHUB_ACTIONS": "true", "GITHUB_RUN_ID": "123", "GITHUB_EVENT_PATH": str(self.event), **over}
+
+    def run_steward(self, *extra: str, env: dict[str, str] | None = None) -> tuple[int, str, str, list]:
+        gh = StewardGh()
+        with gh.patch(), unittest.mock.patch.dict(os.environ, env or {}):
+            rc, out, err = run_main("pr", "steward", *extra)
+        return rc, out, err, gh.writes
+
+    def test_agent_session_always_refused(self):
+        for agent in ({"CLAUDECODE": ""}, {"AI_AGENT": "x"}, {"CODEX_THREAD_ID": "t"}):
+            for extra, env in (((), {}), (("--human",), {}), ((), self.ci()), (("--human",), self.ci())):
+                with self.subTest(agent=agent, extra=extra, env=env):
+                    rc, out, err, writes = self.run_steward("--apply", *extra, env={**agent, **env})
+                    self.assertEqual((rc, out, writes), (2, "", []))
+                    self.assertIn("phiên agent không chạy", err)
+            with self.subTest(agent=agent, dry_run=True):  # không --apply: chỉ báo, phiên vẫn chạy được
+                rc, out, _, writes = self.run_steward(env=agent)
+                self.assertEqual((rc, writes), (0, []))
+                self.assertTrue(out.startswith("#7 merge"), out)
+
+    def test_outside_ci_needs_human_flag(self):
+        for env in (
+            {},
+            self.ci(GITHUB_ACTIONS="1"),
+            self.ci(GITHUB_RUN_ID="12a"),
+            self.ci(GITHUB_RUN_ID="١٢"),
+            self.ci(GITHUB_RUN_ID=""),
+            self.ci(GITHUB_EVENT_PATH=str(self.base / "missing.json")),
+            self.ci(GITHUB_EVENT_PATH=str(self.base)),
+        ):
+            with self.subTest(env=env):
+                rc, out, err, writes = self.run_steward("--apply", env=env)
+                self.assertEqual((rc, out, writes), (2, "", []))
+                self.assertIn("thêm `--human`", err)
+
+    def test_ci_job_or_human_flag_merges(self):
+        for extra, env in (((), self.ci()), (("--human",), {})):
+            with self.subTest(extra=extra, env=env):
+                _, out, err, writes = self.run_steward("--apply", *extra, env=env)
+                self.assertIn("#7 merge ✓", out)
+                self.assertNotIn("T-5272", err)
+                self.assertTrue(writes)
 
 
 class PrStewardTest(unittest.TestCase):

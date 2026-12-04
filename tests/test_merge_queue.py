@@ -439,6 +439,7 @@ class StewardQueueIntegrationTests(TestCase):
         self.enterContext(mock.patch.object(xt, "steward_untrusted", return_value=""))
         self.enterContext(mock.patch.object(xt, "_steward_can_update", return_value=True))
         self.enterContext(mock.patch.object(xt, "_steward_stale", return_value=""))
+        self.enterContext(mock.patch("xt_merge_actor.steward_refused", return_value=False))  # như job CI (T-5272)
         self.enterContext(mock.patch.object(xt, "_steward_command", side_effect=self.commands))
         writes = self.enterContext(
             mock.patch.object(xt, "_steward_run", side_effect=lambda cmds: self.write(rows, cmds))
@@ -447,7 +448,7 @@ class StewardQueueIntegrationTests(TestCase):
         def run():
             output.seek(0)
             output.truncate()
-            args = argparse.Namespace(pr=None, event=None, repo=None, apply=True, json=True)
+            args = argparse.Namespace(pr=None, event=None, repo=None, apply=True, human=False, json=True)
             self.assertEqual(xt.cmd_pr_steward(args), 0)
             return {r["pr"]: r for r in json.loads(output.getvalue())}
 

@@ -7,8 +7,11 @@ giá trị CHẶT hơn giữa cây làm việc và xt.yaml đã commit ở nhán
 
 from __future__ import annotations
 
+import os
 import re
 import shlex
+import sys
+from collections.abc import Mapping
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -29,6 +32,32 @@ NO_STEWARD = (
     " workflow pr-steward (`install.py --with-github`) hoặc đặt `merge_actor: session` (phiên merge) / `human` ở xt.yaml"
 )
 HUMAN = "merge_actor: human — người merge (ADR-0130)"
+
+
+STEWARD_AGENT = (
+    "`pr steward --apply` là hành động merge (T-5272): phiên agent không chạy — làm theo `xt.py pr next`; " + PASSIVE
+)
+STEWARD_NOT_CI = (
+    "`pr steward --apply` là hành động merge (T-5272): chỉ chạy trong job GitHub Actions (workflow pr-steward);"
+    " người chạy tay ngoài CI thêm `--human`"
+)
+
+
+def ci_runner(env: Mapping[str, str]) -> bool:
+    """Job GitHub Actions: `GITHUB_ACTIONS=true`, `GITHUB_RUN_ID` là số và `GITHUB_EVENT_PATH` là tệp có thật (runner
+    luôn đặt đủ ba; giả một biến không đủ). Biến môi trường vẫn giả được — hàng rào trong phiên là guard (T-5272)."""
+    run_id = env.get("GITHUB_RUN_ID", "")
+    path = env.get("GITHUB_EVENT_PATH", "")
+    return env.get("GITHUB_ACTIONS") == "true" and run_id.isascii() and run_id.isdigit() and os.path.isfile(path)
+
+
+def steward_refused(runtime: ModuleType, human: bool) -> bool:
+    """`pr steward --apply`: phiên agent (`agent_session` của xt) luôn từ chối, kể cả `--human` hay trên CI; ngoài CI cần
+    `--human`. Từ chối → in lý do ra stderr, trả True."""
+    why = STEWARD_AGENT if runtime.agent_session() else "" if human or ci_runner(os.environ) else STEWARD_NOT_CI
+    if why:
+        print(f"✗ {why}", file=sys.stderr)
+    return bool(why)
 
 
 def actor_of(keys: dict[str, str]) -> str:

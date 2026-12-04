@@ -18705,6 +18705,8 @@ def cmd_pr_steward(args: argparse.Namespace) -> int:
     """Quản PR không cần phiên agent (ADR-0027): mọi PR mở (hoặc `--pr`) → `pr next`; `--apply` thì tắt auto-merge người
     bật (không ghim head — ADR-0036), merge ghim head khi merge-check = merge ở head, cập nhật nhánh tụt sau nhánh đích
     (trừ khi `XT_STEWARD_UPDATE=off`). Việc cần người/agent (review, sửa) chỉ báo."""
+    if args.apply and importlib.import_module("xt_merge_actor").steward_refused(sys.modules[__name__], args.human):
+        return 2  # T-5272: `--apply` là merge — chỉ job CI hoặc người (`--human`), không bao giờ phiên agent
     try:
         target = _pr_checkout()
         if args.repo:
@@ -23115,6 +23117,7 @@ def build_parser() -> argparse.ArgumentParser:
     pst.add_argument("--pr", help="chỉ PR này (số/URL); mặc định mọi PR mở")
     pst.add_argument("--repo", help="owner/repo (mặc định repo hiện tại của gh)")
     pst.add_argument("--apply", action="store_true", help="làm thật: merge ghim head, tắt auto-merge, cập nhật nhánh")
+    pst.add_argument("--human", action="store_true", help="--apply do người chạy ngoài CI (phiên agent vẫn từ chối)")
     pst.add_argument("--json", action="store_true", help="in JSON danh sách kết quả")
     pst.add_argument(
         "--event",
