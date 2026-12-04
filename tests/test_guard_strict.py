@@ -802,7 +802,8 @@ class StageLedgerFindFilterTest(unittest.TestCase):
         # T-3942: `*.py` khớp `.claude/hooks/guard.py` — nay BUDGET (tests/test_guard_signoff6.py); giữ dạng `-prune`
         "find . -path ./docs -prune -o -name '*.txt' -print | xargs sed -i s/a/b/",
         "find . -path ./docs -prune -o -name '*.txt' | xargs sed -i s/a/b/",
-        "find -L docs -maxdepth 2 -path '*/adr/*.md' | xargs sed -i s/a/b/",
+        # `-L` + `-path` trên cây nhỏ: `docs` sâu 2 đã vượt trần quét 256 mục (guard chặn, đúng chiều chặt) — T-5273
+        "find -L docs/specs -maxdepth 2 -path '*/specs/*.md' | xargs sed -i s/a/b/",
         "find docs -wholename 'docs/adr/0001.md' | xargs sed -i s/a/b/",
         "git ls-files 'docs/*.md' | xargs sed -i s/a/b/",
         "git grep -l foo -- 'docs/*.md' 'framework/*.md' | xargs perl -pi -e s/a/b/",
