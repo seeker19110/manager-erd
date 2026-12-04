@@ -3,7 +3,7 @@ title: Agent tự sửa CI/review: giới hạn, cấm, bằng chứng
 kind: module
 prefix: LOOP-CI
 applies_to: [all]
-updated: 2026-11-01
+updated: 2026-12-04
 ---
 
 # Agent tự sửa CI/review: giới hạn, cấm, bằng chứng
@@ -83,7 +83,7 @@ Nguồn trong `research/` ghi ngày rà lại; "chưa xác minh" không phải b
 | Hạng mục | Quy định |
 |---|---|
 | Lệnh | `claude -p "..." --permission-mode dontAsk --allowedTools "<danh sách>" --settings .claude/settings.json --max-turns N --max-budget-usd X --output-format json`; **không** `--bare` (mất hook/CLAUDE.md/skill) |
-| Chế độ quyền | Luôn truyền `--permission-mode` tường minh: `dontAsk` (CI khoá chặt — lệnh ngoài `--allowedTools`/`permissions.allow` bị từ chối, không treo chờ người) hoặc `auto` (bộ phân loại duyệt; thêm `--permission-prompts none` để việc cần hỏi bị từ chối thay vì chờ). Từ 2.1.302 `-p` khởi đầu ở `default` (Manual): lệnh cần duyệt bị từ chối nếu không có gì duyệt |
+| Chế độ quyền | Luôn truyền `--permission-mode` tường minh: `dontAsk` (CI khoá chặt — lệnh ngoài `--allowedTools`/`permissions.allow` bị từ chối, không treo chờ người) hoặc `auto` (bộ phân loại duyệt; thêm `--permission-prompts none` để việc cần hỏi bị từ chối thay vì chờ). Từ 2.1.302 `-p` khởi đầu ở `default` (Manual): lệnh cần duyệt bị từ chối nếu không có gì duyệt. `permissions.allow` của dự án không được dùng ở `-p` khi thư mục chưa được tin cậy (truyền `--allowedTools`/`--settings`); `dontAsk` từ chối ghi `.claude/` nên job sửa hook/settings phải để người làm; `--permission-prompts none` chỉ cần khi lượt có máy chủ quyền, khi đó hook `PermissionRequest` là nơi duyệt duy nhất (`research/2026-12-04-auto-mode.md` §5 dòng 10) |
 | Hook trong CI | Truyền `--settings .claude/settings.json` của repo tường minh: docs ghi `--bare` "will become the default for `-p` in a future release" (bỏ hook/CLAUDE.md/skill) — không dựa vào mặc định của bản CLI; kiểm `system/init` có `plugin_errors`/`mcp_server_errors` rỗng |
 | Quyền job | `permissions:` tối thiểu; job đọc tách job ghi (chỉ job ghi có `contents: write`/`pull-requests: write`) |
 | Kích hoạt | Chỉ khi actor là người (`author_association` ∈ OWNER/MEMBER/COLLABORATOR) hoặc nhãn do người gắn; không chạy trên PR từ fork với secret |
