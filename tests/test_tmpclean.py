@@ -121,10 +121,10 @@ class CleanTest(unittest.TestCase):
         self.make_dir("xt-a")
         real = os.lstat
 
-        def flaky(p: object, *a: object, **k: object) -> os.stat_result:
+        def flaky(p: str, *a: object, **k: object) -> os.stat_result:
             if str(p).endswith("f.bin"):
                 raise FileNotFoundError(p)
-            return real(p)  # type: ignore[arg-type]
+            return real(p)
 
         with unittest.mock.patch.object(tc.os, "lstat", side_effect=flaky):
             self.assertEqual(tc.clean(self.base, "xt-", 60, True).removed, ["xt-a"])
@@ -175,13 +175,13 @@ class CommandTest(unittest.TestCase):
             (self.tmp / name).mkdir()
             age(self.tmp / name)
 
-    def core(self, yaml: str = "") -> types.ModuleType:
-        m = types.ModuleType("fake_xt")
-        m.project_dir = lambda: self.proj  # type: ignore[attr-defined]
-        m._xt_keys = lambda base: {"tmp_prefix": yaml} if yaml else {}  # type: ignore[attr-defined]
-        return m
+    def core(self, yaml: str = "") -> types.SimpleNamespace:
+        return types.SimpleNamespace(
+            project_dir=lambda: self.proj,
+            _xt_keys=lambda base: {"tmp_prefix": yaml} if yaml else {},
+        )
 
-    def run_cli(self, core: types.ModuleType, *argv: str) -> tuple[int, str, str]:
+    def run_cli(self, core: types.SimpleNamespace, *argv: str) -> tuple[int, str, str]:
         parser = argparse.ArgumentParser()
         tc.add_parsers(parser.add_subparsers(dest="cmd"), core)
         out, err = io.StringIO(), io.StringIO()
