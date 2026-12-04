@@ -15390,5 +15390,75 @@ class GuardGateNamesTest(unittest.TestCase):
             self.assertTrue(all(isinstance(x, str) and x for x in s))
 
 
+class NoUpdatedInputTest(unittest.TestCase):
+    """T-5267 (ADR-0128): hook của khung không bao giờ trả `updatedInput` — ở Auto, `updatedInput` không kèm quyết định
+    có thể bị bộ phân loại từ chối sau khi máy chủ đã rà. Hook chỉ deny hoặc im. Lý do: harness-files.md LOOP-HARNESS-018."""
+
+    KEYS = ("updatedInput", "updated_input")
+
+    @staticmethod
+    def _walk_keys(node: object):
+        if isinstance(node, dict):
+            for k, v in node.items():
+                yield k
+                yield from NoUpdatedInputTest._walk_keys(v)
+        elif isinstance(node, list):
+            for v in node:
+                yield from NoUpdatedInputTest._walk_keys(v)
+
+    def test_walk_keys_finds_nested(self):
+        self.assertEqual(
+            set(self._walk_keys({"a": [{"updatedInput": 1}], "b": {"c": 2}})), {"a", "updatedInput", "b", "c"}
+        )
+        self.assertEqual(set(self._walk_keys("x")), set())
+
+    def test_hook_sources_never_mention_updated_input(self):
+        files = [p for p in sorted(HOOKS.rglob("*")) if p.is_file() and p.suffix in {".sh", ".py"}]
+        self.assertTrue(any(p.name == "guard.py" for p in files))
+        for p in files:
+            text = p.read_text(encoding="utf-8")
+            for key in self.KEYS:
+                self.assertNotIn(key, text, f"{p.relative_to(ROOT)} chứa {key}")
+
+    def _guard_cases(self) -> list[tuple[str, dict]]:
+        rows = json.loads((ROOT / "tests/fixtures/autonomy/guard.json").read_text(encoding="utf-8"))["cases"]
+        step = max(1, len(rows) // 6)  # mẫu đều ~6 ca: có cả allow lẫn deny, nhanh
+        cmds = [r["input"]["command"] for r in rows[::step]]
+        cmds += ["git status", "rm -rf /", "git push --force origin main", "gh pr merge 1 --squash"]
+        cases = [("bash", {"tool_name": "Bash", "tool_input": {"command": c}}) for c in cmds]
+        cases.append(("edit", {"tool_name": "Edit", "tool_input": {"file_path": ".env", "new_string": "x"}}))
+        cases.append(("edit", {"tool_name": "Write", "tool_input": {"file_path": "docs/a.md", "content": "x"}}))
+        cases.append(("mcp", {"tool_name": "mcp__srv__tool", "tool_input": {"q": "x"}}))
+        return cases
+
+    def test_guard_output_never_has_updated_input(self):
+        guard = HOOKS / "guard.py"
+        checked = 0
+        for pmode in ("auto", "default"):
+            for mode, base in self._guard_cases():
+                payload = dict(base, permission_mode=pmode, hook_event_name="PreToolUse")
+                variants = [(mode, {"XT_GUARD_POLICY": "default"})]
+                if pmode == "auto":
+                    variants += [(mode, {"XT_GUARD_POLICY": "strict"}), ("permission", {"XT_GUARD_POLICY": "default"})]
+                for m, env_extra in variants:
+                    env = dict(os.environ, CLAUDE_PROJECT_DIR=str(ROOT), **env_extra)
+                    r = subprocess.run(
+                        [sys.executable, str(guard), m],
+                        input=json.dumps(payload),
+                        capture_output=True,
+                        text=True,
+                        env=env,
+                        timeout=120,
+                    )
+                    self.assertEqual(r.returncode, 0, r.stderr)
+                    checked += 1
+                    if not r.stdout.strip():
+                        continue  # im lặng là hợp lệ
+                    keys = set(self._walk_keys(json.loads(r.stdout)))
+                    for key in self.KEYS:
+                        self.assertNotIn(key, keys, f"{m} {pmode}: {r.stdout[:200]}")
+        self.assertGreater(checked, 40)
+
+
 if __name__ == "__main__":
     unittest.main()
