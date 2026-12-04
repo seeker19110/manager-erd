@@ -24,8 +24,9 @@
 2. Vắng/rỗng → `steward`; giá trị lạ → `human` (giá trị hỏng không nới quyền merge); `doctor` báo lỗi.
 3. Khoá hiệu lực là giá trị chặt hơn giữa cây làm việc và `xt.yaml` đã commit ở nhánh đích (như `merge_autonomy`).
    Không đọc được nhánh đích → coi nhánh đích là `steward`. PR **nới** khoá là ngoại lệ cứng (`HARD_KEY_REASON`, luôn
-   người merge): giá trị ở đầu PR lỏng hơn ở đáy theo thứ tự human > steward > session (vắng = `steward`, lạ = `human`),
-   hoặc khoá lặp ở đầu PR. Thêm khoá bằng `steward`, siết sang `human`, giữ nguyên → không cần người vì khoá này;
+   người merge): giá trị ở đầu PR lỏng hơn ở đáy (merge-base) hoặc ở đầu nhánh đích hiện tại, theo thứ tự human >
+   steward > session (vắng = `steward`, lạ = `human`; không đọc được đầu nhánh đích → cần người), hoặc khoá lặp ở đầu
+   PR — so cả đầu nhánh đích vì PR tách trước khi chủ siết khoá, chỉ dời dòng cũ, merge sạch mà đè khoá mới. Thêm khoá bằng `steward`, siết sang `human`, giữ nguyên → không cần người vì khoá này;
    đổi sang `session` (từ `steward`/`human`/vắng) luôn cần người. Khoá không thuộc `HARD_GATED_KEYS` (nhóm đó cần người
    ở mọi lần đổi, kể cả khi siết).
 4. `steward` mà repo không có workflow chạy `pr steward --apply` (`.github/workflows/*.yml|yaml`, dòng không phải chú

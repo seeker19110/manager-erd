@@ -593,7 +593,7 @@ class MergeDecisionTest(unittest.TestCase):
             self.assertFalse(xt._gated_file({"filename": "xt.yaml"}, "apps/web/"))  # xt.yaml gốc repo không áp vào
             with unittest.mock.patch.object(xt, "_hard_key_changed", return_value=True) as changed:
                 self.assertTrue(xt._touches_hard_key({"filename": "apps/web/xt.yaml"}, "o/r", "a", "b", "apps/web/"))
-                changed.assert_called_once_with("o/r", "a", "b", "apps/web/")
+                changed.assert_called_once_with("o/r", "a", "b", "apps/web/", "")
             with unittest.mock.patch.object(
                 xt, "_contents_read", return_value=("merge_hard_exceptions: human\n", False)
             ) as rd:
@@ -1162,8 +1162,10 @@ class MergeConfigTest(unittest.TestCase):
         return fake
 
     def changed(self, f: dict, files: dict, broken: tuple = ()) -> bool:
+        """Đầu nhánh đích (`tip`, ADR-0130) mặc định như đáy."""
+        files = {**{(p, "tip"): v for (p, r), v in files.items() if r == "base"}, **files}
         with unittest.mock.patch.object(xt, "_gh_one", side_effect=self.contents(files, broken)):
-            return xt._touches_hard_key(f, "repos/o/r", "base", "head")
+            return xt._touches_hard_key(f, "repos/o/r", "base", "head", "", "tip")
 
     def modified(self, before: str, after: str) -> bool:
         files = {(self.PLAN_FILE, "base"): before, (self.PLAN_FILE, "head"): after}
