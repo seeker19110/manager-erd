@@ -19,8 +19,10 @@ FILE = "denials.jsonl"
 LABEL_RE = re.compile(r"\[([^\[\]\n]{1,80})\]")  # nhãn đầu tiên trong `[...]` của lý do
 UNAVAILABLE = "Classifier unavailable"
 ASSIGN_RE = re.compile(r"\A[A-Za-z_][A-Za-z0-9_]*=")
-REMIND_SESSION = 3  # Stop hook nhắc khi phiên hiện tại có ≥ 3 lần bị chặn (ngưỡng hộp thoại: 3 liên tiếp)
-REMIND_TOTAL = 20  # hoặc tổng của sổ ≥ 20 (ngưỡng hộp thoại: 20 cộng dồn trong phiên)
+SUBCMD_RE = re.compile(r"\A[a-z][a-z0-9-]{0,24}\Z")  # dạng lệnh con (`push`, `pr`, `s3`); khác → chỉ tên
+# Stop hook đếm theo phiên hiện tại (cả hai ngưỡng hộp thoại của Auto tính trong phiên, không theo sổ cộng dồn mọi phiên):
+REMIND_SESSION = 3  # nhắc từ 3 lần (ngưỡng hộp thoại: 3 liên tiếp; số của sổ là chặn trên của chuỗi liên tiếp)
+REMIND_TOTAL = 20  # từ 20 lần lời nhắc nói rõ đã chạm ngưỡng 20 cộng dồn trong phiên
 SCAN_CAP = 5000  # chỉ đọc 5000 dòng cuối của sổ
 
 
@@ -46,9 +48,19 @@ def program_of(core: ModuleType, tool: str, tool_input: object) -> str:
     except ValueError:
         words = cmd.split()
     words = [w for w in words if not ASSIGN_RE.match(w)][:2]
-    if len(words) == 2 and words[1].startswith("-"):
-        words = words[:1]
-    return str(core.redact(" ".join(Path(w).name if i == 0 else w for i, w in enumerate(words))))[:80]
+    if not words:
+        return ""
+    name = str(core.redact(Path(words[0]).name))[:80]
+    sub = words[1] if len(words) == 2 else ""
+    return f"{name} {sub}" if _subcommand(core, sub) else name
+
+
+def _subcommand(core: ModuleType, word: str) -> bool:
+    """Từ thứ hai chỉ giữ khi có dạng lệnh con và không giống bí mật: bí mật trần (`sshpass <pw>`, `echo <pw> | sudo -S`)
+    không có tiền tố mà `redact` nhận ra. Chữ số trong từ dài hơn 6 ký tự coi là bí mật (giữ `s3`, `ec2`, `k8s`)."""
+    if not SUBCMD_RE.match(word) or core.redact(word) != word:
+        return False
+    return len(word) <= 6 or not any(c.isdigit() for c in word)
 
 
 def digest(tool: str, tool_input: object) -> str:
@@ -82,18 +94,21 @@ def build(core: ModuleType, payload: Doc, at: str) -> Doc:
 
 
 def record(core: ModuleType, base: Path, payload_text: str) -> None:
-    """Ghi một dòng; payload không phải object JSON hoặc lỗi I/O → bỏ qua (hook luôn exit 0, không in gì)."""
+    """Ghi một dòng; payload rỗng, không phải object JSON, lỗi I/O hay lỗi mã hoá → bỏ qua (hook luôn exit 0, không in
+    gì). Ghi `ensure_ascii` để surrogate lẻ trong payload vẫn thành dòng UTF-8 hợp lệ."""
+    if not payload_text.strip():
+        return
     try:
-        payload = json.loads(payload_text or "{}")
+        payload = json.loads(payload_text)
     except (ValueError, RecursionError):
         return
     if not isinstance(payload, dict):
         return
     try:
         (base / ".autopilot").mkdir(exist_ok=True)
-        line = json.dumps(build(core, payload, core.now_iso()), ensure_ascii=False, sort_keys=True)
+        line = json.dumps(build(core, payload, core.now_iso()), ensure_ascii=True, sort_keys=True)
         core._append_line(base, FILE, line)
-    except OSError:
+    except (OSError, ValueError):  # ValueError: UnicodeEncodeError khi lớp ghi gặp ký tự không mã hoá được
         return
 
 
@@ -148,12 +163,17 @@ def status_notes(base: Path, session: str = "") -> list[str]:
 
 
 def stop_reminder(base: Path, session: str = "") -> str:
-    """Lời nhắc (có dấu cách đầu, nối sau lý do của Stop hook) khi phiên này hoặc tổng sổ chạm ngưỡng; rỗng khi chưa."""
-    s = summary(base, session)
-    if s["session_total"] < REMIND_SESSION and s["total"] < REMIND_TOTAL:
+    """Lời nhắc (có dấu cách đầu, nối sau lý do của Stop hook) khi phiên này có ≥ `REMIND_SESSION` lần bị chặn; rỗng khi
+    chưa. Chỉ đếm phiên: lần chặn của phiên cũ không làm phiên mới bị nhắc."""
+    n = summary(base, session)["session_total"]
+    if n < REMIND_SESSION:
         return ""
+    risk = (
+        f"đã chạm ngưỡng {REMIND_TOTAL} lần cộng dồn trong phiên, Auto có thể đang treo ở hộp thoại"
+        if n >= REMIND_TOTAL
+        else f"Auto có thể treo ở hộp thoại sau {REMIND_SESSION} lần liên tiếp hoặc {REMIND_TOTAL} lần cộng dồn trong phiên"
+    )
     return (
-        f" ⚠ bộ phân loại Auto đã từ chối {s['session_total']} lần trong phiên này ({s['total']} lần trong sổ) — "
-        "bị chặn là kết luận (LOOP-STOP-025): không thử biến thể, `loop defer`/`loop block`; Auto có thể treo ở hộp thoại "
-        "sau 3 lần liên tiếp hoặc 20 lần cộng dồn."
+        f" ⚠ bộ phân loại Auto đã từ chối {n} lần trong phiên này — bị chặn là kết luận (LOOP-STOP-025): không thử biến "
+        f"thể, `loop defer`/`loop block`; {risk}."
     )
