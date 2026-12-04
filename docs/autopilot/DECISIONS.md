@@ -1891,3 +1891,10 @@
 - Chọn: Task chạm lớp bắt buộc review hoặc mã xt.py giao executor-deep (opus/medium, khai --author-effort medium) viết theo dòng PLAN, reviewer-alt rà; PR do phiên chính đã viết (#1045, bản nháp T-5261) chờ người review trên GitHub; phiên chính chỉ tự viết task chỉ tài liệu
 - Lý do (tiêu chí chất lượng cuối): Tiêu chí 1: đúng tuyến ADR-0110/D-625, không tự nâng reviewer, không sửa lời khai tác giả; phương án 3 là viết lại hình thức để né cổng LOOP-ORCH-005 — loại. Tiêu chí 2: PR đã viết giữ nguyên, người review được. Tiêu chí 3: PLAN đã khai exec: deep cho các task này; phương án 2 dồn mọi PR cho người, hàng đợi đứng.
 - Đường lùi: Phiên chính tự viết lại task và ghi pr reviewed --inconclusive như cũ
+
+### D-725 · 2026-12-04T10:11:02+00:00 · Duyệt ADR-0129 (thu hẹp allow tên trần Edit/Write/WebFetch)?
+
+- Phương án: (1) Duyệt cả hai: WebFetch theo domain; blockWritesOutsideWorkingDirectories sau khi thử trên máy · (2) Chỉ WebFetch theo domain · (3) Giữ nguyên
+- Chọn: Duyệt cả hai: WebFetch theo domain; blockWritesOutsideWorkingDirectories sau khi thử trên máy
+- Lý do (tiêu chí chất lượng cuối): Chủ dự án duyệt 2026-12-04: lỗ ghi ngoài thư mục làm việc và WebFetch mọi URL là thật; việc 1 phải thử worktree/scratchpad/memory/loop trước khi bật; làm theo thứ tự PLAN hiện tại (T-5274, T-5275 sau T-5266)
+- Đường lùi: Gỡ khoá blockWritesOutsideWorkingDirectories và trả WebFetch tên trần trong .claude/settings.json
