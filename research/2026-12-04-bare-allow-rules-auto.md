@@ -30,7 +30,7 @@ không bị bỏ và quyết ở bước allow, trước bộ phân loại. Vớ
 | `WebSearch` | Không có hook | Truy vấn tìm kiếm (chuỗi do agent đặt) | Rủi ro thấp: không chọn được máy đích; không tìm thấy tài liệu riêng cho Auto |
 | `Read`, `Glob`, `Grep` | `deny` tĩnh cho `.env*`, khoá, `.netrc`… | Đọc tệp khác | Ngoài phạm vi T-5273 (chỉ đọc) |
 
-## Đề xuất (ADR-0129, chờ chủ dự án)
+## Đề xuất (ADR-0129, chủ dự án duyệt 2026-12-04 — D-725)
 1. Đặt `permissions.blockWritesOutsideWorkingDirectories: true` ở settings của khung (claude_min_version 2.1.332 đã đủ):
    đóng nhóm ghi ngoài thư mục làm việc ở mọi chế độ. Thư mục tạm cần ghi khai qua `additionalDirectories` hoặc dùng
    scratchpad của phiên. Phải đo trước: worktree ngoài cây (`../wt-*`), `~/.claude/projects/*/memory/` và scratchpad có
