@@ -20,7 +20,7 @@
 7. Giữ cổng: C901 ≤ 10, `mypy --strict`, coverage dòng + nhánh 100 %, `changelog-check`, trần byte (`tests/test_docs_budget.py`, ADR-0043), không ngưỡng thời gian/CPU cứng (BASE-GATE-005), quy ước tên định danh ở `scripts/AGENTS.md` — không `noqa`/pragma; nới trần chỉ bằng ADR (ADR-0092).
 8. **Dễ tiếp cận, đa host** ([PLAN](docs/autopilot/PLAN-approach-2026-11-28.md), D-650…D-652; [đối chiếu](research/2026-11-28-external-roadmap-assessment.md)): `T-5115` xong; 9 task mở.
 9. **Tối ưu có bằng chứng** ([PLAN](docs/autopilot/PLAN-optimize-2026-11-29.md), D-653): 5 task. AEF ([PLAN](docs/autopilot/PLAN-aef-2026-11-29.md), D-656): 3 SPEC. UACM ([PLAN](docs/autopilot/PLAN-uacm-2026-11-29.md), D-659). CPU/RAM toàn chuỗi ([PLAN](docs/autopilot/PLAN-resource-2026-11-30.md), D-667): 8 task; xong T-5237/5238/5239/5240 (#961/#962/#967/#964); nợ rà #964 (AUD-HAR-630…633) đã sửa; T-5241 và T-5244 huỷ (D-716); **mã điều phối CPU đã gỡ** (D-717, ADR-0126).
-10. **Chế độ quyền Auto** ([PLAN](docs/autopilot/PLAN-auto-mode-2026-12-04.md), D-718…D-722; [nghiên cứu](research/2026-12-04-auto-mode.md)): `T-5260`…`T-5273` mở; làm trước `T-5268` (guard không trả `allow` khi ở Auto) và `T-5265` (`merge_actor`).
+10. **Chế độ quyền Auto** ([PLAN](docs/autopilot/PLAN-auto-mode-2026-12-04.md), D-719…D-723; [nghiên cứu](research/2026-12-04-auto-mode.md)): `T-5260`…`T-5273` mở; làm trước `T-5268` (guard không trả `allow` khi ở Auto) và `T-5265` (`merge_actor`).
 
 ## Quyết định
 > Chi tiết ở `docs/adr/` và `docs/autopilot/DECISIONS.md` (D-NNN); ở đây chỉ giữ điều chưa có nhà khác.
