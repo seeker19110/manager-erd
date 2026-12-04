@@ -1842,3 +1842,10 @@
 - Chọn: Gỡ xt_cpu_share.py, xt_resource_registry.py, xt_resource_policy.py cùng test, các điểm nối (xt.py, xt_field.py, dev-task.sh, xt.yaml, install/pack) và biến XT_CPU_*/XT_RESOURCE_*; giữ xt_resource_baseline.py (đo cho sổ lịch sử T-5251); ADR cũ giữ nguyên làm lịch sử, thêm ADR mới thay thế; mục audit gắn với mã đã gỡ đóng bằng bác bỏ kèm lý do
 - Lý do (tiêu chí chất lượng cuối): Chủ dự án chốt 2026-12-03. (1) an toàn: bỏ bề mặt tin cậy lease/symlink/env còn nhiều nợ (AUD-HAR-634/635/637/642/646/647); gate quay về đường chạy cũ ceil(nproc/2) đã có sẵn khi khay tắt. (2) đường lùi: ADR-0112 §Đường lùi nêu cách bỏ hẳn; mã còn trong git, khôi phục bằng revert. (3) đơn giản: bỏ ~4000 dòng và 6 biến môi trường.
 - Đường lùi: Revert PR gỡ mã điều phối CPU; ADR-0112/0113/0115/0121 còn nguyên
+
+### D-718 · 2026-12-04T02:16:46+00:00 · T-3853 lát 1: ref nhận việc của worker đặt <lát> theo gì — tên mục ### hay task đầu của lát — và T-3853 chia lát thế nào?
+
+- Phương án: (1) Tên mục ### của PLAN làm <lát> (slug), một PR cho cả T-3853 · (2) Task đầu của lát (cùng id sổ lát <plan>/<task đầu>), chia T-3853 thành bốn lát PR: nhận việc và đọc, reassign và stop, loop run --worktree, hàng đợi nhiều dự án
+- Chọn: Task đầu của lát (cùng id sổ lát <plan>/<task đầu>), chia T-3853 thành bốn lát PR: nhận việc và đọc, reassign và stop, loop run --worktree, hàng đợi nhiều dự án
+- Lý do (tiêu chí chất lượng cuối): (1) đúng: tên mục ### có dấu cách, tiếng Việt, đổi được khi sửa tiêu đề nên ref cũ mồ côi; task đầu của lát là định danh ổn định, trùng id sổ lát nên mọi số đo nối được. (2) đường lùi: ref chỉ là tên, đổi quy ước bằng một lát nhận việc mới. (3) nhỏ, đảo ngược được (P8): một PR cho cả F-133 vượt khả năng rà một lượt.
+- Đường lùi: Đổi ref_name và parse_ref ở xt_worker.py, SPEC §2.3 về slug tên mục; ref đã tạo giữ làm lịch sử
