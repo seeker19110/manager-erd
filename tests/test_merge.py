@@ -4343,7 +4343,14 @@ class StewardEventsTest(unittest.TestCase):
         self.assertEqual(xt.ci_check_text(text), [])
         on = text.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
         self.assertIn("check_suite:\n    types: [completed]", on)
-        self.assertRegex(on, r"workflow_run:[^\n]*\n    workflows: \[CI\]\n    types: \[completed\]")
+        self.assertRegex(on, r"workflow_run:[^\n]*\n    workflows: \[CI(?:, [^\],]+)*\]\n    types: \[completed\]")
+        # Mọi workflow có job là check bắt buộc của ruleset `main` phải kích steward khi xong: nếu không, job cuối xong
+        # sau lượt steward trước thì PR đứng chờ lịch 10 phút (GitHub chạy lịch rất thưa).
+        listed = re.search(r"workflows: \[([^\]]+)\]", on)
+        assert listed is not None
+        listed_names = {n.strip() for n in listed[1].split(",")}
+        for name in ("CI", "Secret scan", "Dependency audit"):
+            self.assertIn(name, listed_names)
         for trigger in (
             "issue_comment",
             "workflow_run",
