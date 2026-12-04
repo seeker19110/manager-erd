@@ -1933,3 +1933,10 @@
 - Chọn: Mọi repo thuộc www-donghanhcungban-org tự động hoàn toàn (đọc GET trước, ghi giá trị cũ làm đường lùi, đổi nhỏ từng bước, kiểm lại); repo ngoài tài khoản cần người
 - Lý do (tiêu chí chất lượng cuối): Chủ dự án cho phép 2026-12-04 bằng văn bản: dự án thuộc tài khoản này tự động hoàn toàn, dự án đích ngoài tài khoản cần người cho phép. Tiêu chí 1: giữ nguyên hàng rào guard/bộ phân loại (bị chặn là kết luận) và luôn lưu giá trị cũ; tiêu chí 2: mỗi đổi đảo ngược được bằng một lệnh PATCH/PUT ngược
 - Đường lùi: Chủ thu hồi quyền; khôi phục từng cài đặt từ bảng giá trị cũ trong docs/ops/
+
+### D-731 · 2026-12-04T15:53:47+00:00 · Chuyển repo khung sang tổ chức GitHub để dùng merge queue?
+
+- Phương án: (1) Không chuyển lúc này; steward theo sự kiện đã sửa là đủ; xét lại khi có bằng chứng merge queue dùng được và chi phí đổi URL/secret/environment chấp nhận được · (2) Chuyển một repo thử trước · (3) Chuyển ngay repo khung
+- Chọn: Không chuyển lúc này; steward theo sự kiện đã sửa là đủ; xét lại khi có bằng chứng merge queue dùng được và chi phí đổi URL/secret/environment chấp nhận được
+- Lý do (tiêu chí chất lượng cuối): Chủ dự án giao quyền quyết (2026-12-04). Tiêu chí 1: tài liệu GitHub không xác nhận merge queue dùng được cho repo public của tổ chức Free, còn chuyển repo khó đảo ngược hoàn toàn (URL, App phát hành, environment xt-release, ruleset chưa rõ có giữ không). Tiêu chí 3: lợi ích đã đạt bằng cách sửa trigger steward (workflow_run nghe mọi workflow có check)
+- Đường lùi: Không có gì để lùi; muốn chuyển thì thử một repo nhỏ trước theo bước ở docs/ops/GITHUB-SETTINGS-2026-12-04.md
