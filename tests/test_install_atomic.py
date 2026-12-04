@@ -529,7 +529,9 @@ class InstallInterruptedWriteTest(TestCase):
         real = install.install_harness
 
         def limited(target: Path, force: bool) -> None:
-            with file_size_limit(4096):
+            # Trần phải lớn hơn `settings.json` (ghi trước hook; > 4096 từ T-5261) và nhỏ hơn hook lớn nhất, để EFBIG rơi
+            # giữa bước hook.
+            with file_size_limit(8192):
                 real(target, force)
 
         with mock.patch.object(install, "install_harness", side_effect=limited):
