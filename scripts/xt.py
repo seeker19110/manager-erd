@@ -3741,8 +3741,9 @@ def _mode_warning(mode: Optional[str]) -> str:
     if mode not in ASKING_MODES:
         return ""
     return (
-        f" ⚠ Phiên ở chế độ hỏi quyền `{mode}`: người vắng thì phiên đứng chờ — chạy autopilot bằng "
-        "`claude --permission-mode auto` (settings dự án không đặt được chế độ này)."
+        f" ⚠ Phiên ở chế độ hỏi quyền `{mode}`: người vắng thì phiên đứng chờ. Phiên tương tác (mặc định đã là Auto): "
+        "bạn đã tự chuyển sang chế độ hỏi — chọn lại Auto (Shift+Tab hoặc bộ chọn chế độ; phiên cloud chọn Auto ở bộ chọn). "
+        "Lượt `claude -p`/SDK: bắt buộc truyền `--permission-mode auto` (CI khoá chặt: `dontAsk`); settings dự án không đặt được."
     )
 
 
