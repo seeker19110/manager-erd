@@ -1843,6 +1843,13 @@
 - Lý do (tiêu chí chất lượng cuối): Chủ dự án chốt 2026-12-03. (1) an toàn: bỏ bề mặt tin cậy lease/symlink/env còn nhiều nợ (AUD-HAR-634/635/637/642/646/647); gate quay về đường chạy cũ ceil(nproc/2) đã có sẵn khi khay tắt. (2) đường lùi: ADR-0112 §Đường lùi nêu cách bỏ hẳn; mã còn trong git, khôi phục bằng revert. (3) đơn giản: bỏ ~4000 dòng và 6 biến môi trường.
 - Đường lùi: Revert PR gỡ mã điều phối CPU; ADR-0112/0113/0115/0121 còn nguyên
 
+### D-718 · 2026-12-04T02:16:46+00:00 · T-3853 lát 1: ref nhận việc của worker đặt <lát> theo gì — tên mục ### hay task đầu của lát — và T-3853 chia lát thế nào?
+
+- Phương án: (1) Tên mục ### của PLAN làm <lát> (slug), một PR cho cả T-3853 · (2) Task đầu của lát (cùng id sổ lát <plan>/<task đầu>), chia T-3853 thành bốn lát PR: nhận việc và đọc, reassign và stop, loop run --worktree, hàng đợi nhiều dự án
+- Chọn: Task đầu của lát (cùng id sổ lát <plan>/<task đầu>), chia T-3853 thành bốn lát PR: nhận việc và đọc, reassign và stop, loop run --worktree, hàng đợi nhiều dự án
+- Lý do (tiêu chí chất lượng cuối): (1) đúng: tên mục ### có dấu cách, tiếng Việt, đổi được khi sửa tiêu đề nên ref cũ mồ côi; task đầu của lát là định danh ổn định, trùng id sổ lát nên mọi số đo nối được. (2) đường lùi: ref chỉ là tên, đổi quy ước bằng một lát nhận việc mới. (3) nhỏ, đảo ngược được (P8): một PR cho cả F-133 vượt khả năng rà một lượt.
+- Đường lùi: Đổi ref_name và parse_ref ở xt_worker.py, SPEC §2.3 về slug tên mục; ref đã tạo giữ làm lịch sử
+
 ### D-719 · 2026-12-04T03:06:54+00:00 · Nghiên cứu chế độ quyền Auto (research/2026-12-04-auto-mode.md): lát này làm tới đâu và duyệt PLAN-auto-mode-2026-12-04 thế nào?
 
 - Phương án: (1) PR này chỉ gồm nghiên cứu, bằng chứng, PLAN 14 task T-5260…T-5273 và các quyết định; mọi thay đổi mã, hook, luật đi theo task riêng có Gate, mỗi task một PR · (2) Gộp luôn các sửa hook và guard (sổ từ chối, guard không trả allow ở Auto, subagent-stop) vào PR này · (3) Chỉ viết báo cáo nghiên cứu, không lập PLAN và không ghi quyết định

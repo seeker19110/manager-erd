@@ -3,71 +3,112 @@
  "out_of_scope": [
   {
    "reason": "Phép so phạm vi của `loop record` trong worktree đăng ký, không phải hành vi guard/PR/CI; Gate là `tests.test_shared_files`.",
-   "ids": ["AUD-HAR-685"]
+   "ids": [
+    "AUD-HAR-685"
+   ]
   },
   {
    "reason": "Kiểm dạng mảnh `changelog.d/` của `changelog-check`/`changelog compile`, không phải hành vi guard/PR/CI; Gate là `python3 -m unittest tests.test_shared_files`.",
-   "ids": ["AUD-HAR-688"]
+   "ids": [
+    "AUD-HAR-688"
+   ]
   },
   {
    "reason": "Chữ của SPEC-factory-parallel §2.3 (điều kiện `worker reassign`, chi phí lượt 1), chưa có mã T-3853; không phải hành vi guard/PR/CI; Gate là `tests.test_spec_factory_facts`.",
-   "ids": ["AUD-HAR-682", "AUD-HAR-683"]
+   "ids": [
+    "AUD-HAR-682",
+    "AUD-HAR-683"
+   ]
   },
   {
    "reason": "Chữ của checklist, không phải hành vi guard/PR/CI; hành vi `parallel` do `tests.test_parallel_scope` giữ.",
-   "ids": ["AUD-HAR-686"]
+   "ids": [
+    "AUD-HAR-686"
+   ]
   },
   {
    "reason": "Chữ của đặc tả chưa có mã, không phải hành vi guard/PR/CI; ca kiểm là S-419…S-425 khi T-3851/T-3853 viết mã.",
-   "ids": ["AUD-HAR-388", "AUD-HAR-674", "AUD-HAR-675", "AUD-HAR-676", "AUD-HAR-677"]
+   "ids": [
+    "AUD-HAR-388",
+    "AUD-HAR-674",
+    "AUD-HAR-675",
+    "AUD-HAR-676",
+    "AUD-HAR-677"
+   ]
   },
   {
    "reason": "Câu bất biến trong đặc tả, không phải hành vi guard/PR/CI; khoá bằng `python3 -m unittest tests.test_spec_factory_facts`.",
-   "ids": ["AUD-HAR-673"]
+   "ids": [
+    "AUD-HAR-673"
+   ]
   },
   {
    "reason": "Ca `~`/`$HOME` cần HOME của tiến trình guard trỏ tới thư mục chứa dự án; bench chạy guard với HOME thật và thư mục ca nằm ngoài HOME, corpus không đặt được biến môi trường. Gate dùng HOME giả trên repo và worktree git thật: `python3 -m unittest tests.test_guard_home_expand`.",
-   "ids": ["AUD-HAR-661"]
+   "ids": [
+    "AUD-HAR-661"
+   ]
   },
   {
    "reason": "Bộ kiểm tĩnh pii-vn không thuộc corpus autonomy (guard/PR/CI); fixture CSV/JSON có tiêu đề tiếng Việt có dấu và SĐT tách nhóm nằm trong tests.test_check_pii_vn.",
-   "ids": ["AUD-CODE-070"]
+   "ids": [
+    "AUD-CODE-070"
+   ]
   },
   {
    "reason": "Corpus guard không có cách mô phỏng ngoại lệ trong bộ quyết định của adapter core. Gate dùng mock RuntimeError và ca đọc đối chứng: `python3 -m unittest tests.test_hooks.TypedDecisionTest`.",
-   "ids": ["AUD-HAR-584"]
+   "ids": [
+    "AUD-HAR-584"
+   ]
   },
   {
    "reason": "Kiểm tính bất biến theo thang đo của cùng một tỷ lệ SRM bằng bảng dữ liệu giả trong tests.test_check_srm.",
-   "ids": ["AUD-HAR-589"]
+   "ids": [
+    "AUD-HAR-589"
+   ]
   },
   {
    "reason": "Kiểm cổng render qua các fixture tương phản, slot và axe bằng Chromium thật trong tests_e2e/verify_render.test.mjs.",
-   "ids": ["AUD-A11Y-009","AUD-A11Y-010","AUD-A11Y-011"]
+   "ids": [
+    "AUD-A11Y-009",
+    "AUD-A11Y-010",
+    "AUD-A11Y-011"
+   ]
   },
   {
    "reason": "Kiểm quyết định của guard qua mô hình repo khung, bản cài cạnh scripts của ứng dụng, liên kết tượng trưng và thao tác đồng thời. Gate: `python3 -m unittest tests.test_hooks.CliCacheFenceTest`.",
-   "ids": ["AUD-HAR-573"]
+   "ids": [
+    "AUD-HAR-573"
+   ]
   },
   {
    "reason": "Phép kiểm AUD-HAR-579 đối chiếu danh sách ứng viên tên và điểm dừng của bộ đọc đối số bằng dữ liệu thuần. Adapter guard chỉ trả quyết định cuối. Gate: `python3 -m unittest tests.test_guard_tag_glob_oracle`.",
-   "ids": ["AUD-HAR-579"]
+   "ids": [
+    "AUD-HAR-579"
+   ]
   },
   {
    "reason": "Corpus kiểm quyết định của guard. Ca này kiểm cờ khởi động của tiến trình qua hook PreCompact và việc nạp thư viện trong tiến trình con merge-check qua tests.test_hook_precompact_output.PreCompactOutputTest.test_checkpoint_and_renderer_start_without_site và tests.test_guard_audit1019.StdlibGuardChildTest.",
-   "ids": ["AUD-HAR-572"]
+   "ids": [
+    "AUD-HAR-572"
+   ]
   },
   {
    "reason": "Ca này đo số ký tự đầu ra và bằng chứng khi phát lại state cũ. Bộ ci_log của corpus chỉ kiểm phân loại và hành động. Gate: `python3 -m unittest tests.test_xt_cli.CiTriageTest`.",
-   "ids": ["AUD-CI-050"]
+   "ids": [
+    "AUD-CI-050"
+   ]
   },
   {
    "reason": "Kiểm đường bằng chứng, trạng thái duyệt và đồ thị phụ thuộc bằng dữ liệu giả trong `tests.test_design_gate.DesignLedgerProblemTest`.",
-   "ids": ["AUD-HAR-577"]
+   "ids": [
+    "AUD-HAR-577"
+   ]
   },
   {
    "reason": "Kiểm lỗi hết chỗ đĩa khi chép mô-đun và gói qua tests.test_install_atomic.InstallInterruptedWriteTest và tests.test_install.InstallTest.",
-   "ids": ["AUD-HAR-583"]
+   "ids": [
+    "AUD-HAR-583"
+   ]
   },
   {
    "reason": "Kiểm reflow của slot, phạm vi ngoại lệ shadow và giới hạn hiển thị bằng fixture HTML trên Chromium: `node --test tests_e2e/verify_render.test.mjs`.",
@@ -130,11 +171,15 @@
   },
   {
    "reason": "Thời hạn lease liên quan khoá hệ điều hành và đồng hồ đơn điệu. Gate: `python3 -m unittest tests.test_cpu_share`.",
-   "ids": ["AUD-CODE-068"]
+   "ids": [
+    "AUD-CODE-068"
+   ]
   },
   {
    "reason": "Kiểm catalog JSON và cú pháp ICU nằm ngoài adapter quyết định của corpus. Gate: `python3 -m unittest tests.test_check_i18n`.",
-   "ids": ["AUD-XFEAT-058"]
+   "ids": [
+    "AUD-XFEAT-058"
+   ]
   },
   {
    "reason": "Kiểm hai lệnh CLI từ chối chi phí rỗng trước khi có tác dụng phụ nằm ngoài adapter quyết định của corpus. Gate: `python3 -m unittest tests.test_cost_flag`.",
@@ -1198,6 +1243,14 @@
    "reason": "Review #1037: danh sách tệp của gói `xt_pack` (`ARTIFACT_SCRIPTS`) lệch với `install.py` là nội dung đóng gói, không phải quyết định cho/chặn mà corpus mô phỏng; ca hồi quy: `python3 -m unittest tests.test_pack`.",
    "ids": [
     "AUD-HAR-697"
+   ]
+  },
+  {
+   "reason": "Review #1041: lỗi của lệnh `xt.py worker` (cộng chi phí từ trailer, đọc trần, lỗi `gh`) không phải quyết định cho/chặn mà corpus mô phỏng; ca hồi quy: `python3 -m unittest tests.test_worker_queue`.",
+   "ids": [
+    "AUD-HAR-701",
+    "AUD-HAR-702",
+    "AUD-HAR-703"
    ]
   }
  ]
