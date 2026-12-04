@@ -527,11 +527,12 @@ class InstallInterruptedWriteTest(TestCase):
         """EFBIG thật giữa bước harness (cài mới): installer cũ để `.sh` rỗng/cụt (fail-open); nay hook hoặc chưa có hoặc
         đủ nội dung, và chạy lại không cần `--force-harness` thì khớp bản khung."""
         real = install.install_harness
+        # Trần phải lọt `settings.json` (ghi trước hook) để EFBIG rơi đúng vào giữa bước chép hook; hook lớn hơn trần
+        # (guard.py, pre-bash-guard.sh) vẫn hỏng — `assertLess` bên dưới giữ ý nghĩa đó (T-5261/T-5262 làm settings > 4 KiB).
+        limit = max(4096, 2 * (ROOT / ".claude/settings.json").stat().st_size)
 
         def limited(target: Path, force: bool) -> None:
-            # Trần phải lớn hơn `settings.json` (ghi trước hook; > 4096 từ T-5261) và nhỏ hơn hook lớn nhất, để EFBIG rơi
-            # giữa bước hook.
-            with file_size_limit(8192):
+            with file_size_limit(limit):
                 real(target, force)
 
         with mock.patch.object(install, "install_harness", side_effect=limited):

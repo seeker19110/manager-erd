@@ -4473,6 +4473,7 @@ class HookFailOpenTest(unittest.TestCase):
         "permission-request.sh",
         "task-completed.sh",
         "subagent-stop.sh",
+        "subagent-handback.sh",
         "post-tool-failure.sh",
         "permission-denied.sh",  # T-5261
     )
@@ -8745,6 +8746,119 @@ class EvidenceHooksStopInstallTest(EvidenceHooksBase):
         self.assertEqual(self.stop(payload), (0, ""))
         tr.write_text("\n".join(lines[1:6]) + "\n", encoding="utf-8")  # không có lượt chữ nào → không chặn
         self.assertEqual(self.stop(payload), (0, ""))
+
+    def handback_env(self) -> tuple[dict, Path]:
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        return {"TMPDIR": str(tmp)}, tmp / f"xt-handback-{os.getuid()}"
+
+    @staticmethod
+    def handback(env: dict, agent_id: object = "a1", message: object = "x", **extra) -> tuple[int, str]:
+        payload = {
+            "session_id": "s1",
+            "agent_id": agent_id,
+            "agent_type": "executor",
+            "tool_name": "SubagentHandback",
+            "tool_input": {"message": message},
+            **extra,
+        }
+        code, out, _ = run_hook("subagent-handback.sh", payload, extra_env=env)
+        return code, out
+
+    def stop_env(self, env: dict, **payload) -> tuple[int, str]:
+        code, out, _ = run_hook("subagent-stop.sh", {"session_id": "s1", "agent_id": "a1", **payload}, extra_env=env)
+        return code, out
+
+    def test_subagent_stop_prefers_handback_report_over_closing_text(self):
+        """T-5262: ở Auto báo cáo là `SubagentHandback.tool_input.message`; `last_assistant_message` chỉ là lời kết."""
+        env, base = self.handback_env()
+        self.assertEqual(self.handback(env, message="`make test` → exit 0"), (0, ""))
+        self.assertEqual(len(list(base.glob("*.json"))), 1)
+        self.assertEqual(base.stat().st_mode & 0o777, 0o700)
+        self.assertEqual(next(base.glob("*.json")).stat().st_mode & 0o777, 0o600)
+        self.assertEqual(self.stop_env(env, agent_type="executor", last_assistant_message="Đã nộp báo cáo."), (0, ""))
+        self.assertEqual(list(base.iterdir()), [])  # đọc xong xoá
+        # Hand-back thiếu exit code thì chặn dù lời kết có exit code.
+        self.assertEqual(self.handback(env, message="Đã sửa xong, test xanh."), (0, ""))
+        code, out = self.stop_env(env, agent_type="executor-deep", last_assistant_message="xong, exit 0")
+        self.assertEqual((code, json.loads(out)["decision"]), (0, "block"))
+        self.assertEqual(list(base.iterdir()), [])
+
+    def test_subagent_stop_without_handback_falls_back_to_last_message(self):
+        env, base = self.handback_env()
+        code, out = self.stop_env(env, agent_type="executor", last_assistant_message="Đã sửa xong.")
+        self.assertEqual(json.loads(out)["decision"], "block")
+        self.assertEqual(self.stop_env(env, agent_type="executor", last_assistant_message="`true` exit 0"), (0, ""))
+        # Hand-back của phiên khác hoặc agent khác không dùng nhầm.
+        self.assertEqual(self.handback(env, agent_id="a2", message="exit 0"), (0, ""))
+        self.assertEqual(
+            json.loads(self.stop_env(env, agent_type="executor", last_assistant_message="xong")[1])["decision"], "block"
+        )
+        self.assertEqual(len(list(base.glob("*.json"))), 1)
+        # Tệp hỏng: không dùng, vẫn xoá, rơi về `last_assistant_message`.
+        self.assertEqual(self.handback(env, message="exit 0"), (0, ""))
+        mine = set(base.glob("*.json"))
+        for f in mine:
+            f.write_text("rác {", encoding="utf-8")
+        code, out = self.stop_env(env, agent_type="executor", last_assistant_message="xong")
+        self.assertEqual(json.loads(out)["decision"], "block")
+        self.assertEqual(len(list(base.glob("*.json"))), 1)  # còn tệp của a2
+
+    def test_subagent_stop_handback_keeps_block_once_and_ignores_others(self):
+        env, base = self.handback_env()
+        self.assertEqual(self.handback(env, message="xong"), (0, ""))
+        self.assertEqual(self.stop_env(env, agent_type="executor", stop_hook_active=True), (0, ""))  # chặn một lần
+        self.assertFalse(list(base.glob("*.json")))  # lượt thứ hai vẫn dọn tệp
+        for kwargs in (
+            {"agent_type": "reviewer"},
+            {"tool_name": "Bash"},
+            {"agent_id": ""},
+            {"agent_id": 3},
+            {"message": "   "},
+            {"message": ["exit 0"]},
+            {"tool_input": "exit 0"},
+        ):
+            agent_id = kwargs.pop("agent_id", "a1")
+            message = kwargs.pop("message", "xong")
+            self.assertEqual(self.handback(env, agent_id, message, **kwargs), (0, ""), kwargs)
+        self.assertFalse(base.exists() and list(base.glob("*.json")))
+        for payload in ("", "not json {", "[1]"):
+            self.assertEqual(run_hook("subagent-handback.sh", payload, extra_env=env)[:2], (0, ""), payload)
+
+    def test_subagent_handback_refuses_unsafe_dir(self):
+        env, base = self.handback_env()
+        base.mkdir(mode=0o755)
+        base.chmod(0o755)  # quyền rộng: không ghi, không đọc
+        self.assertEqual(self.handback(env, message="exit 0"), (0, ""))
+        self.assertEqual(list(base.iterdir()), [])
+        (base / "x.json").write_text("{}", encoding="utf-8")
+        code, out = self.stop_env(env, agent_type="executor", last_assistant_message="xong")
+        self.assertEqual(json.loads(out)["decision"], "block")
+        shutil.rmtree(base)
+        other = base.parent / "khac"
+        other.mkdir(mode=0o700)
+        base.symlink_to(other)  # symlink: bỏ qua
+        self.assertEqual(self.handback(env, message="exit 0"), (0, ""))
+        self.assertEqual(list(other.iterdir()), [])
+        code, out = self.stop_env(env, agent_type="executor", last_assistant_message="xong")
+        self.assertEqual(json.loads(out)["decision"], "block")
+
+    def test_subagent_handback_concurrent_agents_keep_separate_reports(self):
+        env, base = self.handback_env()
+        ids = [f"a{i}" for i in range(8)]
+        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+            got = list(pool.map(lambda a: self.handback(env, a, f"{a}: `true` exit 0"), ids))
+        self.assertEqual(got, [(0, "")] * len(ids))
+        self.assertEqual(len(list(base.glob("*.json"))), len(ids))
+        self.assertFalse(list(base.glob(".tmp-*")))
+        for a in ids:
+            code, out, _ = run_hook(
+                "subagent-stop.sh",
+                {"session_id": "s1", "agent_id": a, "agent_type": "executor", "last_assistant_message": "xong"},
+                extra_env=env,
+            )
+            self.assertEqual((code, out), (0, ""), a)
+        self.assertEqual(list(base.iterdir()), [])
 
     def test_subagent_stop_hook_and_task_completed_hook_registered(self):
         s = json.loads((ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))
