@@ -1919,3 +1919,24 @@
 - Chọn: Guard luôn chặn steward --apply trong phiên (mã MERGE_INELIGIBLE, mọi dạng gọi kể cả python3 -I/dev-task.sh/token mờ sau pr); xt.py tự từ chối --apply ngoài job CI (GITHUB_ACTIONS + GITHUB_RUN_ID số + GITHUB_EVENT_PATH có thật, và không phải phiên agent); --human cho người chạy tay ngoài phiên
 - Lý do (tiêu chí chất lượng cuối): Tiêu chí 1: steward --apply là merge, phiên agent không merge khi steward lo (D-722/D-726); biến CI giả được nên hàng rào thật trong phiên là guard, xt.py là lớp thứ hai; luật mới là tập cha luật cũ (so 3530 lệnh, 0 ca lỏng hơn). Tiêu chí 3: một mã chung với merge chưa đủ điều kiện; pr-steward.yml không đổi
 - Đường lùi: Revert commit T-5272 (guard.py, xt_merge_actor.py, xt.py)
+
+### D-729 · 2026-12-04T14:45:35+00:00 · Cho phiên dọn /tmp của dự án mình thế nào (chủ dự án: dự án nào xoá /tmp/<tiền tố của dự án đó>)?
+
+- Phương án: (1) Lệnh riêng xt.py tmp-clean: chỉ xoá con trực tiếp của thư mục tạm có tên bắt đầu bằng tiền tố dự án (mặc định xt-), cùng chủ, không đi theo symlink, mặc định chỉ xoá mục cũ hơn ngưỡng, có --dry-run; không đụng settings deny và guard · (2) Sửa deny Bash(rm -rf /*) và luật guard để cho rm -rf /tmp/xt-* · (3) Giữ nguyên, chủ dọn tay
+- Chọn: Lệnh riêng xt.py tmp-clean: chỉ xoá con trực tiếp của thư mục tạm có tên bắt đầu bằng tiền tố dự án (mặc định xt-), cùng chủ, không đi theo symlink, mặc định chỉ xoá mục cũ hơn ngưỡng, có --dry-run; không đụng settings deny và guard
+- Lý do (tiêu chí chất lượng cuối): Chủ dự án cho ngoại lệ 2026-12-04, chỉ tiền tố của chính dự án (xt-*; xw-* của X-Workspace). Tiêu chí 1: deny glob không loại trừ được một thư mục con nên sửa nó là nới cả cây gốc; lệnh có kiểm tiền tố thu hẹp đúng phạm vi và test được. Tiêu chí 2: không đổi settings/guard, gỡ lệnh là hết ngoại lệ
+- Đường lùi: Gỡ lệnh tmp-clean và module xt_tmpclean
+
+### D-730 · 2026-12-04T15:34:32+00:00 · Phạm vi tự đổi cấu hình GitHub qua API?
+
+- Phương án: (1) Mọi repo thuộc www-donghanhcungban-org tự động hoàn toàn (đọc GET trước, ghi giá trị cũ làm đường lùi, đổi nhỏ từng bước, kiểm lại); repo ngoài tài khoản cần người · (2) Chỉ repo khung X-Templates · (3) Không tự đổi, chỉ lập danh sách cho người
+- Chọn: Mọi repo thuộc www-donghanhcungban-org tự động hoàn toàn (đọc GET trước, ghi giá trị cũ làm đường lùi, đổi nhỏ từng bước, kiểm lại); repo ngoài tài khoản cần người
+- Lý do (tiêu chí chất lượng cuối): Chủ dự án cho phép 2026-12-04 bằng văn bản: dự án thuộc tài khoản này tự động hoàn toàn, dự án đích ngoài tài khoản cần người cho phép. Tiêu chí 1: giữ nguyên hàng rào guard/bộ phân loại (bị chặn là kết luận) và luôn lưu giá trị cũ; tiêu chí 2: mỗi đổi đảo ngược được bằng một lệnh PATCH/PUT ngược
+- Đường lùi: Chủ thu hồi quyền; khôi phục từng cài đặt từ bảng giá trị cũ trong docs/ops/
+
+### D-731 · 2026-12-04T15:53:47+00:00 · Chuyển repo khung sang tổ chức GitHub để dùng merge queue?
+
+- Phương án: (1) Không chuyển lúc này; steward theo sự kiện đã sửa là đủ; xét lại khi có bằng chứng merge queue dùng được và chi phí đổi URL/secret/environment chấp nhận được · (2) Chuyển một repo thử trước · (3) Chuyển ngay repo khung
+- Chọn: Không chuyển lúc này; steward theo sự kiện đã sửa là đủ; xét lại khi có bằng chứng merge queue dùng được và chi phí đổi URL/secret/environment chấp nhận được
+- Lý do (tiêu chí chất lượng cuối): Chủ dự án giao quyền quyết (2026-12-04). Tiêu chí 1: tài liệu GitHub không xác nhận merge queue dùng được cho repo public của tổ chức Free, còn chuyển repo khó đảo ngược hoàn toàn (URL, App phát hành, environment xt-release, ruleset chưa rõ có giữ không). Tiêu chí 3: lợi ích đã đạt bằng cách sửa trigger steward (workflow_run nghe mọi workflow có check)
+- Đường lùi: Không có gì để lùi; muốn chuyển thì thử một repo nhỏ trước theo bước ở docs/ops/GITHUB-SETTINGS-2026-12-04.md
