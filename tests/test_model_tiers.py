@@ -172,7 +172,7 @@ class ModelTiersTest(unittest.TestCase):
         ns = argparse.Namespace(clean=True, reviewer_model="opus", reviewer_effort="high")
         for k, v in kw.items():
             setattr(ns, k, v)
-        return reviewer_ceiling_error(ns, xt.MODEL_TIER, xt.model_family)
+        return reviewer_ceiling_error(ns, xt.MODEL_TABLE, xt.model_family)
 
     def test_within_ceiling_is_accepted(self):
         for effort in (None, "low", "medium", "high", "xhigh"):  # ADR-0132: trần là xhigh
@@ -241,7 +241,7 @@ class ModelTiersTest(unittest.TestCase):
         from xt_review_ceiling import at_ceiling
 
         def ok(model, effort):
-            return at_ceiling(model, effort, xt.MODEL_TIER, xt.model_family)
+            return at_ceiling(model, effort, xt.MODEL_TABLE, xt.model_family)
 
         for model, effort in (  # ADR-0132: model top-1 của mọi nhà cung cấp, effort high hoặc xhigh
             ("claude-opus-5-5", "high"),
