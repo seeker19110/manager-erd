@@ -101,7 +101,20 @@ class TiersTest(unittest.TestCase):
         dropped = copy.deepcopy(TABLE)
         del dropped["vendors"]["openai"]["top"]
         empty_vendor = {**copy.deepcopy(TABLE), "vendors": {**TABLE["vendors"], "acme": {}}}
-        for label, doc in (("ultra chỉ anthropic", extra), ("openai bỏ top", dropped), ("nhà rỗng", empty_vendor)):
+        # họ trùng giữa hai nhà (đủ bậc): nhà sau đè nhà trước nên đỉnh tính theo nhà bị lệch — phải bị từ chối
+        dup_family = copy.deepcopy(TABLE)
+        dup_family["vendors"]["acme"] = {
+            "bottom": {"id": "acme-1-lite"},
+            "top-2": {"id": "acme-1-mid"},
+            "top-1": {"id": "acme-1-pro"},
+            "top": {"alias": "fable", "id": "acme-1-ultra"},
+        }
+        for label, doc in (
+            ("ultra chỉ anthropic", extra),
+            ("openai bỏ top", dropped),
+            ("nhà rỗng", empty_vendor),
+            ("họ trùng giữa hai nhà", dup_family),
+        ):
             with self.subTest(label):
                 tiers = xt_tiers.build(doc)
                 self.assertIs(tiers, xt_tiers.EMPTY)

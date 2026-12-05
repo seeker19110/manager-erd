@@ -68,6 +68,8 @@ def incomplete(doc: dict[str, Any], entries: list[tuple[str, str, int, str]]) ->
     nhà cung cấp thiếu bậc (thêm bậc mới chỉ cho một nhà, bỏ `top` của một nhà) làm model sai bậc thành trần reviewer."""
     if not entries:  # có mục thì `tiers` là danh sách và `vendors` là dict (`_entries`)
         return []
+    if len({family for _name, family, _rank, _ident in entries}) != len(entries):  # họ trùng: nhà sau đè nhà trước
+        return ["họ trùng"]
     have: dict[str, set[int]] = {str(name): set() for name in doc["vendors"]}
     for name, _family, rank, _ident in entries:
         have[name].add(rank)
