@@ -6,6 +6,8 @@ Bản < 3.20.0: [`CHANGELOG-ARCHIVE.md`](CHANGELOG-ARCHIVE.md) (T-3651; `changel
 
 ## [Unreleased]
 
+- T-5252 ([ADR-0136](docs/adr/0136-l4-canary-in-fence.md), D-739): L4 = L3 + thăng cấp canary tự động ở `deploy`, độc lập với quyền merge (ADR-0015/0020 giữ nguyên); `canary_*` vào `HARD_GATED_KEYS`, cổng SLO đọc ngưỡng ở nhánh chính, kill switch `deploy halt`; chủ khai lên mức, máy hạ về L3 tự động (14 ngày lỗi lọt xấu hơn baseline hoặc 1 vi phạm phân tách đặc quyền). Sửa số ADR trong PLAN L4 (0126 → 0136, 0126 thuộc việc gỡ điều phối CPU). Chưa có mã.
+
 - T-5271: [đối chiếu cờ rà-bằng-model của Codex, Gemini CLI, Copilot CLI](research/2026-12-05-multihost-model-review-flags.md) — `--approve-for-me` (Codex) và `--assisted-approval` (Copilot) là rà bằng model, không phải duyệt hết; `LOOP-STOP-028` đang xếp `--approve-for-me` cùng nhóm duyệt hết. Đề xuất ADR tách nhóm (khuyến nghị giữ chặn); không đổi guard. Bảng ánh xạ vào PLAN-approach.
 
 - [Nghiên cứu "việc nặng chỉ chạy khi CPU rảnh, dùng 70 % phần rảnh"](research/2026-12-05-cpu-headroom-70-30.md) (yêu cầu chủ dự án 2026-12-05; bối cảnh ADR-0126): công thức, sáu thí nghiệm trên máy 4 CPU (đo `/proc/stat`, đua khi vào cùng lúc, `loadavg` trễ, khoá + sổ nhận chỗ, hạ ưu tiên), dữ kiện nguồn sống, tám chỗ quy tắc chưa nói tới, bốn cách hiểu "30 % dự phòng" kèm bảng số, thiết kế tối giản đề xuất và bảy điểm chờ chủ dự án chọn. Mã thí nghiệm ở `research/evidence/2026-12-05-cpu-headroom/`. Không đổi mã của khung, không khôi phục điều phối CPU.
