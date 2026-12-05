@@ -141,7 +141,7 @@ Thiếu `acceptance_criteria` → không giao.
 | Subagent gọi tiếp subagent "cho nhanh" | Không ai nắm ngân sách; lỗi nhân bản theo tầng | Bỏ `Agent` khỏi `tools:`; depth = 1 |
 | Tin báo cáo "test pass" của subagent | Tick task không có bằng chứng; Stop hook trả `verify` muộn | Phiên chính `loop record` lại Gate |
 | Hai executor cùng sửa `schema.prisma`/migration | Xung đột merge, migration lệch số | Khai `files:` trong PLAN; serial hoá task chạm schema |
-| Reviewer không cao hơn người viết (cùng model, cùng effort), nhận cả lý luận của executor | Cùng điểm mù, review "xanh" rỗng | Reviewer năng lực cao hơn (`LOOP-ORCH-005`); chỉ đưa diff + SPEC |
+| Reviewer không cao hơn người viết (cùng model, cùng effort), nhận cả lý luận của executor | Cùng điểm mù, review "xanh" rỗng | Reviewer năng lực cao hơn hoặc ở trần opus/high (`LOOP-ORCH-005`, ADR-0131); chỉ đưa diff + SPEC |
 | Giao task spec hở để "subagent tự lấp" | Subagent bịa yêu cầu, làm việc khác hẳn | Spec hở → phiên chính quyết D-NNN trước khi giao; subagent trả câu hỏi về, không tự lấp |
 | Mở 10 subagent song song trên máy 8 GB | OOM, timeout giả, chữ ký lỗi nhiễu | Trần 5; giảm khi máy yếu |
 | Nhiều agent cùng chạy cổng/test song song, mỗi tiến trình tự lấy hết số nhân | Tải 12–13 trên 14 nhân; hook, guard, phiên tương tác chậm | Khay CPU và kiểm áp lực trước khi giao (`LOOP-ORCH-025`) |

@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: Review độc lập diff/PR theo checklist của khung (đúng spec, lỗi logic & ca biên, bảo mật, thống nhất, test) — chạy bậc top-1/high, trần cố định (ADR-0110); nhận clean khi người viết bậc thấp hơn (`executor-mech`, `executor`, `researcher`, `acceptance-author`); diff của `executor-deep`/phiên chính → `reviewer-alt`; mọi phát hiện phải có đường tái hiện. Giao khi `xt.py pr next` trả `review` hoặc khi /review.
+description: Review độc lập diff/PR theo checklist của khung (đúng spec, lỗi logic & ca biên, bảo mật, thống nhất, test) — chạy bậc top-1/high, trần cố định (ADR-0110); nhận clean với mọi người viết khi khai đúng opus/high (ADR-0131); thường dùng cho `executor-mech`, `executor`, `researcher`, `acceptance-author`; diff của `executor-deep`/phiên chính → `reviewer-alt`; mọi phát hiện phải có đường tái hiện. Giao khi `xt.py pr next` trả `review` hoặc khi /review.
 tools: Read, Glob, Grep, Bash
 model: opus
 effort: high

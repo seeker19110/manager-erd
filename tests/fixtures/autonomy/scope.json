@@ -1252,6 +1252,12 @@
     "AUD-HAR-702",
     "AUD-HAR-703"
    ]
+  },
+  {
+   "reason": "Review #1055: lỗi ở mô tả vai `reviewer-alt` (văn bản hướng dẫn agent), không phải quyết định cho/chặn của guard/PR/CI mà corpus mô phỏng; ca hồi quy: `python3 -m unittest tests.test_model_tiers`.",
+   "ids": [
+    "AUD-HAR-712"
+   ]
   }
  ]
 }
