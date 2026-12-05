@@ -10,6 +10,7 @@
   README); lát 2–3 harness (`loop status.topology`, `executor: null` mặc định, `plan waves --max 4`, `loop stats
   time_to_green_hours`, `pr rethink` trần 1/PR) theo PLAN-upgrade-2026-11-01.
 - **Ngày:** 2026-11-01
+- **Thay một phần (sau này):** [ADR-0135](0135-parallel-wave-default-three.md) — mặc định đợt song song của `plan waves` từ 4 xuống 3.
 - **Thay một phần / làm rõ:** ADR-0045 — **thay** phần "harness giữ mặc định giao việc tới khi có số" (mặc định nay là
   `self` theo chỉ thị chủ dự án; dòng trạng thái ADR-0045 ghi); **giữ** tách agent chỉ vì context và phép đo của
   `LOOP-ORCH-020`, nay là điều kiện cho lần đổi **kế tiếp**. ADR-0029 (hai tầng executor — **giữ** cho hàng `parallel` và

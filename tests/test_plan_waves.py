@@ -399,8 +399,10 @@ class PlanWavesTest(unittest.TestCase):
         path = self.base / "p314.md"
         write(path, PLAN_314)
         out = xt.plan_waves(xt.parse_plan(path), {}, 5)
-        self.assertEqual(xt.WAVE_MAX_DEFAULT, 4)  # ADR-0061: mặc định mới 4, trần cứng 5 vẫn là LOOP-ORCH-008
-        self.assertTrue(all(len(w["tasks"]) <= 4 for w in xt.plan_waves(xt.parse_plan(path), {})["waves"]))
+        self.assertEqual(
+            xt.WAVE_MAX_DEFAULT, 3
+        )  # ADR-0135: mặc định 3 (trước 4, ADR-0061); trần cứng 5 là LOOP-ORCH-008
+        self.assertTrue(all(len(w["tasks"]) <= 3 for w in xt.plan_waves(xt.parse_plan(path), {})["waves"]))
         self.assertEqual(self.ids(out), EXPECTED_314)
         self.assertEqual(out["blocked"], [])
         self.assertEqual([w["wave"] for w in out["waves"]], list(range(1, 13)))
@@ -423,7 +425,7 @@ class PlanWavesTest(unittest.TestCase):
             ),
         )
         xt.write_state({"deferred": {"T-003": {"reason": "chờ người", "at": "t"}}}, self.base)
-        rc, out, err = self.run_main("plan", "waves")  # không có vòng: mặc định docs/autopilot/PLAN.md
+        rc, out, err = self.run_main("plan", "waves", "--max", "4")  # không có vòng: mặc định docs/autopilot/PLAN.md
         self.assertEqual((rc, err), (0, ""))
         self.assertEqual(
             out.splitlines(),
@@ -448,8 +450,8 @@ class PlanWavesTest(unittest.TestCase):
         rc, out, _ = self.run_main("plan", "waves", "--plan", "docs/autopilot/PLAN.md", "--json")
         self.assertEqual(self.ids(json.loads(out)), [["T-009"]])
         write(self.base / "five.md", "\n".join(task(f"T-10{i}", files=[f"f{i}"]) for i in range(5)))
-        rc, out, _ = self.run_main("plan", "waves", "--plan", "five.md", "--json")  # mặc định 4 (ADR-0061)
-        self.assertEqual([len(w) for w in self.ids(json.loads(out))], [4, 1])
+        rc, out, _ = self.run_main("plan", "waves", "--plan", "five.md", "--json")  # mặc định 3 (ADR-0135)
+        self.assertEqual([len(w) for w in self.ids(json.loads(out))], [3, 2])
         rc, out, _ = self.run_main("plan", "waves", "--plan", "five.md", "--json", "--max", "5")
         self.assertEqual([len(w) for w in self.ids(json.loads(out))], [5])
 

@@ -1968,3 +1968,10 @@
 - Chọn: Đọc model-tiers.json của khung lúc chạy, ghim bằng băm nội dung đóng trong mã (xt_tiers.PIN); lệch/thiếu → bảng rỗng (fail-closed)
 - Lý do (tiêu chí chất lượng cuối): Chủ dự án chọn 2026-12-05. Tiêu chí 1: băm đóng trong mã cổng giữ hàng rào ADR-0114 (dự án sửa bảng thì lệch băm, bảng rỗng, reviewer không vào được trần, doctor báo). Tiêu chí 3: một nguồn là model-tiers.json; thêm nhà cung cấp chỉ sửa bảng và đặt lại PIN, không sửa dict; xt.py giảm khối dict cứng. Tiêu chí 2: xt.py chạy lẻ vẫn chạy với bảng rỗng.
 - Đường lùi: ADR mới thay ADR-0134: trả hai dict CLAUDE_MODEL_TIERS/CODEX_MODEL_TIERS vào xt.py, gỡ xt_tiers.py và các dòng đăng ký ở install.py, xt_pack.py, xt.yaml
+
+### D-736 · 2026-12-05T03:55:15+00:00 · Cách để chạy tối đa 3 việc song song trên nhánh riêng mà không tranh tài nguyên, vẫn theo quy trình merge
+
+- Phương án: (1) Hạ mặc định đợt song song 4 xuống 3, giữ nguyên quy tắc worktree, files không giao và hàng merge theo số PR; CPU do hệ điều hành chia (ADR-0126) · (2) Thêm khoá flock xếp hàng gate giữa các worktree · (3) Khôi phục khay CPU hoặc lease
+- Chọn: Hạ mặc định đợt song song 4 xuống 3, giữ nguyên quy tắc worktree, files không giao và hàng merge theo số PR; CPU do hệ điều hành chia (ADR-0126)
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1: cách ít bề mặt nhất không đổi luật merge; tranh chấp file đã chặn bởi files đôi một không giao và hàng merge theo số PR. Tiêu chí 2: ADR-0126 đã gỡ điều phối CPU theo yêu cầu chủ dự án nên không khôi phục; khoá flock có nguy cơ làm gate chạy trong hook commit chờ quá hạn, chưa có số đo. Tiêu chí 3: đổi một hằng số kèm test.
+- Đường lùi: Đặt lại WAVE_MAX_DEFAULT = 4 và các chữ mặc định 4; ADR mới thay ADR-0135

@@ -1542,7 +1542,7 @@ TOPO_RE = re.compile(
     r"\btopo:\s*(self|review|parallel|audit)\b"
 )  # `(topo: …)` → cấu hình agent (ADR-0061, LOOP-ORCH-024)
 TOPO_DEFAULT = "self"  # thiếu `topo:` = phiên chính tự làm, không giao executor
-WAVE_MAX_DEFAULT = 4  # `plan waves --max` mặc định (ADR-0061)
+WAVE_MAX_DEFAULT = 3  # `plan waves --max` mặc định (ADR-0135; trước đó 4, ADR-0061)
 WAVE_MAX_HARD = 5  # trần cứng LOOP-ORCH-008: `--max` lớn hơn bị từ chối (AUD-XFEAT-041)
 EXECUTOR_AGENTS = {"mech": "executor-mech", "default": "executor", "deep": "executor-deep"}  # tên agent
 ESCALATE_AFTER = 2  # tầng mặc định đỏ từng này lần cùng task trong vòng này → tầng sâu (LOOP-ORCH-014: lần 2 đổi cách)
