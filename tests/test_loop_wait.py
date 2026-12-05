@@ -353,6 +353,7 @@ class StopGuardSubprocessTest(unittest.TestCase):
             "xt_merge_queue.py",
             "xt_merge_intent.py",
             "xt_merge_actor.py",
+            "xt_automode.py",
             "xt_review_ceiling.py",
             "xt_slice.py",
         ):

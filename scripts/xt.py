@@ -6301,6 +6301,7 @@ def doctor_findings(base: Path, fw: Path, deep: bool = True, offline: bool = Fal
     out += _doctor_state(base) + _doctor_legacy(base) + _doctor_git(base) + _doctor_merge(base) + _doctor_memory(base)
     out += _doctor_orchestration(base) + _doctor_sandbox(base)
     out += importlib.import_module("xt_merge_actor").doctor(sys.modules[__name__], base)  # ADR-0130
+    out += importlib.import_module("xt_automode").doctor(sys.modules[__name__], base)  # D-723
     if deep:
         out += _doctor_framework(fw) + _doctor_progress(base) + _doctor_github_text(base)
         if not offline:
