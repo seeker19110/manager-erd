@@ -1258,6 +1258,13 @@
    "ids": [
     "AUD-HAR-712"
    ]
+  },
+  {
+   "reason": "Review #1058: nhận diện họ khai bằng ID (727) và đỉnh bậc theo nhà cung cấp, bảng thiếu bậc thành rỗng (728) là luật trần reviewer của pr reviewed --clean, không phải quyết định guard/PR/CI mà corpus mô phỏng; ca hồi quy: python3 -m unittest tests.test_xt_tiers.",
+   "ids": [
+    "AUD-HAR-727",
+    "AUD-HAR-728"
+   ]
   }
  ]
 }
