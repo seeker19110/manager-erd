@@ -286,6 +286,53 @@ assert "xt_release_ops" not in sys.modules and "xt_ops_setup" not in sys.modules
         self.assertIn("thiếu xt_checks cạnh xt.py", warn[0].msg)
 
 
+class DoctorAutoModeTest(DoctorCase):
+    """D-723, T-5266: `autoMode`/`defaultMode: auto` ở settings dự án vô hiệu → cảnh báo, không bao giờ lỗi."""
+
+    def auto_msgs(self) -> list[str]:
+        return [f.msg for f in self.findings(deep=False) if f.code == "auto-mode"]
+
+    def settings(self, rel: str, doc: object) -> None:
+        self.write(rel, json.dumps(doc))
+
+    def test_clean_install_has_no_auto_mode_warning(self):
+        self.assertEqual(self.auto_msgs(), [])
+
+    def test_auto_mode_block_in_project_settings_warns(self):
+        current = json.loads((self.base / ".claude" / "settings.json").read_text(encoding="utf-8"))
+        self.settings(".claude/settings.json", {**current, "autoMode": {}})
+        msgs = self.auto_msgs()
+        self.assertEqual(len(msgs), 1)
+        self.assertIn(".claude/settings.json có autoMode", msgs[0])
+        self.assertIn("framework/templates/RUNBOOK-AUTO-MODE.md", msgs[0])
+        self.assertEqual([f.level for f in self.findings(deep=False) if f.code == "auto-mode"], ["warn"])
+        self.assertNotIn("auto-mode", self.codes("error", deep=False))
+
+    def test_default_mode_auto_in_local_settings_warns(self):
+        self.settings(".claude/settings.local.json", {"permissions": {"defaultMode": "auto"}})
+        msgs = self.auto_msgs()
+        self.assertEqual(len(msgs), 1)
+        self.assertIn(".claude/settings.local.json có permissions.defaultMode: auto", msgs[0])
+
+    def test_both_keys_in_both_files_give_two_warnings(self):
+        both = {"autoMode": {"environment": ["x"]}, "permissions": {"defaultMode": "auto"}}
+        self.settings(".claude/settings.local.json", both)
+        self.settings(".claude/settings.json", both)
+        msgs = self.auto_msgs()
+        self.assertEqual(len(msgs), 2)
+        self.assertTrue(all("autoMode, permissions.defaultMode: auto" in m for m in msgs))
+
+    def test_other_default_mode_shapes_stay_silent(self):
+        for doc in ({"permissions": {"defaultMode": "plan"}}, {"permissions": "auto"}, {"permissions": None}, [1]):
+            with self.subTest(doc=doc):
+                self.settings(".claude/settings.local.json", doc)
+                self.assertEqual(self.auto_msgs(), [])
+
+    def test_broken_json_is_ignored(self):
+        self.write(".claude/settings.local.json", "{không phải json")
+        self.assertEqual(self.auto_msgs(), [])
+
+
 class DoctorFixTest(DoctorCase):
     def test_fix_repairs_safe_parts_and_keeps_hook_errors(self):
         (self.base / ".gitignore").unlink()
