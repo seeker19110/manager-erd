@@ -1982,3 +1982,10 @@
 - Chọn: Chỉ gộp khi dự án đã có luật WebFetch (trần hay domain)
 - Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 (đúng và an toàn, cách hiểu chặt hơn): trước đây WebFetch trần của khung không được gộp sang dự án đã cài, nên gộp domain vô điều kiện sẽ nới quyền tải web cho dự án chưa từng cho; cài mới vẫn nhận danh sách của khung.
 - Đường lùi: Đổi _framework_allow trong scripts/install.py về không kiểm project; cập nhật test và CHANGELOG.
+
+### D-738 · 2026-12-05T10:01:01+00:00 · Sau rà #1066, install.py có gộp luật WebFetch(domain:…) vào dự án đã cài không (thay D-737)?
+
+- Phương án: (1) Giữ gộp khi dự án đã có WebFetch (D-737) · (2) Bỏ bước gộp, chỉ cài mới nhận danh sách
+- Chọn: Bỏ bước gộp, chỉ cài mới nhận danh sách
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1: rà độc lập chỉ ra bước gộp không bao giờ thu hẹp quyền, chỉ nới (dự án chỉ có luật domain nhận thêm 14 host, dự án có WebFetch trần bị rộng thêm danh sách mạng của sandbox), và manifest cũ có ghi allow nên lý do ở D-737 sai. Bỏ bước gộp là phương án chặt hơn và ít mã hơn.
+- Đường lùi: Khôi phục _framework_allow và merge_permissions của PR này, thêm test; hoặc làm việc gỡ WebFetch trần theo manifest.

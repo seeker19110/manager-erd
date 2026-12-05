@@ -460,7 +460,6 @@ class InstallTest(unittest.TestCase):
         d = json.loads(settings.read_text(encoding="utf-8"))
         # ADR-0018: thêm `Bash` + deny của khung, gỡ ask do khung đặt; quyền riêng của dự án giữ.
         ours = json.loads((ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))["permissions"]
-        # ADR-0129: dự án chưa có luật `WebFetch` thì không nhận luật domain (không nới quyền tải web cho họ).
         self.assertEqual(d["permissions"]["allow"], ["Bash(make *)", "Bash"])
         self.assertEqual(d["permissions"]["ask"], ["Bash(make deploy*)"])
         self.assertEqual(d["permissions"]["deny"], ["Bash(rm *)", *ours["deny"]])
@@ -468,20 +467,6 @@ class InstallTest(unittest.TestCase):
         before = settings.read_text(encoding="utf-8")
         self.run_install()  # chạy lại: không nhân đôi hook
         self.assertEqual(settings.read_text(encoding="utf-8"), before)
-
-    def test_install_keeps_project_bare_webfetch_and_adds_domains(self):
-        # ADR-0129: `WebFetch` tên trần là quyền của dự án — giữ; khung chỉ thêm `WebFetch(domain:…)` còn thiếu, một lần.
-        settings = self.target / ".claude" / "settings.json"
-        settings.parent.mkdir(parents=True)
-        mine = ["WebFetch", "WebFetch(domain:github.com)"]
-        settings.write_text(json.dumps({"permissions": {"allow": mine}}), encoding="utf-8")
-        self.run_install()
-        allow = json.loads(settings.read_text(encoding="utf-8"))["permissions"]["allow"]
-        ours = json.loads((ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))["permissions"]["allow"]
-        self.assertEqual(allow[:2], mine)
-        self.assertEqual(allow.count("WebFetch"), 1)
-        self.assertEqual(allow.count("WebFetch(domain:github.com)"), 1)
-        self.assertLessEqual({r for r in ours if r.startswith("WebFetch(")}, set(allow))
 
     def test_install_updates_pristine_harness(self):
         # AUD-HAR-004: hook đã cài mà người dùng chưa sửa phải được cập nhật khi khung có bản mới.

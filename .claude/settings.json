@@ -29,7 +29,8 @@
       "WebFetch(domain:devguide.python.org)",
       "WebFetch(domain:services.nvd.nist.gov)",
       "WebFetch(domain:owasp.org)",
-      "WebFetch(domain:ietf.org)",
+      "WebFetch(domain:datatracker.ietf.org)",
+      "WebFetch(domain:www.rfc-editor.org)",
       "WebSearch",
       "Bash"
     ],

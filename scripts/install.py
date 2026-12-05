@@ -524,26 +524,17 @@ OLD_FRAMEWORK_ASK |= {"Bash(docker push *)"}
 RULE_KEYS = ("allow", "ask", "deny")
 
 
-def _framework_allow(rule: str, project: list[str]) -> bool:
-    """Luật `allow` khung được gộp sang dự án đích: `Bash` (ADR-0018) và `WebFetch(domain:…)` (ADR-0129) — luật domain chỉ
-    vào dự án đã có luật `WebFetch` (đã chọn cho tải web), không nới quyền cho dự án chưa từng cho. `WebFetch` tên trần của
-    dự án giữ nguyên: khung không xoá quyền do người dùng đặt."""
-    if rule == "Bash":
-        return True
-    return rule.startswith("WebFetch(domain:") and any(r.startswith("WebFetch") for r in project)
-
-
 def merge_permissions(
     ours: dict[str, Any], theirs: dict[str, Any], prov: dict[str, list[str]] | None = None
 ) -> dict[str, list[str]]:
-    """ADR-0018: `allow` có `Bash` (và `WebFetch(domain:…)` nếu dự án đã có `WebFetch`), thêm `deny` của khung còn thiếu; gỡ `ask`/`deny` mà manifest (`prov`) chứng minh do
+    """ADR-0018: `allow` có `Bash`, thêm `deny` của khung còn thiếu; gỡ `ask`/`deny` mà manifest (`prov`) chứng minh do
     khung đặt và khung không còn đặt (ADR-0040: deny tĩnh của hành động cục bộ chuyển cho guard quyết theo pha). Trả báo
     cáo `allow_add`/`deny_add`/`ask_remove`/`deny_remove`/`ask_unproven` (tổng độ dài = số thay đổi)."""
     src, perms = ours.get("permissions", {}), theirs.setdefault("permissions", {})
     report: dict[str, list[str]] = {"allow_add": [], "deny_add": [], "ask_remove": [], "deny_remove": []}
     for key in ("allow", "deny"):
         rules = perms.setdefault(key, [])
-        missing = [r for r in src.get(key, []) if r not in rules and (key == "deny" or _framework_allow(r, rules))]
+        missing = [r for r in src.get(key, []) if r not in rules and (key == "deny" or r == "Bash")]
         rules.extend(missing)
         report[f"{key}_add"] = missing
     for key in ("ask", "deny"):
