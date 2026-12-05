@@ -2,6 +2,7 @@
 
 - **Trạng thái:** Đã chấp nhận ngày 2026-11-27 (D-634).
 - **Liên quan:** [ADR-0098](0098-model-tiers-and-role-mapping.md) và [ADR-0110](0110-reviewer-effort-ceiling-and-routing.md).
+- **Thay một phần:** [ADR-0134](0134-model-tiers-from-pinned-table.md) — bậc suy từ `model-tiers.json` ghim băm thay cho dict đóng trong mã.
 
 ## Quyết định
 

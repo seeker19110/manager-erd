@@ -43,7 +43,7 @@ EXPECTED_EFFORT = {
     "explore": None,
     "researcher": None,
     "reviewer": "high",
-    "reviewer-alt": "high",
+    "reviewer-alt": "xhigh",  # ADR-0132
 }
 DESCRIPTION_HEAD = {
     "acceptance-author": "Viết bài nghiệm thu độc lập",

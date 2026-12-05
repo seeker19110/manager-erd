@@ -58,12 +58,13 @@ class ModelTiersTest(unittest.TestCase):
         self.assertEqual(tools, {"Read", "Glob", "Grep"})  # chỉ đọc, không Bash
 
     def test_reviewers_are_pinned_to_opus_high_with_120_turns(self):
-        # ADR-0110 (D-623, D-625): trần effort `high`, opus, 120 lượt một lần chạy; không dặn giao model/effort của phiên chính
-        for name in ("reviewer", "reviewer-alt"):
+        # ADR-0110 (D-623, D-625), ADR-0132: opus, `reviewer` effort high và `reviewer-alt` xhigh, 120 lượt một lần chạy;
+        # không dặn giao model/effort của phiên chính
+        for name, effort in (("reviewer", "high"), ("reviewer-alt", "xhigh")):
             with self.subTest(agent=name):
                 meta = frontmatter(AGENTS[name])
                 self.assertEqual(meta["model"], "opus")
-                self.assertEqual(meta["effort"], "high")
+                self.assertEqual(meta["effort"], effort)
                 self.assertEqual(meta["maxTurns"], "120")
                 self.assertNotIn("effort cao nhất", AGENTS[name])
                 self.assertNotIn("giao kèm `model`", AGENTS[name])
@@ -140,7 +141,7 @@ class ModelTiersTest(unittest.TestCase):
         self.assertEqual(mirror, set(AGENTS))
         openai = TIERS["vendors"]["openai"]
         ranked = {openai[tier]["id"]: rank for rank, tier in enumerate(TIERS["tiers"], 1)}
-        self.assertEqual(xt.CODEX_MODEL_TIERS, ranked)
+        self.assertEqual(xt.MODEL_TABLE.by_id, ranked)
         for name in AGENTS:
             with self.subTest(agent=name):
                 doc = tomllib.loads((ROOT / f".codex/agents/{name}.toml").read_text(encoding="utf-8"))
@@ -174,12 +175,11 @@ class ModelTiersTest(unittest.TestCase):
         return reviewer_ceiling_error(ns, xt.MODEL_TIER, xt.model_family)
 
     def test_within_ceiling_is_accepted(self):
-        for effort in (None, "low", "medium", "high"):
+        for effort in (None, "low", "medium", "high", "xhigh"):  # ADR-0132: trần là xhigh
             self.assertIsNone(self.err(reviewer_effort=effort), effort)
 
-    def test_effort_above_high_is_refused(self):
-        for effort in ("xhigh", "max"):
-            self.assertIn("vượt trần", self.err(reviewer_effort=effort) or "", effort)
+    def test_effort_above_xhigh_is_refused(self):
+        self.assertIn("vượt trần", self.err(reviewer_effort="max") or "")
 
     def test_top_tier_reviewer_is_refused(self):
         for model in ("fable", "claude-fable-5-2", "tier:top", "gpt-6.2-astra"):
@@ -231,10 +231,11 @@ class ModelTiersTest(unittest.TestCase):
         self.assertIn("cùng họ", xt.review_capability_error("sonnet", "sonnet", "high", "high") or "")  # trần là opus
 
     def test_reviewer_above_ceiling_is_still_refused(self):
-        self.assertFalse(self.ledger_ok("opus", "claude-opus-5-5", "xhigh", "high"))  # năng lực qua, trần từ chối
+        self.assertFalse(self.ledger_ok("opus", "claude-opus-5-5", "max", "high"))  # năng lực qua, trần từ chối
         self.assertFalse(self.ledger_ok("opus", "fable", "max", "low"))
         self.assertFalse(self.ledger_ok("claude-fable-5-2", "opus", "high", "high"))  # bậc cao nhất không phải trần
-        self.assertIn("vượt trần", self.err(reviewer_effort="xhigh") or "")
+        self.assertTrue(self.ledger_ok("opus", "claude-opus-5-5", "xhigh", "high"))  # ADR-0132: xhigh nằm trong trần
+        self.assertIn("vượt trần", self.err(reviewer_effort="max") or "")
 
     def test_at_ceiling_needs_exact_family_effort_and_not_top(self):
         from xt_review_ceiling import at_ceiling
@@ -242,18 +243,28 @@ class ModelTiersTest(unittest.TestCase):
         def ok(model, effort):
             return at_ceiling(model, effort, xt.MODEL_TIER, xt.model_family)
 
-        self.assertTrue(ok("claude-opus-5-5", "high"))
+        for model, effort in (  # ADR-0132: model top-1 của mọi nhà cung cấp, effort high hoặc xhigh
+            ("claude-opus-5-5", "high"),
+            ("opus", "xhigh"),
+            ("gpt-6.2-sol", "high"),
+            ("gpt-6.2-sol", "xhigh"),
+            ("openai/gpt-6.2-sol", "xhigh"),
+        ):
+            self.assertTrue(ok(model, effort), (model, effort))
         for model, effort in (
             ("opus", None),
             ("opus", "medium"),
-            ("opus", "xhigh"),
+            ("opus", "max"),
             ("opus", "HIGH"),  # giá trị lạ không phải trần
             (None, "high"),
             ("", "high"),
             ("fable", "high"),
+            ("sonnet", "xhigh"),  # top-2 không phải trần
+            ("gpt-6.1-terra", "xhigh"),
+            ("gpt-6.2-astra", "xhigh"),  # bậc cao nhất
+            ("gpt-6.2-sol", "max"),
             ("tier:top-1", "high"),  # bậc khai báo không phải tên model
             ("claude-opus-5-5-fable", "high"),  # tên lai chứa ID bậc cao nhất: thiên về từ chối
-            ("gpt-6.2-sol", "high"),
         ):
             self.assertFalse(ok(model, effort), (model, effort))
 
@@ -287,7 +298,8 @@ class ModelTiersTest(unittest.TestCase):
             (base / ".claude").mkdir()
             settings = base / ".claude" / "settings.json"
             for text, count in (
-                ('{"env": {"CLAUDE_CODE_EFFORT_LEVEL": "xhigh"}}', 1),
+                ('{"env": {"CLAUDE_CODE_EFFORT_LEVEL": "max"}}', 1),  # ADR-0132: `xhigh` là trần mới, `max` vượt
+                ('{"env": {"CLAUDE_CODE_EFFORT_LEVEL": "xhigh"}}', 0),
                 ('{"env": {"CLAUDE_CODE_EFFORT_LEVEL": "medium"}}', 0),
                 ('{"env": {"CLAUDE_CODE_EFFORT_LEVEL": 5}}', 0),
                 ('{"env": "x"}', 0),

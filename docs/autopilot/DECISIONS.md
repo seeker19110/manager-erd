@@ -1947,3 +1947,24 @@
 - Chọn: Có: reviewer/reviewer-alt ở đúng trần cố định (opus, effort high) nhận clean với mọi người viết; model/effort khai sai bị từ chối như cũ
 - Lý do (tiêu chí chất lượng cuối): Chủ dự án chốt 2026-12-05: đã reviewer là cao nhất rồi thì hợp lệ hết, không cần biết người code là ai. Tiêu chí 1: review độc lập ở trần vẫn là kiểm tra thật và hai reviewer đã rà #1054; cái giá là bỏ ràng buộc cao hơn người viết — nợ rủi ro được chấp nhận, ghi vào ADR; không khai gian vì máy vẫn đối chiếu lời khai reviewer với trần
 - Đường lùi: ADR mới thay ADR-0131, khôi phục review_capability_error cũ; dấu review đã ghi giữ nguyên
+
+### D-733 · 2026-12-05T02:18:31+00:00 · Reviewer chuẩn là model nào, effort nào, và có cần biết người viết không?
+
+- Phương án: (1) Reviewer là model bậc ngay dưới frontier của mọi nhà cung cấp (Claude: Opus; Codex: gpt-6.2-sol); reviewer effort high, reviewer-alt effort xhigh, max cấm; ở trần thì nhận clean với mọi người viết · (2) Chỉ Opus/high được miễn như ADR-0131; Codex Sol vẫn phải cao hơn người viết · (3) Cho cả effort max và bậc frontier làm reviewer
+- Chọn: Reviewer là model bậc ngay dưới frontier của mọi nhà cung cấp (Claude: Opus; Codex: gpt-6.2-sol); reviewer effort high, reviewer-alt effort xhigh, max cấm; ở trần thì nhận clean với mọi người viết
+- Lý do (tiêu chí chất lượng cuối): Chủ dự án chốt 2026-12-05: reviewer là model mới nhất dưới frontier một bậc của tất cả nhà cung cấp, high hoặc xhigh là cao nhất, không cần biết người viết. Tiêu chí 1: reviewer độc lập ở trần là kiểm tra thật; máy vẫn từ chối khai vượt trần (max, frontier) và reviewer dưới trần vẫn theo luật năng lực cũ. Tiêu chí 3: đơn giản và theo bảng bậc, không khoá cứng tên họ (suy ra top-1 từ MODEL_TIER nên nhà cung cấp mới có bậc cùng thang tự vào).
+- Đường lùi: ADR mới thay ADR-0132; trả at_ceiling về họ opus và effort high, EFFORT_CEILING về high; sync-codex để trả reviewer-alt về high
+
+### D-734 · 2026-12-05T02:19:04+00:00 · Có đưa khoá attribution (tắt ghi công AI) vào settings của khung và dự án đích không?
+
+- Phương án: (1) Có: khoá attribution trong .claude/settings.json, install.py chỉ thêm khi dự án chưa đặt attribution hay includeCoAuthoredBy · (2) Không: chỉ nhắc trong AGENTS.md · (3) Dạng attribution=false
+- Chọn: Có: khoá attribution trong .claude/settings.json, install.py chỉ thêm khi dự án chưa đặt attribution hay includeCoAuthoredBy
+- Lý do (tiêu chí chất lượng cuối): Chủ dự án yêu cầu 2026-12-05 áp cho cả dự án đích. Tiêu chí 1: dạng object chạy trên bản cũ, dạng false làm bản cũ bỏ cả settings; không đè khoá của dự án. Tiêu chí 2: guard ai_attribution giữ nguyên làm lớp chặn cuối.
+- Đường lùi: Gỡ khoá attribution khỏi settings.json và _merge_attribution khỏi install.py
+
+### D-735 · 2026-12-05T02:27:15+00:00 · Bảng bậc model theo nhà cung cấp lấy từ đâu để tự nhận diện mà không cho dự án đích nới luật review?
+
+- Phương án: (1) Đọc model-tiers.json của khung lúc chạy, ghim bằng băm nội dung đóng trong mã (xt_tiers.PIN); lệch/thiếu → bảng rỗng (fail-closed) · (2) Sinh dict trong mã từ model-tiers.json bằng lệnh sinh + test khớp · (3) Đọc thẳng JSON không ghim
+- Chọn: Đọc model-tiers.json của khung lúc chạy, ghim bằng băm nội dung đóng trong mã (xt_tiers.PIN); lệch/thiếu → bảng rỗng (fail-closed)
+- Lý do (tiêu chí chất lượng cuối): Chủ dự án chọn 2026-12-05. Tiêu chí 1: băm đóng trong mã cổng giữ hàng rào ADR-0114 (dự án sửa bảng thì lệch băm, bảng rỗng, reviewer không vào được trần, doctor báo). Tiêu chí 3: một nguồn là model-tiers.json; thêm nhà cung cấp chỉ sửa bảng và đặt lại PIN, không sửa dict; xt.py giảm khối dict cứng. Tiêu chí 2: xt.py chạy lẻ vẫn chạy với bảng rỗng.
+- Đường lùi: ADR mới thay ADR-0134: trả hai dict CLAUDE_MODEL_TIERS/CODEX_MODEL_TIERS vào xt.py, gỡ xt_tiers.py và các dòng đăng ký ở install.py, xt_pack.py, xt.yaml

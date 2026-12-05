@@ -5904,9 +5904,9 @@ def _doctor_orchestration(base: Path) -> List[Finding]:
         out.append(
             Finding("orchestration", "warn", msg + "; đổi `model:` thành `inherit` hoặc tầng của khung (LOOP-ORCH-022)")
         )
-    from xt_review_ceiling import doctor_findings as ceiling_findings
+    from xt_review_ceiling import doctor_findings as cf
 
-    return out + _doctor_review_tiers(base) + _doctor_harness_settings(base) + ceiling_findings(Finding, base)
+    return out + _doctor_review_tiers(base) + _doctor_harness_settings(base) + cf(Finding, base, None, MODEL_TABLE.ok)
 
 
 MODEL_TIERS_RELS = (
@@ -5978,12 +5978,12 @@ def _doctor_harness_settings(base: Path) -> List[Finding]:
             )
         model = data.get("model")
         alias = isinstance(model, str) and model.strip().lower() in MODEL_ALIASES_OK
-        if isinstance(model, str) and model.strip() and not alias and model_family(model) not in CLAUDE_MODEL_TIERS:
+        if isinstance(model, str) and model.strip() and not alias and model_family(model) not in MODEL_TABLE.by_alias:
             out.append(
                 Finding(
                     "orchestration",
                     "warn",
-                    f".claude/{name}: `model` ngoài họ của khung ({', '.join(CLAUDE_MODEL_TIERS)}) — bỏ khoá hoặc dùng tầng"
+                    f".claude/{name}: `model` ngoài họ của khung ({', '.join(MODEL_TABLE.by_alias)}) — bỏ khoá hoặc dùng tầng"
                     " của khung (LOOP-HARNESS-032, LOOP-ORCH-019)",
                 )
             )
@@ -10682,7 +10682,7 @@ def _loop_hook_stop(args: argparse.Namespace, base: Path) -> int:
 # Claude: chế độ Auto (AUD-HAR-205; `--permission-mode auto`, docs CLI đọc 2026-11-02) — `-p` không cờ chạy chế độ hỏi,
 # tool cần quyền bị từ chối; không bypassPermissions (bỏ cả bộ phân loại). Cờ tự duyệt của host khác: chưa xác minh.
 LOOP_AGENTS: Dict[str, List[str]] = {
-    "claude": ["claude", "-p", "--permission-mode", "auto"],
+    "claude": ["claude", "-p", "--permission-mode", "auto", "--output-format", "stream-json", "--verbose"],  # T-5264
     "codex": ["codex", "exec"],
     "gemini": ["gemini", "-p"],
     "cursor": ["agent", "-p"],  # không `--force` (cờ tự duyệt, LOOP-STOP-028 — AUD-DOC-232)
@@ -10725,17 +10725,17 @@ def _loop_run(args: argparse.Namespace, base: Path) -> int:
     if agent is None:
         return rc
     seen: Optional[Tuple[Any, ...]] = None
-    stall = 0
+    stall = 0  # T-5264: từ chối quyền của claude (stream-json) vào sổ theo pid; chỉ để giải thích lý do dừng
     for turn in range(1, args.max_turns + 1):
         v = loop_verdict(base)
         if v["verdict"] not in ("continue", "verify"):
             print(f"loop run: dừng — {v['verdict']}: {v.get('reason', '')}")
             return 0 if str(v["verdict"]).startswith("done") else 3
         key = (v["verdict"], v.get("task"), v.get("reason"))
-        stall = stall + 1 if key == seen else 0
-        seen = key
+        seen, stall = key, (stall + 1 if key == seen else 0)
         if stall >= LOOP_RUN_STALL:
             print(f"loop run: {LOOP_RUN_STALL} lượt không tiến triển ở {v.get('task')} — dừng: {v.get('reason', '')}")
+            print(_denials().stall_note(base) or "", end="")
             return 1
         cmd = [*agent, LOOP_RUN_PROMPT.format(task=v.get("task") or "", reason=v.get("reason", ""))]
         print(f"[lượt {turn}] {args.agent} → {v.get('task')}: {v.get('reason', '')}", flush=True)
@@ -10743,11 +10743,11 @@ def _loop_run(args: argparse.Namespace, base: Path) -> int:
             print(shlex.join(cmd))
             return 0
         try:
-            subprocess.run(cmd, cwd=base, timeout=args.timeout, check=False)
-        except (
-            OSError,
-            subprocess.TimeoutExpired,
-        ) as exc:  # agent không chạy được/quá giờ: lượt sau vẫn xét bằng chứng
+            if not (args.agent == "claude" and _denials().run_turn(sys.modules[__name__], cmd, base, args.timeout)):
+                subprocess.run(
+                    cmd, cwd=base, timeout=args.timeout, check=False
+                )  # thiếu xt_denials → stub None → chạy thẳng
+        except (OSError, subprocess.TimeoutExpired) as exc:  # agent không chạy/quá giờ: lượt sau vẫn xét bằng chứng
             print(f"  ⚠ agent: {exc}", file=sys.stderr)
     print(f"loop run: hết {args.max_turns} lượt — chưa xong")
     return 1
@@ -17817,10 +17817,14 @@ def _pr_next_final(d: Dict[str, Any], auto_merge: bool, label: str, act: PrAct, 
     )
 
 
-# LOOP-ORCH-005: khác họ cùng nhà cung cấp so bậc, cùng họ so effort. Họ ngắn cần ranh giới chữ cái
-# để nhận `phi4`, `command_r` và loại `graphic`/`commander` (review #162, #164).
+_TIERS_MOD, _NO_TABLE = types.ModuleType("xt_tiers"), types.SimpleNamespace(by_alias={}, by_id={}, vendor={}, ok=False)
+with contextlib.suppress(OSError):  # xt.py chạy lẻ (thiếu xt_tiers.py) → bảng rỗng, như khi lệch băm ghim (ADR-0134)
+    _exec_source(SCRIPT_DIR / "xt_tiers.py", _TIERS_MOD)
+MODEL_TABLE = getattr(_TIERS_MOD, "load", lambda _dir: _NO_TABLE)(SCRIPT_DIR)  # bậc từ `model-tiers.json`, ghim băm
+# LOOP-ORCH-005: khác họ so bậc, cùng họ so effort; họ ngắn cần ranh giới chữ cái (`phi4`, `command_r`; loại `graphic`)
 MODEL_FAMILY_RE = re.compile(
-    r"opus|sonnet|haiku|fable|mythos|gpt|gemini|gemma|codex|grok|llama|qwen|deepseek|mistral"
+    "|".join((*map(re.escape, MODEL_TABLE.by_alias), "mythos"))
+    + r"|gpt|gemini|gemma|codex|grok|llama|qwen|deepseek|mistral"
     r"|(?<![a-z])(?:kimi|glm|phi|command|nova)(?![a-z])|(?<![a-z0-9])o\d",
     re.I | re.A,  # re.A: `ſonnet`/`claude-opuſ` (Unicode gập hoa/thường ra Latin) không phải tên họ (review #247)
 )
@@ -17839,7 +17843,7 @@ def _model_tail(name: str) -> str:
 
 def model_family(name: str) -> str:
     """Họ model để so năng lực: `claude-opus-5-5`/`Opus 5.5`/`opus` → `opus`; tên lạ → chữ thường bỏ số và dấu."""
-    if (codex_id := name.strip().lower().removeprefix("openai/")) in CODEX_MODEL_TIERS:
+    if (codex_id := name.strip().lower().removeprefix("openai/")) in MODEL_TABLE.by_id:
         return codex_id
     name = _model_tail(name)
     m = MODEL_FAMILY_RE.search(name)
@@ -17851,12 +17855,7 @@ def _names_family(name: str) -> bool:
     return bool(MODEL_FAMILY_RE.search(_model_tail(name)))
 
 
-CODEX_MODEL_TIERS = {"gpt-6-luna": 1, "gpt-6.1-terra": 2, "gpt-6.2-sol": 3, "gpt-6.2-astra": 4}  # ADR-0114
-CLAUDE_MODEL_TIERS = {"haiku": 1, "sonnet": 2, "opus": 3, "fable": 4}
-MODEL_TIER = {**CLAUDE_MODEL_TIERS, **CODEX_MODEL_TIERS}
-MODEL_VENDOR = dict.fromkeys((*CLAUDE_MODEL_TIERS, "mythos"), "anthropic")
-MODEL_VENDOR.update(dict.fromkeys(CODEX_MODEL_TIERS, "openai"))
-MODEL_VENDOR.update(gpt="openai", codex="openai", gemini="google", gemma="google")
+MODEL_TIER, MODEL_VENDOR = {**MODEL_TABLE.by_alias, **MODEL_TABLE.by_id}, MODEL_TABLE.vendor
 
 
 def model_vendor(family: str) -> str:
@@ -17880,7 +17879,7 @@ REVIEW_KEYS = (
 def review_capability_error(
     reviewer: str, author: str, reviewer_effort: Optional[str] = None, author_effort: Optional[str] = None
 ) -> Optional[str]:
-    """Reviewer đủ năng lực không (LOOP-ORCH-005): ở đúng trần opus/high → nhận mọi người viết (ADR-0131, D-732); khác nhà
+    """Reviewer đủ năng lực không (LOOP-ORCH-005): ở trần top-1 high/xhigh → nhận mọi người viết (ADR-0132, D-733); khác nhà
     cung cấp → nhận (như D-045); khác họ cùng nhà cung cấp → cả hai có bậc, bậc reviewer cao hơn (effort không bù bậc);
     cùng họ → khai cả hai effort, effort reviewer cao hơn (D-161). None = nhận."""
     if __import__("xt_review_ceiling").at_ceiling(reviewer, reviewer_effort, MODEL_TIER, model_family):
@@ -17909,7 +17908,7 @@ def review_capability_error(
         return None
     return (
         f"reviewer ({reviewer}, effort {reviewer_effort or '?'}) cùng họ model với người viết ({author}, effort "
-        f"{author_effort or '?'}) — cần reviewer ở trần opus/high (ADR-0131), effort reviewer cao hơn "
+        f"{author_effort or '?'}) — cần reviewer top-1 ở high/xhigh (ADR-0132), effort reviewer cao hơn "
         "(--reviewer-effort > --author-effort) hoặc reviewer bậc cao hơn (LOOP-ORCH-005)"
     )
 
@@ -23074,7 +23073,7 @@ def build_parser() -> argparse.ArgumentParser:
     prv.add_argument(
         "--reviewer-effort",
         choices=EFFORTS,
-        help="effort của reviewer — cùng họ model phải cao hơn --author-effort (trừ opus/high, ADR-0131)",
+        help="effort của reviewer — cùng họ model phải cao hơn --author-effort (trừ top-1 high/xhigh, ADR-0132)",
     )
     prv.add_argument("--author-effort", choices=EFFORTS, help="effort của người viết (so khi cùng họ model, D-161)")
     prv.add_argument(
