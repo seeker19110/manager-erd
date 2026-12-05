@@ -1672,6 +1672,7 @@ class LoopRunTest(TmpRepoCase):
         denial = {"tool_name": "Bash", "tool_input": {"command": "ls /x/dau-vao-rieng"}}
         events = [
             "không phải json",
+            json.dumps([1]),  # JSON hợp lệ nhưng không phải object
             json.dumps({"type": "assistant"}),
             json.dumps({"type": "result", "result": "xong lượt", "permission_denials": [denial, 5]}),
             json.dumps({"type": "result", "permission_denials": "x"}),
