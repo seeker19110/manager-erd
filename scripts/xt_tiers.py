@@ -3,7 +3,7 @@
 Một nguồn cho bậc của mọi nhà cung cấp: thêm nhà cung cấp hay model mới = sửa bảng JSON (vai → bậc → ID), `xt.py` suy
 bậc, họ và nhà cung cấp từ đó, không còn dict khoá cứng trong mã. Hàng rào ADR-0114 giữ nguyên: bảng chỉ có hiệu lực khi
 băm nội dung (`canonical`) khớp `PIN` đóng trong mã cổng, nên dự án đích sửa bảng của mình không nới được luật review.
-Bảng thiếu, hỏng hay lệch băm → `Tiers.ok` là False và mọi bảng rỗng (fail-closed: reviewer không vào được trần, không
+Bảng thiếu, hỏng, lệch băm hay có nhà cung cấp thiếu bậc → `Tiers.ok` là False và mọi bảng rỗng (fail-closed: reviewer không vào được trần, không
 họ nào có bậc). Đổi bảng thì chạy `python3 scripts/xt_tiers.py` lấy băm mới đặt vào `PIN`. Chỉ stdlib."""
 
 from __future__ import annotations
@@ -63,12 +63,26 @@ def table_path(scripts_dir: Path) -> Path:
     return scripts_dir.parent.joinpath(*TABLE_REL)
 
 
+def incomplete(doc: dict[str, Any], entries: list[tuple[str, str, int, str]]) -> list[str]:
+    """Nhà cung cấp không khai đủ mọi bậc của `tiers` (AUD-HAR-728). Bậc đỉnh và `top-1` tính theo từng nhà cung cấp, nên
+    nhà cung cấp thiếu bậc (thêm bậc mới chỉ cho một nhà, bỏ `top` của một nhà) làm model sai bậc thành trần reviewer."""
+    if not entries:  # có mục thì `tiers` là danh sách và `vendors` là dict (`_entries`)
+        return []
+    have: dict[str, set[int]] = {str(name): set() for name in doc["vendors"]}
+    for name, _family, rank, _ident in entries:
+        have[name].add(rank)
+    return [name for name, ranks in have.items() if len(ranks) != len(doc["tiers"])]
+
+
 def build(doc: dict[str, Any]) -> Tiers:
-    """Dựng bảng bậc từ `doc` (không kiểm băm)."""
+    """Dựng bảng bậc từ `doc` (không kiểm băm); nhà cung cấp nào thiếu bậc → `EMPTY` (fail-closed, AUD-HAR-728)."""
     by_alias: dict[str, int] = {}
     by_id: dict[str, int] = {}
     vendor = dict(NAME_VENDORS)
-    for name, family, rank, ident in _entries(doc):
+    entries = _entries(doc)
+    if incomplete(doc, entries):
+        return EMPTY
+    for name, family, rank, ident in entries:
         (by_alias if family != ident else by_id)[family] = rank
         vendor[family] = name
     return Tiers(by_alias, by_id, vendor, True)

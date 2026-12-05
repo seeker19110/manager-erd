@@ -13,6 +13,7 @@ import unittest
 import unittest.mock
 from contextlib import redirect_stdout
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -50,29 +51,87 @@ class TiersTest(unittest.TestCase):
         self.assertEqual(xt.model_vendor("gpt-6.2-sol"), "openai")
         self.assertEqual(xt.model_vendor("gemini"), "google")  # họ nhận bằng tên, không có bậc
 
-    def test_new_vendor_is_recognised_without_touching_code(self):
-        """Thêm nhà cung cấp vào bảng (đúng thang) là đủ: có họ, bậc, nhà cung cấp; reviewer `top-1` của họ vào được trần."""
-        doc = copy.deepcopy(TABLE)
-        doc["vendors"]["acme"] = {
-            "bottom": {"id": "acme-s"},
-            "top-2": {"id": "acme-m"},
-            "top-1": {"alias": "boa", "id": "acme-l"},
-            "top": {"id": "acme-xl"},
-        }
+    def use_table(self, doc: dict[str, Any]) -> xt_tiers.Tiers:
+        """Cho `xt.py` dùng bảng dựng từ `doc` (như khi bảng đó được ghim) cho tới hết test; trả bảng."""
         tiers = xt_tiers.build(doc)
-        self.assertEqual((tiers.by_alias["boa"], tiers.by_id["acme-xl"], tiers.by_id["acme-m"]), (3, 4, 2))
-        self.assertNotIn("acme-l", tiers.by_id)  # mục có bí danh: họ là bí danh, không phải ID
-        self.assertEqual((tiers.vendor["boa"], tiers.vendor["acme-xl"]), ("acme", "acme"))
         merged = {**tiers.by_alias, **tiers.by_id}
+        patch = unittest.mock.patch.multiple(xt, MODEL_TABLE=tiers, MODEL_TIER=merged, MODEL_VENDOR=tiers.vendor)
+        self.enterContext(patch)
+        return tiers
 
-        def family(name: str) -> str | None:
-            return name if name in merged else None
+    @staticmethod
+    def acme(table: dict[str, Any]) -> dict[str, Any]:
+        """`table` thêm nhà cung cấp `acme` chỉ khai ID (không bí danh), đủ bốn bậc."""
+        doc = copy.deepcopy(table)
+        names = ("lite", "mid", "pro", "ultra")
+        doc["vendors"]["acme"] = {tier: {"id": f"acme-1-{n}"} for tier, n in zip(doc["tiers"], names)}
+        return doc
 
-        for effort in ("high", "xhigh"):
-            self.assertTrue(xt_review_ceiling.at_ceiling("boa", effort, merged, family), effort)
-        self.assertFalse(xt_review_ceiling.at_ceiling("boa", "max", merged, family))
-        self.assertFalse(xt_review_ceiling.at_ceiling("acme-xl", "xhigh", merged, family))  # frontier
-        self.assertFalse(xt_review_ceiling.at_ceiling("acme-m", "xhigh", merged, family))  # top-2
+    def test_new_vendor_is_recognised_without_touching_code(self):
+        """AUD-HAR-727: nhà cung cấp mới chỉ khai ID vào được trần qua đường thật của `pr reviewed --clean` (nhận diện họ,
+        năng lực, trần), không sửa mã; tiền tố chỉ nhận đúng tên nhà cung cấp của ID theo bảng."""
+        tiers = self.use_table(self.acme(TABLE))
+        self.assertEqual((tiers.by_id["acme-1-pro"], tiers.vendor["acme-1-ultra"]), (3, "acme"))
+
+        def review(reviewer: str, author: str, effort: str | None = "high", author_effort: str | None = None):
+            ns = unittest.mock.Mock(clean=True, reviewer_model=reviewer, author_model=author)
+            ns.reviewer_effort, ns.author_effort = effort, author_effort
+            record = {"clean": True, "reviewer_model": reviewer, "author_model": author}
+            record.update(reviewer_effort=effort, author_effort=author_effort)
+            return xt._review_models_error(ns), xt._ledger_clean_valid(record)
+
+        for reviewer in ("acme-1-pro", "ACME-1-Pro", "acme/acme-1-pro"):
+            for effort in ("high", "xhigh"):
+                with self.subTest(reviewer=reviewer, effort=effort):
+                    self.assertEqual(review(reviewer, "acme-1-ultra", effort, "max"), (None, True))
+        self.assertEqual(review("acme-1-pro", "claude-fable-5-2"), (None, True))  # trần nhận mọi người viết
+        self.assertIn("không nhận diện", review("openai/acme-1-pro", "acme-1-ultra")[0] or "")  # tiền tố sai nhà
+        self.assertIn("bậc thấp hơn", review("acme-1-mid", "acme-1-pro")[0] or "")  # dưới trần: luật năng lực cũ
+        self.assertEqual(review("acme-1-ultra", "acme-1-pro"), (None, False))  # bậc cao nhất: trần từ chối
+        self.assertFalse(review("acme-1-pro", "acme-1-ultra", "max")[1])  # effort vượt trần: không còn ở trần
+        keys = {"reviewer_model_family": "acme-1-pro", "author_model_family": "acme-1-ultra", "reviewer_effort": "high"}
+        self.assertIsNone(xt.review_family_config_error(keys))  # cấu hình xt.yaml đi cùng đường
+
+    def test_every_vendor_must_declare_every_tier(self):
+        """AUD-HAR-728: thêm bậc chỉ cho một nhà cung cấp, hay bỏ một bậc của nhà khác, làm bảng không hợp lệ (fail-closed):
+        frontier của nhà kia không trượt xuống `top-1` mà vào trần."""
+        extra = copy.deepcopy(TABLE)
+        extra["tiers"].append("ultra")
+        extra["vendors"]["anthropic"]["ultra"] = {"alias": "zenith", "id": "claude-zenith-6"}
+        dropped = copy.deepcopy(TABLE)
+        del dropped["vendors"]["openai"]["top"]
+        empty_vendor = {**copy.deepcopy(TABLE), "vendors": {**TABLE["vendors"], "acme": {}}}
+        for label, doc in (("ultra chỉ anthropic", extra), ("openai bỏ top", dropped), ("nhà rỗng", empty_vendor)):
+            with self.subTest(label):
+                tiers = xt_tiers.build(doc)
+                self.assertIs(tiers, xt_tiers.EMPTY)
+                for model in ("gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra", "fable", "opus"):
+                    self.assertFalse(xt_review_ceiling.at_ceiling(model, "high", tiers, xt.model_family), model)
+        extra["vendors"]["openai"]["ultra"] = {"id": "gpt-7-nova"}
+        self.assertTrue(xt_tiers.build(extra).ok)  # thêm bậc cho mọi nhà: hợp lệ
+        self.assertEqual(xt_tiers.incomplete({}, []), [])
+
+    def test_top_is_per_vendor(self):
+        """AUD-HAR-728: đỉnh và `top-1` tính theo từng nhà cung cấp, kể cả với bảng dựng tay không qua `build`."""
+        tiers = self.use_table(self.acme(TABLE))  # `xt.model_family` nhận `acme-1-*`
+        uneven = xt_tiers.Tiers(  # anthropic thêm bậc thứ năm, openai và acme không: `build` từ chối, ở đây dựng tay
+            {**tiers.by_alias, "zenith": 5}, tiers.by_id, {**tiers.vendor, "zenith": "anthropic"}, True
+        )
+        family = xt.model_family
+        self.assertTrue(xt_review_ceiling.at_ceiling("fable", "high", uneven, family))  # anthropic: top-1 nay là fable
+        self.assertFalse(xt_review_ceiling.at_ceiling("opus", "high", uneven, family))
+        self.assertFalse(xt_review_ceiling.at_ceiling("gpt-6.2-astra", "high", uneven, family))  # openai: vẫn đỉnh
+        self.assertTrue(xt_review_ceiling.is_top_model("gpt-6.2-astra", uneven, family))
+        self.assertTrue(xt_review_ceiling.at_ceiling("gpt-6.2-sol", "high", uneven, family))
+        self.assertTrue(xt_review_ceiling.at_ceiling("acme-1-pro", "high", uneven, family))
+        self.assertIn(
+            "bậc cao nhất", xt_review_ceiling.reviewer_ceiling_error(self.clean("gpt-6.2-astra"), uneven, family)
+        )
+        self.assertIsNone(xt_review_ceiling.reviewer_ceiling_error(self.clean("gpt-6.2-sol"), uneven, family))
+
+    @staticmethod
+    def clean(model: str) -> unittest.mock.Mock:
+        return unittest.mock.Mock(clean=True, reviewer_effort="high", reviewer_model=model)
 
     def test_digest_ignores_prose_and_prices_but_not_tiers(self):
         doc = copy.deepcopy(TABLE)
@@ -128,13 +187,13 @@ class TiersTest(unittest.TestCase):
     def test_empty_table_rejects_clean_reviews_instead_of_crashing(self):
         """Bảng rỗng (fail-closed): không có bậc thì không biết trần — `at_ceiling` False, review sạch bị từ chối có lý do,
         `--blocking`/`--inconclusive` vẫn qua; trước đây `max()` của bảng rỗng ném ValueError."""
-        family = xt_tiers.EMPTY.by_alias.get
-        self.assertFalse(xt_review_ceiling.at_ceiling("opus", "high", {}, family))
-        clean = unittest.mock.Mock(clean=True, reviewer_effort="high", reviewer_model="gpt-5")
-        err = xt_review_ceiling.reviewer_ceiling_error(clean, {}, family)
+        family, empty = xt.model_family, xt_tiers.EMPTY
+        self.assertFalse(xt_review_ceiling.at_ceiling("opus", "high", empty, family))
+        clean = self.clean("gpt-5")
+        err = xt_review_ceiling.reviewer_ceiling_error(clean, empty, family)
         self.assertIn("ADR-0134", err or "")
         clean.clean = False
-        self.assertIsNone(xt_review_ceiling.reviewer_ceiling_error(clean, {}, family))
+        self.assertIsNone(xt_review_ceiling.reviewer_ceiling_error(clean, empty, family))
 
     def test_xt_runs_alone_with_an_empty_table(self):
         """`xt.py` chép riêng (thiếu `xt_tiers.py` và bảng) vẫn chạy: bảng rỗng, không văng lỗi (fail-closed)."""

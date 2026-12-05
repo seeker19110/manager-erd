@@ -30,11 +30,20 @@ def config_error(keys: Mapping[str, str]) -> Optional[str]:
     return None
 
 
-def reviewer_ceiling_error(
-    args: Any, tiers: Mapping[str, int], family: Callable[[str], Optional[str]]
-) -> Optional[str]:
+def ranks(table: Any) -> tuple[Dict[str, int], Dict[str, int]]:
+    """(bậc của họ, bậc đỉnh của nhà cung cấp của họ) từ bảng `xt_tiers.Tiers` (`by_alias`, `by_id`, `vendor`). Đỉnh tính
+    theo **từng nhà cung cấp**, không lấy max chung của bảng (AUD-HAR-728): thêm bậc cho một nhà không đẩy model của nhà
+    khác lên trần; `xt_tiers.build` còn buộc mọi nhà khai đủ bậc."""
+    tiers: Dict[str, int] = {**table.by_alias, **table.by_id}
+    best: Dict[str, int] = {}
+    for fam, rank in tiers.items():
+        best[table.vendor.get(fam, fam)] = max(best.get(table.vendor.get(fam, fam), 0), rank)
+    return tiers, {fam: best[table.vendor.get(fam, fam)] for fam in tiers}
+
+
+def reviewer_ceiling_error(args: Any, table: Any, family: Callable[[str], Optional[str]]) -> Optional[str]:
     """Lỗi khi review **sạch** vượt trần ADR-0110; None = nhận. Gọi sau khi `args` đã điền model/effort từ cấu hình.
-    `--blocking`/`--inconclusive` không mở merge nên không bị chặn ở đây."""
+    `table` là bảng bậc `xt_tiers.Tiers`. `--blocking`/`--inconclusive` không mở merge nên không bị chặn ở đây."""
     if not getattr(args, "clean", False):
         return None
     if over_ceiling(args.reviewer_effort):
@@ -43,36 +52,34 @@ def reviewer_ceiling_error(
             f"effort {EFFORT_CEILING} hoặc thấp hơn; kết luận không chắc thì `pr reviewed --inconclusive`"
         )
     model = args.reviewer_model or ""
-    if (
-        not tiers
-    ):  # bảng bậc rỗng (ADR-0134): không xác nhận được reviewer có ở bậc cao nhất hay không → từ chối, fail-closed
-        return "bảng bậc model rỗng (thiếu, hỏng hoặc lệch băm ghim — ADR-0134): không kiểm được trần reviewer; `pr reviewed --inconclusive` hoặc cài lại khung"
-    if model == "tier:top" or is_top_model(model, tiers, family):
+    if not ranks(table)[0]:  # bảng bậc rỗng (ADR-0134): không xác nhận được reviewer có ở bậc cao nhất → từ chối
+        return "bảng bậc model rỗng (thiếu, hỏng, lệch băm ghim hoặc thiếu bậc — ADR-0134): không kiểm được trần reviewer; `pr reviewed --inconclusive` hoặc cài lại khung"
+    if model == "tier:top" or is_top_model(model, table, family):
         return f"reviewer '{model}' ở bậc cao nhất — ADR-0110 (D-623) không dùng bậc cao nhất cho reviewer"
     return None
 
 
-def at_ceiling(
-    model: Optional[str], effort: Optional[str], tiers: Mapping[str, int], family: Callable[[str], Optional[str]]
-) -> bool:
-    """Reviewer ở trần — model đúng bậc ngay dưới frontier của bảng (`top-1`: Opus, `gpt-6.2-sol`, mọi nhà cung cấp có
-    bậc cùng thang), effort `high` hoặc `xhigh`, không phải bậc cao nhất — thì review sạch hợp lệ với mọi người viết
-    (ADR-0131, ADR-0132). Khai thấp hơn hay vượt trần không vào đây: luật năng lực cũ và `reviewer_ceiling_error` áp."""
-    if not tiers:  # bảng rỗng (ADR-0134): không biết đâu là trần → không reviewer nào vào được
-        return False
+def at_ceiling(model: Optional[str], effort: Optional[str], table: Any, family: Callable[[str], Optional[str]]) -> bool:
+    """Reviewer ở trần — model đúng bậc ngay dưới đỉnh **của nhà cung cấp của nó** (`top-1`: Opus, `gpt-6.2-sol`, mọi nhà
+    cung cấp trong bảng, AUD-HAR-728), effort `high` hoặc `xhigh`, không phải bậc cao nhất — thì review sạch hợp lệ với mọi
+    người viết (ADR-0131, ADR-0132). Bảng rỗng (ADR-0134) không có trần. Khai thấp hơn hay vượt trần không vào đây: luật
+    năng lực cũ và `reviewer_ceiling_error` áp."""
+    tiers, tops = ranks(table)
     name = model or ""
-    top1 = max(tiers.values()) - 1
-    return effort in REVIEW_EFFORTS and tiers.get(family(name) or "") == top1 and not is_top_model(name, tiers, family)
+    fam = family(name) or ""
+    at_top1 = fam in tiers and tiers[fam] == tops[fam] - 1
+    return effort in REVIEW_EFFORTS and at_top1 and not is_top_model(name, table, family)
 
 
-def is_top_model(model: str, tiers: Mapping[str, int], family: Callable[[str], Optional[str]]) -> bool:
-    """Model thuộc bậc cao nhất của bảng: họ nhận diện được ở bậc cao nhất, hoặc tên chứa nguyên ID của một model ở bậc
-    đó (biến thể do người khai tự ghi như `gpt-6.2-astra-preview`, tiền tố nhà cung cấp, hậu tố ngày; AUD-HAR-604).
-    Thiên về từ chối: tên lạ chứa ID bậc cao nhất cũng bị coi là bậc cao nhất — chỉ chặn thêm reviewer, không mở thêm."""
-    top = max(tiers.values())
+def is_top_model(model: str, table: Any, family: Callable[[str], Optional[str]]) -> bool:
+    """Model ở bậc đỉnh của nhà cung cấp của nó: họ nhận diện được ở bậc đó, hoặc tên chứa nguyên ID của một model ở đỉnh
+    của nhà cung cấp nào đó (biến thể do người khai tự ghi như `gpt-6.2-astra-preview`, tiền tố nhà cung cấp, hậu tố ngày;
+    AUD-HAR-604). Thiên về từ chối: tên lạ chứa ID bậc đỉnh cũng bị coi là bậc cao nhất — chỉ chặn thêm reviewer."""
+    tiers, tops = ranks(table)
     tail = _squash(model.rsplit("/", 1)[-1])
-    marks = {m for k, v in tiers.items() if v == top for m in (_squash(k), _signature(k))}
-    return tiers.get(family(model) or "", 0) == top or any(m in tail for m in marks)
+    marks = {m for k, v in tiers.items() if v == tops[k] for m in (_squash(k), _signature(k))}
+    fam = family(model) or ""
+    return (fam in tiers and tiers[fam] == tops[fam]) or any(m in tail for m in marks)
 
 
 def _squash(name: str) -> str:

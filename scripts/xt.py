@@ -17645,7 +17645,7 @@ def _ledger_clean_valid(r: Dict[str, Any]) -> bool:
     from xt_review_ceiling import reviewer_ceiling_error
 
     ns = argparse.Namespace(clean=True, **vals)
-    return _review_models_error(ns) is None and reviewer_ceiling_error(ns, MODEL_TIER, model_family) is None
+    return _review_models_error(ns) is None and reviewer_ceiling_error(ns, MODEL_TABLE, model_family) is None
 
 
 def _republish_cmd(n: object, r: Dict[str, Any]) -> str:
@@ -17822,8 +17822,7 @@ _TIERS_MOD, _NO_TABLE = types.ModuleType("xt_tiers"), types.SimpleNamespace(by_a
 with contextlib.suppress(OSError):  # xt.py chạy lẻ (thiếu xt_tiers.py) → bảng rỗng, như khi lệch băm ghim (ADR-0134)
     _exec_source(SCRIPT_DIR / "xt_tiers.py", _TIERS_MOD)
 MODEL_TABLE = getattr(_TIERS_MOD, "load", lambda _dir: _NO_TABLE)(SCRIPT_DIR)  # bậc từ `model-tiers.json`, ghim băm
-# LOOP-ORCH-005: khác họ so bậc, cùng họ so effort; họ ngắn cần ranh giới chữ cái (`phi4`, `command_r`; loại `graphic`)
-MODEL_FAMILY_RE = re.compile(
+MODEL_FAMILY_RE = re.compile(  # LOOP-ORCH-005; họ ngắn cần ranh giới chữ cái (`phi4`, `command_r`; loại `graphic`)
     "|".join((*map(re.escape, MODEL_TABLE.by_alias), "mythos"))
     + r"|gpt|gemini|gemma|codex|grok|llama|qwen|deepseek|mistral"
     r"|(?<![a-z])(?:kimi|glm|phi|command|nova)(?![a-z])|(?<![a-z0-9])o\d",
@@ -17844,16 +17843,17 @@ def _model_tail(name: str) -> str:
 
 def model_family(name: str) -> str:
     """Họ model để so năng lực: `claude-opus-5-5`/`Opus 5.5`/`opus` → `opus`; tên lạ → chữ thường bỏ số và dấu."""
-    if (codex_id := name.strip().lower().removeprefix("openai/")) in MODEL_TABLE.by_id:
-        return codex_id
+    head, _, ident = name.strip().lower().rpartition("/")  # tiền tố chỉ là nhà cung cấp của ID theo bảng (AUD-HAR-727)
+    if ident in MODEL_TABLE.by_id and head in ("", MODEL_TABLE.vendor[ident]):
+        return ident
     name = _model_tail(name)
     m = MODEL_FAMILY_RE.search(name)
     return m.group(0).lower() if m else re.sub(r"[^a-z]+", "", name.lower())
 
 
 def _names_family(name: str) -> bool:
-    """Đoạn cuối tên có lộ họ model không — cùng đoạn mà `model_family` so, không thì `haiku/reviewer` lọt (review #249)."""
-    return bool(MODEL_FAMILY_RE.search(_model_tail(name)))
+    """Đoạn cuối tên lộ họ model (ID ở bảng bậc cũng là họ, AUD-HAR-727) — không thì `haiku/reviewer` lọt (review #249)."""
+    return bool(MODEL_FAMILY_RE.search(_model_tail(name))) or model_family(name) in MODEL_TABLE.by_id
 
 
 MODEL_TIER, MODEL_VENDOR = {**MODEL_TABLE.by_alias, **MODEL_TABLE.by_id}, MODEL_TABLE.vendor
@@ -17883,7 +17883,7 @@ def review_capability_error(
     """Reviewer đủ năng lực không (LOOP-ORCH-005): ở trần top-1 high/xhigh → nhận mọi người viết (ADR-0132, D-733); khác nhà
     cung cấp → nhận (như D-045); khác họ cùng nhà cung cấp → cả hai có bậc, bậc reviewer cao hơn (effort không bù bậc);
     cùng họ → khai cả hai effort, effort reviewer cao hơn (D-161). None = nhận."""
-    if __import__("xt_review_ceiling").at_ceiling(reviewer, reviewer_effort, MODEL_TIER, model_family):
+    if __import__("xt_review_ceiling").at_ceiling(reviewer, reviewer_effort, MODEL_TABLE, model_family):
         return None
     fr, fa = model_family(reviewer), model_family(author)
     if fr != fa:
@@ -18393,7 +18393,7 @@ def _pr_reviewed_key(args: argparse.Namespace, base: Path) -> Optional[str]:
     from xt_review_ceiling import reviewer_ceiling_error
 
     err = _review_models_error(args, {k: v for k, v in _xt_keys(base).items() if k in REVIEW_KEYS})
-    if err := err or reviewer_ceiling_error(args, MODEL_TIER, model_family):
+    if err := err or reviewer_ceiling_error(args, MODEL_TABLE, model_family):
         print(f"✗ {err}", file=sys.stderr)
         return None
     if (key := _pr_key(args.pr)) is None:
