@@ -3215,9 +3215,9 @@ class PrNextCliTest(unittest.TestCase):
         for reviewer, author, author_effort, expected in (
             ("gpt-6.2-sol", "gpt-6.1-terra", "high", 0),  # bậc trước effort
             ("openai/GPT-6.2-SOL", "gpt-6.2-sol", "medium", 0),
-            ("gpt-6.2-sol", "gpt-6.2-sol", "high", 2),
-            ("gpt-6.2-sol", "gpt-6.2-astra", "medium", 2),
-            ("gpt-6.2-sol", "gpt-6.2-other", "medium", 2),
+            ("gpt-6.2-sol", "gpt-6.2-sol", "high", 0),  # ADR-0132 (D-733): Sol/high là trần, nhận mọi người viết
+            ("gpt-6.2-sol", "gpt-6.2-astra", "medium", 0),
+            ("gpt-6.2-sol", "gpt-6.2-other", "medium", 0),
             ("ollama_chat/gpt-6.2-sol", "gpt-6.1-terra", "medium", 2),
             ("gpt4all/gpt-6.2-sol", "gpt-6.1-terra", "medium", 2),
         ):
@@ -3232,6 +3232,10 @@ class PrNextCliTest(unittest.TestCase):
                 author_effort,
             )
             self.assertEqual(rc, expected, (reviewer, author, author_effort, err))
+        low = ("--reviewer-effort", "medium", "--author-effort", "medium")  # dưới trần: luật năng lực cũ vẫn áp
+        self.assertEqual(run("--reviewer-model", "gpt-6.2-sol", "--author-model", "gpt-6.2-sol", *low)[0], 2)
+        xhi = ("--reviewer-effort", "xhigh", "--author-effort", "max")  # xhigh cũng là trần hợp lệ
+        self.assertEqual(run("--reviewer-model", "gpt-6.2-sol", "--author-model", "gpt-6.2-astra", *xhi)[0], 0)
         cross = (("gpt-5", "claude-opus-5-5"), ("claude-haiku-4-5", "gpt-5"), ("mythos", "gpt-5"), ("gemma-3", "o3"))
         for rv, au in cross:  # khác nhà cung cấp: máy không xếp hạng được → nhận
             self.assertEqual(run("--reviewer-model", rv, "--author-model", au)[0], 0, (rv, au))
@@ -4601,7 +4605,11 @@ class StewardFollowupTest(unittest.TestCase):
         for extra, want, text in (
             ("reviewer_effort: high\nauthor_effort: medium\n", 0, ""),
             ("reviewer_effort: turbo\n", 1, "reviewer_effort 'turbo'"),
-            ("reviewer_effort: max\nauthor_effort: high\n", 1, "vượt trần 'high'"),  # AUD-HAR-611: khớp `pr reviewed`
+            (
+                "reviewer_effort: max\nauthor_effort: high\n",
+                1,
+                "vượt trần 'xhigh'",
+            ),  # AUD-HAR-611: khớp `pr reviewed`; trần nâng lên xhigh (ADR-0132)
         ):
             (base / "xt.yaml").write_text(cfg + extra, encoding="utf-8")
             with unittest.mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(base)}):

@@ -689,6 +689,15 @@ def _relative_hooks(ours: dict[str, Any]) -> dict[str, Any]:
     return copy
 
 
+def _merge_attribution(ours: dict[str, Any], theirs: dict[str, Any]) -> list[str]:
+    """`attribution` của khung (không ghi công AI vào commit/PR, khớp `LOOP-HARNESS-027`) chỉ thêm khi dự án chưa tự đặt
+    `attribution` hay khoá cũ `includeCoAuthoredBy`; đã có thì giữ nguyên. Trả `["attribution"]` khi đã thêm."""
+    if "attribution" not in ours or "attribution" in theirs or "includeCoAuthoredBy" in theirs:
+        return []
+    theirs["attribution"] = ours["attribution"]
+    return ["attribution"]
+
+
 def settings_changes(
     ours: dict[str, Any], theirs: dict[str, Any], prov: dict[str, list[str]], own: bool = False
 ) -> dict[str, Any]:
@@ -698,10 +707,20 @@ def settings_changes(
     relative = own and not _absolute_form(ours, theirs)
     added, synced = _merge_hook_events(_relative_hooks(ours) if relative else ours, theirs)
     perms = dict.fromkeys(NO_PERMISSION_CHANGES, []) if own else merge_permissions(ours, theirs, prov)
+    attr = _merge_attribution(ours, theirs)
     total = (
-        len(added) + len(synced) + sum(len(perms[k]) for k in ("allow_add", "deny_add", "ask_remove", "deny_remove"))
+        len(added)
+        + len(synced)
+        + len(attr)
+        + sum(len(perms[k]) for k in ("allow_add", "deny_add", "ask_remove", "deny_remove"))
     )
-    rep = {"permissions": perms, "hooks_added": added, "hooks_matcher_updated": synced, "changes": total}
+    rep = {
+        "permissions": perms,
+        "hooks_added": added,
+        "hooks_matcher_updated": synced,
+        "attribution_added": attr,
+        "changes": total,
+    }
     return {**rep, "hook_form": "relative" if relative else "absolute"} if own else rep
 
 
@@ -967,6 +986,7 @@ def install_framework(xt_dir: Path, label: str | None, repo: object = None) -> s
         "xt_merge_queue.py",
         "xt_merge_actor.py",
         "xt_review_ceiling.py",
+        "xt_tiers.py",
         "xt_slice.py",
         "xt_worker.py",
         "xt_compact.py",

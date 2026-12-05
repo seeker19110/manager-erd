@@ -1,5 +1,6 @@
-"""Trần reviewer của ADR-0110 (T-5071): effort không quá `high`, không dùng model bậc cao nhất. Chỉ stdlib; `xt.py` gọi vào
-đây để không tăng dòng. Dấu review cũ ở effort `max` không bị đọc lại ở đây (lịch sử giữ nguyên)."""
+"""Trần reviewer của ADR-0110 (T-5071) theo ADR-0132: effort không quá `xhigh`, không dùng model bậc cao nhất (frontier);
+reviewer chuẩn là model bậc ngay dưới frontier của từng nhà cung cấp (Opus, `gpt-6.2-sol`) ở effort `high` hoặc `xhigh`.
+Chỉ stdlib; `xt.py` gọi vào đây để không tăng dòng. Dấu review cũ ở effort `max` không bị đọc lại ở đây."""
 
 from __future__ import annotations
 
@@ -11,7 +12,8 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Mapping, Optional
 
 EFFORT_ORDER = ("low", "medium", "high", "xhigh", "max")
-EFFORT_CEILING = "high"
+EFFORT_CEILING = "xhigh"  # ADR-0132 (D-733) nâng từ `high` của ADR-0110
+REVIEW_EFFORTS = ("high", "xhigh")  # effort của reviewer ở trần: cả hai đều hợp lệ
 ENV_KEY = "CLAUDE_CODE_EFFORT_LEVEL"
 
 
@@ -46,17 +48,15 @@ def reviewer_ceiling_error(
     return None
 
 
-CEILING_FAMILY = "opus"
-
-
 def at_ceiling(
     model: Optional[str], effort: Optional[str], tiers: Mapping[str, int], family: Callable[[str], Optional[str]]
 ) -> bool:
-    """Reviewer ở đúng trần cố định của bảng tuyến — họ `opus`, effort `high`, không phải bậc cao nhất — thì review sạch
-    hợp lệ với mọi người viết (ADR-0131, D-732). Khai thấp hơn hay vượt trần không vào đây: luật năng lực cũ và
-    `reviewer_ceiling_error` vẫn áp."""
+    """Reviewer ở trần — model đúng bậc ngay dưới frontier của bảng (`top-1`: Opus, `gpt-6.2-sol`, mọi nhà cung cấp có
+    bậc cùng thang), effort `high` hoặc `xhigh`, không phải bậc cao nhất — thì review sạch hợp lệ với mọi người viết
+    (ADR-0131, ADR-0132). Khai thấp hơn hay vượt trần không vào đây: luật năng lực cũ và `reviewer_ceiling_error` áp."""
     name = model or ""
-    return effort == EFFORT_CEILING and family(name) == CEILING_FAMILY and not is_top_model(name, tiers, family)
+    top1 = max(tiers.values()) - 1
+    return effort in REVIEW_EFFORTS and tiers.get(family(name) or "") == top1 and not is_top_model(name, tiers, family)
 
 
 def is_top_model(model: str, tiers: Mapping[str, int], family: Callable[[str], Optional[str]]) -> bool:
@@ -93,11 +93,17 @@ def _settings_env(base: Path, name: str) -> Dict[str, Any]:
     return env if isinstance(env, dict) else {}
 
 
-def doctor_findings(finding: Callable[..., Any], base: Path, environ: Optional[Mapping[str, str]] = None) -> List[Any]:
+def doctor_findings(
+    finding: Callable[..., Any], base: Path, environ: Optional[Mapping[str, str]] = None, tiers_ok: bool = True
+) -> List[Any]:
     """Cảnh báo khi `CLAUDE_CODE_EFFORT_LEVEL` (môi trường hoặc `env` của settings dự án) vượt trần: biến này đè
-    frontmatter `effort: high` của hai vai reviewer. Fail-open: không đọc được thì bỏ qua."""
+    frontmatter `effort: high` của hai vai reviewer; và khi bảng bậc `xt.py` nạp rỗng (`tiers_ok` False, ADR-0134).
+    Fail-open: không đọc được thì bỏ qua."""
     environ = os.environ if environ is None else environ
     out = []
+    if not tiers_ok:  # ADR-0134: bảng rỗng thì không reviewer nào vào được trần
+        msg = "model-tiers.json thiếu, hỏng hoặc lệch băm ghim — bảng bậc model rỗng, reviewer không vào được trần"
+        out.append(finding("orchestration", "warn", msg + " (ADR-0134, ADR-0114): cập nhật khung rồi `install.py`"))
     for where, value in (
         ("môi trường", environ.get(ENV_KEY)),
         *((f".claude/{n} env", _settings_env(base, n).get(ENV_KEY)) for n in SETTINGS_FILES),

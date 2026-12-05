@@ -1,6 +1,7 @@
 # ADR-0131: Reviewer ở đúng trần opus/high nhận review sạch với mọi người viết
 
-- **Trạng thái:** Đã chấp nhận ngày 2026-12-05 (D-732; T-5278).
+- **Trạng thái:** Đã chấp nhận ngày 2026-12-05 (D-732; T-5278). Mở rộng bởi [ADR-0132](0132-reviewer-top-minus-one-all-vendors.md)
+  (D-733): trần là `top-1` của mọi nhà cung cấp ở `high`/`xhigh`, không chỉ `opus`/`high`.
 - **Thay một phần:** [ADR-0110](0110-reviewer-effort-ceiling-and-routing.md) — hàng thứ ba của bảng tuyến (§Quyết định 2)
   và phương án "Nới luật reviewer cao hơn người viết cho cùng họ: loại" (§Phương án đã xét). [ADR-0044](0044-reviewer-higher-capability.md)
   — luật "reviewer cao hơn người viết" không còn áp khi reviewer ở trần. Phần còn lại của hai ADR giữ nguyên.

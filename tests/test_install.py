@@ -1864,7 +1864,9 @@ class InstallPlanTest(unittest.TestCase):
                 items.append(f'      {{ {head}"hooks": [{hs}] }}')
             lines.append(f"    {json.dumps(event)}: [\n" + ",\n".join(items) + "\n    ]")
         perms = json.dumps(ours.get("permissions", {}), indent=2).replace("\n", "\n  ")
-        text = '{\n  "permissions": ' + perms + ',\n  "hooks": {\n' + ",\n".join(lines) + "\n  }\n}\n"
+        attribution = json.dumps(ours["attribution"])  # dự án đã có khoá này nên gộp không thêm dòng nào
+        text = f'{{\n  "permissions": {perms},\n  "attribution": {attribution},\n  "hooks": {{\n' + ",\n".join(lines)
+        text += "\n  }\n}\n"
         self.assertEqual(json.loads(text)["hooks"]["PreToolUse"][0]["hooks"][0].get("timeout", 600), 600)
         self.settings.parent.mkdir(parents=True)
         self.settings.write_text(text, encoding="utf-8")
@@ -1875,6 +1877,22 @@ class InstallPlanTest(unittest.TestCase):
         self.assertEqual(len(changed), 1, changed)
         self.assertIn(f'"timeout": {guard["timeout"]}', changed[0][1])
         self.assertTrue(changed[0][1].lstrip().startswith("{ "))
+
+    def test_attribution_added_only_when_project_has_none(self):
+        """ADR-0132: `attribution` của khung (không ghi công AI) chỉ thêm khi dự án chưa đặt `attribution` hay
+        `includeCoAuthoredBy`; khoá của dự án giữ nguyên."""
+        ours = {"attribution": {"commit": "", "pr": "", "sessionUrl": False}}
+        theirs: dict = {}
+        self.assertEqual(install._merge_attribution(ours, theirs), ["attribution"])
+        self.assertEqual(theirs["attribution"], ours["attribution"])
+        for own_key in ({"attribution": {"commit": "x"}}, {"includeCoAuthoredBy": True}):
+            mine = dict(own_key)
+            self.assertEqual(install._merge_attribution(ours, mine), [], own_key)
+            self.assertEqual(mine, own_key)
+        self.assertEqual(install._merge_attribution({}, {}), [])  # khung không có khoá → không thêm
+        rep = install.settings_changes(ours, {}, {})
+        self.assertEqual(rep["attribution_added"], ["attribution"])
+        self.assertGreaterEqual(rep["changes"], 1)
 
     def test_settings_text_crlf_and_fallback(self):
         # AUD-HAR-309: nút dựng lại theo kiểu xuống dòng của file; json_preserving lỗi/ra sai → json.dumps như trước.
