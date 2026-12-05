@@ -23074,7 +23074,7 @@ def build_parser() -> argparse.ArgumentParser:
     prv.add_argument(
         "--reviewer-effort",
         choices=EFFORTS,
-        help="effort của reviewer — cùng họ model thì phải cao hơn --author-effort",
+        help="effort của reviewer — cùng họ model phải cao hơn --author-effort (trừ opus/high, ADR-0131)",
     )
     prv.add_argument("--author-effort", choices=EFFORTS, help="effort của người viết (so khi cùng họ model, D-161)")
     prv.add_argument(
