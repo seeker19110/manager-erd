@@ -1989,3 +1989,10 @@
 - Chọn: Bỏ bước gộp, chỉ cài mới nhận danh sách
 - Lý do (tiêu chí chất lượng cuối): Tiêu chí 1: rà độc lập chỉ ra bước gộp không bao giờ thu hẹp quyền, chỉ nới (dự án chỉ có luật domain nhận thêm 14 host, dự án có WebFetch trần bị rộng thêm danh sách mạng của sandbox), và manifest cũ có ghi allow nên lý do ở D-737 sai. Bỏ bước gộp là phương án chặt hơn và ít mã hơn.
 - Đường lùi: Khôi phục _framework_allow và merge_permissions của PR này, thêm test; hoặc làm việc gỡ WebFetch trần theo manifest.
+
+### D-739 · 2026-12-05T14:55:45+00:00 · ADR L4 (T-5252): L4 độc lập với merge_hard_exceptions hay phụ thuộc, và lên/hạ mức thế nào?
+
+- Phương án: (1) L4 chỉ thêm quyền thăng cấp canary tự động ở deploy; không đổi quyền merge; canary_* vào HARD_GATED_KEYS; lên mức do chủ khai, hạ mức tự động theo số đo · (2) L4 kéo theo nới merge_hard_exceptions (làn kiến trúc tự động) · (3) L4 tự lên mức khi đủ số đo
+- Chọn: L4 chỉ thêm quyền thăng cấp canary tự động ở deploy; không đổi quyền merge; canary_* vào HARD_GATED_KEYS; lên mức do chủ khai, hạ mức tự động theo số đo
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 (đúng và an toàn): quyền nới chỉ ở một chỗ (thăng cấp canary), có cổng SLO và kill switch; không nới merge; hạ mức tự động nhưng nâng mức do người khai nên một lỗi đo không tự cấp thêm quyền; tiêu chí 2: hạ về L3 là lùi hoàn toàn
+- Đường lùi: Đặt merge_autonomy: L3 trong xt.yaml; ADR mới thay ADR-0136
