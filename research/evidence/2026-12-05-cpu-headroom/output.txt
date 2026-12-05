@@ -1,0 +1,55 @@
+== E1-E3: việc vào lần lượt, mỗi việc đo rồi lấy floor(0.7 * free) ==
+việc 1 đo trước khi chạy           util=0.00 busy=0.00 free=4.00 grant=2 load1=0.64 free_by_load=3.36 psi10=0.0
+việc 2 đo trước khi chạy           util=0.50 busy=2.00 free=2.00 grant=1 load1=0.74 free_by_load=3.26 psi10=0.0
+việc 3 đo trước khi chạy           util=0.75 busy=3.00 free=1.00 grant=0 load1=0.74 free_by_load=3.26 psi10=0.0
+việc 3: grant=0 -> chờ
+sau cùng (tải của các việc đã nhận) util=0.76 busy=3.02 free=0.98 grant=0 load1=0.93 free_by_load=3.07 psi10=0.0
+== E5: độ trễ sau khi tải dừng ==
+t=+0s sau khi dừng                 util=0.00 busy=0.00 free=4.00 grant=2 load1=0.93 free_by_load=3.07 psi10=0.0
+t=+5s sau khi dừng                 util=0.00 busy=0.00 free=4.00 grant=2 load1=0.85 free_by_load=3.15 psi10=0.0
+t=+15s sau khi dừng                util=0.01 busy=0.02 free=3.98 grant=2 load1=0.72 free_by_load=3.28 psi10=0.0
+== E4: hai việc đo cùng lúc (không khoá) ==
+việc A                             util=0.00 busy=0.00 free=4.00 grant=2 load1=0.72 free_by_load=3.28 psi10=0.0
+việc B                             util=0.00 busy=0.00 free=4.00 grant=2 load1=0.72 free_by_load=3.28 psi10=0.0
+sau khi cả hai chạy                util=1.00 busy=4.00 free=0.00 grant=0 load1=0.98 free_by_load=3.02 psi10=0.18
+n=4 uid=0
+nền=none    (0 tiến trình đốt CPU): việc tương tác nhận 0.97 nhân; trễ thức dậy tệ nhất 2.3 ms
+nền=nice0   (8 tiến trình đốt CPU): việc tương tác nhận 0.42 nhân; trễ thức dậy tệ nhất 3.9 ms
+nền=nice19  (8 tiến trình đốt CPU): việc tương tác nhận 0.98 nhân; trễ thức dậy tệ nhất 6.1 ms
+nền=batch   (8 tiến trình đốt CPU): việc tương tác nhận 1.00 nhân; trễ thức dậy tệ nhất 3.9 ms
+nền=idle    (8 tiến trình đốt CPU): việc tương tác nhận 0.95 nhân; trễ thức dậy tệ nhất 4.8 ms
+== user thường (uid 65534) tự hạ ưu tiên ==
+nice 10 OK
+SCHED_BATCH OK
+SCHED_IDLE OK
+nice -5 (tăng lại) LỖI Operation not permitted
+
+C: đo bận=0.03 đã nhận chỗ=0 -> cấp 2
+B: đo bận=0.01 đã nhận chỗ=2 -> cấp 1
+A: đo bận=0.01 đã nhận chỗ=3 -> cấp 0
+sổ sau khi ba việc thoát (chưa dọn): {"pid": 30239, "start": "1299129", "cores": 2} | {"pid": 30238, "start": "1299129", "cores": 1}
+D: đo bận=0.01 đã nhận chỗ=0 -> cấp 2
+n= 4 A nguyên văn               cấp=[2, 1] còn=1 (25 %)
+n= 4 B tối thiểu 2              cấp=[2] còn=2 (50 %)
+n= 4 C trần n/3 + tối thiểu 2   cấp=[2] còn=2 (50 %)
+n= 4 D sàn máy 30 %             cấp=[2] còn=2 (50 %)
+n= 6 A nguyên văn               cấp=[4, 1] còn=1 (16 %)
+n= 6 B tối thiểu 2              cấp=[4] còn=2 (33 %)
+n= 6 C trần n/3 + tối thiểu 2   cấp=[2, 2] còn=2 (33 %)
+n= 6 D sàn máy 30 %             cấp=[4] còn=2 (33 %)
+n= 8 A nguyên văn               cấp=[5, 2] còn=1 (12 %)
+n= 8 B tối thiểu 2              cấp=[5, 2] còn=1 (12 %)
+n= 8 C trần n/3 + tối thiểu 2   cấp=[3, 3] còn=2 (25 %)
+n= 8 D sàn máy 30 %             cấp=[5] còn=3 (37 %)
+n=14 A nguyên văn               cấp=[9, 3, 1] còn=1 (7 %)
+n=14 B tối thiểu 2              cấp=[9, 3] còn=2 (14 %)
+n=14 C trần n/3 + tối thiểu 2   cấp=[5, 5, 2] còn=2 (14 %)
+n=14 D sàn máy 30 %             cấp=[9] còn=5 (35 %)
+n=20 A nguyên văn               cấp=[14, 4, 1] còn=1 (5 %)
+n=20 B tối thiểu 2              cấp=[14, 4] còn=2 (10 %)
+n=20 C trần n/3 + tối thiểu 2   cấp=[7, 7, 4] còn=2 (10 %)
+n=20 D sàn máy 30 %             cấp=[14] còn=6 (30 %)
+n=32 A nguyên văn               cấp=[22, 7, 2] còn=1 (3 %)
+n=32 B tối thiểu 2              cấp=[22, 7, 2] còn=1 (3 %)
+n=32 C trần n/3 + tối thiểu 2   cấp=[11, 11, 7, 2] còn=1 (3 %)
+n=32 D sàn máy 30 %             cấp=[22] còn=10 (31 %)
