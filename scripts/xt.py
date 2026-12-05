@@ -10682,7 +10682,7 @@ def _loop_hook_stop(args: argparse.Namespace, base: Path) -> int:
 # Claude: chế độ Auto (AUD-HAR-205; `--permission-mode auto`, docs CLI đọc 2026-11-02) — `-p` không cờ chạy chế độ hỏi,
 # tool cần quyền bị từ chối; không bypassPermissions (bỏ cả bộ phân loại). Cờ tự duyệt của host khác: chưa xác minh.
 LOOP_AGENTS: Dict[str, List[str]] = {
-    "claude": ["claude", "-p", "--permission-mode", "auto"],
+    "claude": ["claude", "-p", "--permission-mode", "auto", "--output-format", "stream-json", "--verbose"],  # T-5264
     "codex": ["codex", "exec"],
     "gemini": ["gemini", "-p"],
     "cursor": ["agent", "-p"],  # không `--force` (cờ tự duyệt, LOOP-STOP-028 — AUD-DOC-232)
@@ -10725,17 +10725,17 @@ def _loop_run(args: argparse.Namespace, base: Path) -> int:
     if agent is None:
         return rc
     seen: Optional[Tuple[Any, ...]] = None
-    stall = 0
+    stall = 0  # T-5264: từ chối quyền của claude (stream-json) vào sổ theo pid; chỉ để giải thích lý do dừng
     for turn in range(1, args.max_turns + 1):
         v = loop_verdict(base)
         if v["verdict"] not in ("continue", "verify"):
             print(f"loop run: dừng — {v['verdict']}: {v.get('reason', '')}")
             return 0 if str(v["verdict"]).startswith("done") else 3
         key = (v["verdict"], v.get("task"), v.get("reason"))
-        stall = stall + 1 if key == seen else 0
-        seen = key
+        seen, stall = key, (stall + 1 if key == seen else 0)
         if stall >= LOOP_RUN_STALL:
             print(f"loop run: {LOOP_RUN_STALL} lượt không tiến triển ở {v.get('task')} — dừng: {v.get('reason', '')}")
+            print(_denials().stall_note(base) or "", end="")
             return 1
         cmd = [*agent, LOOP_RUN_PROMPT.format(task=v.get("task") or "", reason=v.get("reason", ""))]
         print(f"[lượt {turn}] {args.agent} → {v.get('task')}: {v.get('reason', '')}", flush=True)
@@ -10743,11 +10743,11 @@ def _loop_run(args: argparse.Namespace, base: Path) -> int:
             print(shlex.join(cmd))
             return 0
         try:
-            subprocess.run(cmd, cwd=base, timeout=args.timeout, check=False)
-        except (
-            OSError,
-            subprocess.TimeoutExpired,
-        ) as exc:  # agent không chạy được/quá giờ: lượt sau vẫn xét bằng chứng
+            if args.agent == "claude":
+                _denials().run_turn(sys.modules[__name__], cmd, base, args.timeout)
+            else:
+                subprocess.run(cmd, cwd=base, timeout=args.timeout, check=False)
+        except (OSError, subprocess.TimeoutExpired) as exc:  # agent không chạy/quá giờ: lượt sau vẫn xét bằng chứng
             print(f"  ⚠ agent: {exc}", file=sys.stderr)
     print(f"loop run: hết {args.max_turns} lượt — chưa xong")
     return 1

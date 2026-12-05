@@ -24,6 +24,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import xt
+import xt_denials
 from test_xt_cli import TmpRepoCase, run_main
 
 PLAN = "- [ ] `T-001` in thư mục chạy Gate — Gate: `pwd`\n- [ ] `T-002` việc sau — Gate: `true`\n"
@@ -1659,9 +1660,32 @@ class LoopRunTest(TmpRepoCase):
         self.assertEqual(rc, 0)
         cmd = shlex.split(out.splitlines()[-1])
         self.assertEqual(cmd[:4], ["claude", "-p", "--permission-mode", "auto"])
-        self.assertIn("loop record --task T-001", cmd[4])
+        self.assertEqual(cmd[4:7], ["--output-format", "stream-json", "--verbose"])  # T-5264
+        self.assertIn("loop record --task T-001", cmd[7])
         for bad in ("--dangerously-skip-permissions", "bypassPermissions", "--bare"):
             self.assertNotIn(bad, cmd)
+
+    def test_claude_denials_recorded_and_explained_on_stall(self) -> None:
+        """T-5264: `claude` ở stream-json — `permission_denials` của lượt vào sổ từ chối, lý do in khi dừng vì không tiến
+        triển; dòng rác, mục không phải object không làm hỏng."""
+        self.assertEqual(run_main("loop", "init")[0], 0)
+        denial = {"tool_name": "Bash", "tool_input": {"command": "ls /x/dau-vao-rieng"}}
+        events = [
+            "không phải json",
+            json.dumps({"type": "assistant"}),
+            json.dumps({"type": "result", "result": "xong lượt", "permission_denials": [denial, 5]}),
+            json.dumps({"type": "result", "permission_denials": "x"}),
+        ]
+        agent = self.tmp / "fake_claude.py"
+        agent.write_text("for line in %r:\n    print(line)\n" % events, encoding="utf-8")
+        with unittest.mock.patch.dict(xt.LOOP_AGENTS, {"claude": [sys.executable, str(agent)]}):
+            rc, out, _ = run_main("loop", "run", "--agent", "claude")
+        self.assertEqual(rc, 1)
+        self.assertIn("xong lượt", out)
+        self.assertIn("đã từ chối 3 lần (Bash)", out)
+        ledger = xt_denials.read(Path(os.environ["CLAUDE_PROJECT_DIR"]))
+        self.assertEqual(len(ledger), 3)
+        self.assertNotIn("dau-vao-rieng", json.dumps(ledger))  # chỉ siêu dữ liệu, không lưu đối số
 
     def test_agent_args_passed_before_prompt(self) -> None:
         """AUD-HAR-205 phần còn (D-318): host khác Claude không có cờ quyền đã xác minh — người chạy truyền cờ của mình qua

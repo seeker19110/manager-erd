@@ -7,8 +7,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import shlex
+import subprocess
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -177,3 +179,60 @@ def stop_reminder(base: Path, session: str = "") -> str:
         f" ⚠ bộ phân loại Auto đã từ chối {n} lần trong phiên này — bị chặn là kết luận (LOOP-STOP-025): không thử biến "
         f"thể, `loop defer`/`loop block`; {risk}."
     )
+
+
+def _events(text: str) -> list[Doc]:
+    """Các dòng JSON-object của đầu ra stream-json; dòng hỏng/không phải object bị bỏ qua."""
+    out = []
+    for line in text.splitlines():
+        try:
+            ev = json.loads(line)
+        except (ValueError, RecursionError):
+            continue
+        if isinstance(ev, dict):
+            out.append(ev)
+    return out
+
+
+def stream_denials(text: str) -> list[Doc]:
+    """Từ chối quyền trong đầu ra stream-json của `claude -p` (T-5264): sự kiện `result` có `permission_denials`. Chỉ để
+    giải thích lý do dừng, không quyết tiến triển."""
+    found: list[Doc] = []
+    for ev in _events(text):
+        items = ev.get("permission_denials") if ev.get("type") == "result" else None
+        if isinstance(items, list):
+            found.extend(d for d in items if isinstance(d, dict))
+    return found
+
+
+def stream_result(text: str) -> str:
+    """Lời kết của agent (`result` của sự kiện `result` cuối); không có → rỗng."""
+    out = ""
+    for ev in _events(text):
+        if ev.get("type") == "result" and isinstance(ev.get("result"), str):
+            out = str(ev["result"])
+    return out
+
+
+def _run_tag() -> str:
+    """Nhãn phiên của một lần `loop run` (theo pid): các từ chối của lần chạy này gom dưới nhãn đó trong sổ."""
+    return f"loop-run-{os.getpid()}"
+
+
+def stall_note(base: Path) -> str:
+    """Dòng (có xuống dòng) giải thích khi `loop run` dừng vì không tiến triển mà agent bị từ chối quyền; không có → rỗng."""
+    rows = [r for r in read(base) if r.get("session") == _run_tag()]
+    if not rows:
+        return ""
+    names = ", ".join(sorted({str(r.get("tool", "?")) for r in rows}))
+    return f"  ⚠ bộ phân loại/quyền đã từ chối {len(rows)} lần ({names}) — bị chặn là kết luận (LOOP-STOP-025)\n"
+
+
+def run_turn(core: ModuleType, cmd: list[str], base: Path, timeout: float | None) -> None:
+    """Một lượt `claude -p` ở stream-json: in lời kết, ghi mỗi từ chối vào sổ dưới nhãn của lần chạy."""
+    proc = subprocess.run(
+        cmd, cwd=base, timeout=timeout, check=False, stdout=subprocess.PIPE, text=True, errors="replace"
+    )
+    print(stream_result(proc.stdout), flush=True)
+    for d in stream_denials(proc.stdout):
+        record(core, base, json.dumps({**d, "reason": "permission_denials (loop run)", "session_id": _run_tag()}))
