@@ -1975,3 +1975,17 @@
 - Chọn: Hạ mặc định đợt song song 4 xuống 3, giữ nguyên quy tắc worktree, files không giao và hàng merge theo số PR; CPU do hệ điều hành chia (ADR-0126)
 - Lý do (tiêu chí chất lượng cuối): Tiêu chí 1: cách ít bề mặt nhất không đổi luật merge; tranh chấp file đã chặn bởi files đôi một không giao và hàng merge theo số PR. Tiêu chí 2: ADR-0126 đã gỡ điều phối CPU theo yêu cầu chủ dự án nên không khôi phục; khoá flock có nguy cơ làm gate chạy trong hook commit chờ quá hạn, chưa có số đo. Tiêu chí 3: đổi một hằng số kèm test.
 - Đường lùi: Đặt lại WAVE_MAX_DEFAULT = 4 và các chữ mặc định 4; ADR mới thay ADR-0135
+
+### D-737 · 2026-12-05T09:34:12+00:00 · install.py gộp luật WebFetch(domain:…) của khung vào dự án đích khi nào?
+
+- Phương án: (1) Luôn gộp vào mọi dự án đích · (2) Chỉ gộp khi dự án đã có luật WebFetch (trần hay domain)
+- Chọn: Chỉ gộp khi dự án đã có luật WebFetch (trần hay domain)
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1 (đúng và an toàn, cách hiểu chặt hơn): trước đây WebFetch trần của khung không được gộp sang dự án đã cài, nên gộp domain vô điều kiện sẽ nới quyền tải web cho dự án chưa từng cho; cài mới vẫn nhận danh sách của khung.
+- Đường lùi: Đổi _framework_allow trong scripts/install.py về không kiểm project; cập nhật test và CHANGELOG.
+
+### D-738 · 2026-12-05T10:01:01+00:00 · Sau rà #1066, install.py có gộp luật WebFetch(domain:…) vào dự án đã cài không (thay D-737)?
+
+- Phương án: (1) Giữ gộp khi dự án đã có WebFetch (D-737) · (2) Bỏ bước gộp, chỉ cài mới nhận danh sách
+- Chọn: Bỏ bước gộp, chỉ cài mới nhận danh sách
+- Lý do (tiêu chí chất lượng cuối): Tiêu chí 1: rà độc lập chỉ ra bước gộp không bao giờ thu hẹp quyền, chỉ nới (dự án chỉ có luật domain nhận thêm 14 host, dự án có WebFetch trần bị rộng thêm danh sách mạng của sandbox), và manifest cũ có ghi allow nên lý do ở D-737 sai. Bỏ bước gộp là phương án chặt hơn và ít mã hơn.
+- Đường lùi: Khôi phục _framework_allow và merge_permissions của PR này, thêm test; hoặc làm việc gỡ WebFetch trần theo manifest.
