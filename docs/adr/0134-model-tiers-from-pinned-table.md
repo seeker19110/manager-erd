@@ -25,7 +25,8 @@ nới được luật review.
    tính) bằng `xt_tiers.PIN` đóng trong mã. Đổi bảng thì đặt lại `PIN` bằng `python3 scripts/xt_tiers.py`; test
    `test_pin_matches_the_framework_table` đỏ khi quên.
 3. Fail-closed: bảng thiếu, hỏng hay lệch băm → các bảng rỗng (`Tiers.ok` False), chỉ còn `NAME_VENDORS` (họ nhận ra bằng tên
-   như `gpt`, `gemini` để biết nhà cung cấp). Không reviewer nào vào được trần, không họ nào có bậc; `doctor` cảnh báo.
+   như `gpt`, `gemini` để biết nhà cung cấp). Không reviewer nào vào được trần, không họ nào có bậc; `doctor` cảnh báo. Review **sạch** bị từ chối có lý do
+   (không kiểm được trần nên không nhận), kể cả khác nhà cung cấp; `--blocking`/`--inconclusive` vẫn chạy (rà #1058).
 4. `xt.py` chạy lẻ (thiếu `xt_tiers.py`) vẫn chạy với bảng rỗng. Module nạp bằng `_exec_source` (đọc mã nguồn, không pyc).
 5. Nhà cung cấp chưa có bậc xác minh (Google, xAI, Cursor, Copilot, OpenCode) **không** được thêm vào bảng: không có bậc thì
    reviewer của họ không vào trần (theo ADR-0114). Muốn thêm: tra nguồn chính thức, ghi ngày ở `model-tiers.json`, đặt lại `PIN`.

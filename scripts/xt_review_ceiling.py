@@ -43,6 +43,10 @@ def reviewer_ceiling_error(
             f"effort {EFFORT_CEILING} hoặc thấp hơn; kết luận không chắc thì `pr reviewed --inconclusive`"
         )
     model = args.reviewer_model or ""
+    if (
+        not tiers
+    ):  # bảng bậc rỗng (ADR-0134): không xác nhận được reviewer có ở bậc cao nhất hay không → từ chối, fail-closed
+        return "bảng bậc model rỗng (thiếu, hỏng hoặc lệch băm ghim — ADR-0134): không kiểm được trần reviewer; `pr reviewed --inconclusive` hoặc cài lại khung"
     if model == "tier:top" or is_top_model(model, tiers, family):
         return f"reviewer '{model}' ở bậc cao nhất — ADR-0110 (D-623) không dùng bậc cao nhất cho reviewer"
     return None
@@ -54,6 +58,8 @@ def at_ceiling(
     """Reviewer ở trần — model đúng bậc ngay dưới frontier của bảng (`top-1`: Opus, `gpt-6.2-sol`, mọi nhà cung cấp có
     bậc cùng thang), effort `high` hoặc `xhigh`, không phải bậc cao nhất — thì review sạch hợp lệ với mọi người viết
     (ADR-0131, ADR-0132). Khai thấp hơn hay vượt trần không vào đây: luật năng lực cũ và `reviewer_ceiling_error` áp."""
+    if not tiers:  # bảng rỗng (ADR-0134): không biết đâu là trần → không reviewer nào vào được
+        return False
     name = model or ""
     top1 = max(tiers.values()) - 1
     return effort in REVIEW_EFFORTS and tiers.get(family(name) or "") == top1 and not is_top_model(name, tiers, family)

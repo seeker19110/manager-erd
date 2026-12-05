@@ -78,9 +78,9 @@ def load(scripts_dir: Path, pin: str = PIN) -> Tiers:
     """Bảng bậc của khung cạnh `scripts_dir`; thiếu, hỏng hay băm khác `pin` → `EMPTY` (fail-closed)."""
     try:
         doc = json.loads(table_path(scripts_dir).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        return build(doc) if isinstance(doc, dict) and digest(doc) == pin else EMPTY
+    except (OSError, ValueError, TypeError, RecursionError):  # JSON hợp lệ nhưng sai hình (mục `tiers` không băm được…)
         return EMPTY
-    return build(doc) if isinstance(doc, dict) and digest(doc) == pin else EMPTY
 
 
 def main() -> int:

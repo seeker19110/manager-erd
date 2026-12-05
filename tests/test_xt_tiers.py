@@ -95,6 +95,8 @@ class TiersTest(unittest.TestCase):
             ("lệch băm", self.install_table(tampered)),
             ("không phải JSON", self.install_table("không phải JSON")),
             ("không phải object", self.install_table("[]")),
+            ("bậc không băm được", self.install_table({"tiers": [["top"]], "vendors": {"anthropic": {}}})),
+            ("lồng quá sâu", self.install_table("[" * 100000)),
             ("thiếu bảng", self.install_table(TABLE, name="khac.json")),
         ):
             with self.subTest(label):
@@ -122,6 +124,17 @@ class TiersTest(unittest.TestCase):
             [sys.executable, "-I", str(ROOT / "scripts" / "xt_tiers.py")], capture_output=True, text=True
         )
         self.assertEqual((run.returncode, run.stdout.strip()), (0, xt_tiers.PIN))
+
+    def test_empty_table_rejects_clean_reviews_instead_of_crashing(self):
+        """Bảng rỗng (fail-closed): không có bậc thì không biết trần — `at_ceiling` False, review sạch bị từ chối có lý do,
+        `--blocking`/`--inconclusive` vẫn qua; trước đây `max()` của bảng rỗng ném ValueError."""
+        family = xt_tiers.EMPTY.by_alias.get
+        self.assertFalse(xt_review_ceiling.at_ceiling("opus", "high", {}, family))
+        clean = unittest.mock.Mock(clean=True, reviewer_effort="high", reviewer_model="gpt-5")
+        err = xt_review_ceiling.reviewer_ceiling_error(clean, {}, family)
+        self.assertIn("ADR-0134", err or "")
+        clean.clean = False
+        self.assertIsNone(xt_review_ceiling.reviewer_ceiling_error(clean, {}, family))
 
     def test_xt_runs_alone_with_an_empty_table(self):
         """`xt.py` chép riêng (thiếu `xt_tiers.py` và bảng) vẫn chạy: bảng rỗng, không văng lỗi (fail-closed)."""

@@ -228,11 +228,13 @@ def stall_note(base: Path) -> str:
     return f"  ⚠ bộ phân loại/quyền đã từ chối {len(rows)} lần ({names}) — bị chặn là kết luận (LOOP-STOP-025)\n"
 
 
-def run_turn(core: ModuleType, cmd: list[str], base: Path, timeout: float | None) -> None:
-    """Một lượt `claude -p` ở stream-json: in lời kết, ghi mỗi từ chối vào sổ dưới nhãn của lần chạy."""
+def run_turn(core: ModuleType, cmd: list[str], base: Path, timeout: float | None) -> bool:
+    """Một lượt `claude -p` ở stream-json: in lời kết, ghi mỗi từ chối vào sổ dưới nhãn của lần chạy. Trả True để nơi
+    gọi biết lượt đã chạy (stub khi thiếu module trả None → nơi gọi tự chạy agent)."""
     proc = subprocess.run(
         cmd, cwd=base, timeout=timeout, check=False, stdout=subprocess.PIPE, text=True, errors="replace"
     )
     print(stream_result(proc.stdout), flush=True)
     for d in stream_denials(proc.stdout):
         record(core, base, json.dumps({**d, "reason": "permission_denials (loop run)", "session_id": _run_tag()}))
+    return True

@@ -1688,6 +1688,19 @@ class LoopRunTest(TmpRepoCase):
         self.assertEqual(len(ledger), 3)
         self.assertNotIn("dau-vao-rieng", json.dumps(ledger))  # chỉ siêu dữ liệu, không lưu đối số
 
+    def test_claude_agent_still_runs_when_xt_denials_is_missing(self) -> None:
+        """Thiếu `xt_denials.py` thì chỉ mất sổ từ chối, agent vẫn chạy (trước đây stub no-op nuốt luôn bước chạy)."""
+        self.assertEqual(run_main("loop", "init")[0], 0)
+        marker = self.tmp / "da-chay"
+        agent = self.tmp / "fake_claude.py"
+        agent.write_text("import pathlib\npathlib.Path(%r).write_text('x')\n" % str(marker), encoding="utf-8")
+        with (
+            unittest.mock.patch.dict(xt.LOOP_AGENTS, {"claude": [sys.executable, str(agent)]}),
+            unittest.mock.patch.dict(sys.modules, {"xt_denials": None}),
+        ):
+            run_main("loop", "run", "--agent", "claude", "--max-turns", "1")
+        self.assertTrue(marker.is_file())
+
     def test_agent_args_passed_before_prompt(self) -> None:
         """AUD-HAR-205 phần còn (D-318): host khác Claude không có cờ quyền đã xác minh — người chạy truyền cờ của mình qua
         `--agent-args` (tách theo shell), đặt sau lệnh của bảng, trước prompt; bảng lệnh không tự thêm cờ tự duyệt."""

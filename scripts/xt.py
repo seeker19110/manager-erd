@@ -10743,10 +10743,10 @@ def _loop_run(args: argparse.Namespace, base: Path) -> int:
             print(shlex.join(cmd))
             return 0
         try:
-            if args.agent == "claude":
-                _denials().run_turn(sys.modules[__name__], cmd, base, args.timeout)
-            else:
-                subprocess.run(cmd, cwd=base, timeout=args.timeout, check=False)
+            if not (args.agent == "claude" and _denials().run_turn(sys.modules[__name__], cmd, base, args.timeout)):
+                subprocess.run(
+                    cmd, cwd=base, timeout=args.timeout, check=False
+                )  # thiếu xt_denials → stub None → chạy thẳng
         except (OSError, subprocess.TimeoutExpired) as exc:  # agent không chạy/quá giờ: lượt sau vẫn xét bằng chứng
             print(f"  ⚠ agent: {exc}", file=sys.stderr)
     print(f"loop run: hết {args.max_turns} lượt — chưa xong")
