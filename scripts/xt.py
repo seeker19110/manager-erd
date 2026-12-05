@@ -17811,10 +17811,10 @@ def _pr_next_final(d: Dict[str, Any], auto_merge: bool, label: str, act: PrAct, 
     _sibling_imports()
     from xt_merge_intent import watch_selector
 
-    selector = shlex.quote(watch_selector(d))
-    return act(
-        "wait", f"{label} — chờ: {'; '.join(d.get('reasons', []))}", f"chạy nền xt.py merge-watch --pr {selector}"
-    )
+    do = (
+        d.get("ready_do") or f"chạy nền xt.py merge-watch --pr {shlex.quote(watch_selector(d))}"
+    )  # `ready_do`: xt_merge_queue
+    return act("wait", f"{label} — chờ: {'; '.join(d.get('reasons', []))}", do)
 
 
 _TIERS_MOD, _NO_TABLE = types.ModuleType("xt_tiers"), types.SimpleNamespace(by_alias={}, by_id={}, vendor={}, ok=False)
