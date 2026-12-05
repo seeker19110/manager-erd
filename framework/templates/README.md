@@ -1,7 +1,7 @@
 ---
 title: Mẫu tài liệu
 kind: index
-updated: 2026-12-02
+updated: 2026-12-05
 ---
 
 # Mẫu tài liệu

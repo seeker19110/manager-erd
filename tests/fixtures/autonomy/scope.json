@@ -1265,6 +1265,12 @@
     "AUD-HAR-727",
     "AUD-HAR-728"
    ]
+  },
+  {
+   "reason": "Review #1063: đường tới RUNBOOK-AUTO-MODE.md trong chữ cảnh báo `doctor` nhóm auto-mode ở dự án đích, không phải quyết định guard/PR/CI mà corpus mô phỏng; ca hồi quy: python3 -m unittest tests.test_xt_automode tests.test_doctor.",
+   "ids": [
+    "AUD-HAR-735"
+   ]
   }
  ]
 }
