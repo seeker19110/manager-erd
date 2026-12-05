@@ -3,8 +3,8 @@
 Một nguồn cho bậc của mọi nhà cung cấp: thêm nhà cung cấp hay model mới = sửa bảng JSON (vai → bậc → ID), `xt.py` suy
 bậc, họ và nhà cung cấp từ đó, không còn dict khoá cứng trong mã. Hàng rào ADR-0114 giữ nguyên: bảng chỉ có hiệu lực khi
 băm nội dung (`canonical`) khớp `PIN` đóng trong mã cổng, nên dự án đích sửa bảng của mình không nới được luật review.
-Bảng thiếu, hỏng, lệch băm hay có nhà cung cấp thiếu bậc → `Tiers.ok` là False và mọi bảng rỗng (fail-closed: reviewer không vào được trần, không
-họ nào có bậc). Đổi bảng thì chạy `python3 scripts/xt_tiers.py` lấy băm mới đặt vào `PIN`. Chỉ stdlib."""
+Bảng thiếu, hỏng, lệch băm, có nhà cung cấp thiếu bậc, họ trùng giữa các nhà hay không có mục hợp lệ nào → `Tiers.ok`
+là False và mọi bảng rỗng (fail-closed: reviewer không vào được trần, không họ nào có bậc). Đổi bảng thì chạy `python3 scripts/xt_tiers.py` lấy băm mới đặt vào `PIN`. Chỉ stdlib."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ class Tiers(NamedTuple):
     by_alias: dict[str, int]  # họ khai bằng bí danh (`opus`) → bậc (1 = nhẹ nhất)
     by_id: dict[str, int]  # họ khai bằng ID đầy đủ (`gpt-6.2-sol`) → bậc
     vendor: dict[str, str]  # họ → nhà cung cấp
-    ok: bool  # False: bảng thiếu/hỏng/lệch băm — các bảng trên rỗng
+    ok: bool  # False: bảng thiếu/hỏng/lệch băm, nhà thiếu bậc, họ trùng hay không mục hợp lệ — các bảng trên rỗng
 
 
 # Họ nhận ra bằng tên nhưng không có bậc trong bảng: chỉ để biết nhà cung cấp (khác nhà cung cấp → nhận, D-045).
@@ -77,12 +77,13 @@ def incomplete(doc: dict[str, Any], entries: list[tuple[str, str, int, str]]) ->
 
 
 def build(doc: dict[str, Any]) -> Tiers:
-    """Dựng bảng bậc từ `doc` (không kiểm băm); nhà cung cấp nào thiếu bậc → `EMPTY` (fail-closed, AUD-HAR-728)."""
+    """Dựng bảng bậc từ `doc` (không kiểm băm); không mục hợp lệ nào (AUD-HAR-741), nhà cung cấp thiếu bậc hay họ trùng
+    (AUD-HAR-728) → `EMPTY` (fail-closed)."""
     by_alias: dict[str, int] = {}
     by_id: dict[str, int] = {}
     vendor = dict(NAME_VENDORS)
     entries = _entries(doc)
-    if incomplete(doc, entries):
+    if not entries or incomplete(doc, entries):
         return EMPTY
     for name, family, rank, ident in entries:
         (by_alias if family != ident else by_id)[family] = rank

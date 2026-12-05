@@ -53,7 +53,7 @@ def reviewer_ceiling_error(args: Any, table: Any, family: Callable[[str], Option
         )
     model = args.reviewer_model or ""
     if not ranks(table)[0]:  # bảng bậc rỗng (ADR-0134): không xác nhận được reviewer có ở bậc cao nhất → từ chối
-        return "bảng bậc model rỗng (thiếu, hỏng, lệch băm ghim hoặc thiếu bậc — ADR-0134): không kiểm được trần reviewer; `pr reviewed --inconclusive` hoặc cài lại khung"
+        return "bảng bậc model rỗng (thiếu, hỏng, lệch băm ghim, thiếu bậc, họ trùng hoặc không mục hợp lệ — ADR-0134): không kiểm được trần reviewer; `pr reviewed --inconclusive` hoặc cài lại khung"
     if model == "tier:top" or is_top_model(model, table, family):
         return f"reviewer '{model}' ở bậc cao nhất — ADR-0110 (D-623) không dùng bậc cao nhất cho reviewer"
     return None
@@ -77,7 +77,7 @@ def is_top_model(model: str, table: Any, family: Callable[[str], Optional[str]])
     AUD-HAR-604). Thiên về từ chối: tên lạ chứa ID bậc đỉnh cũng bị coi là bậc cao nhất — chỉ chặn thêm reviewer."""
     tiers, tops = ranks(table)
     tail = _squash(model.rsplit("/", 1)[-1])
-    marks = {m for k, v in tiers.items() if v == tops[k] for m in (_squash(k), _signature(k))}
+    marks = {m for k, v in tiers.items() if v == tops[k] for m in (_squash(k), _signature(k))} - {""}  # AUD-HAR-740
     fam = family(model) or ""
     return (fam in tiers and tiers[fam] == tops[fam]) or any(m in tail for m in marks)
 
@@ -90,7 +90,7 @@ def _squash(name: str) -> str:
 
 def _signature(model_id: str) -> str:
     """Đoạn chữ cuối (≥ 4 chữ cái) của ID model — `astra` của `gpt-6.2-astra` — để tên viết tắt (`GPT Astra`,
-    `astra-gpt-6.2`) vẫn bị nhận; ID một từ như `fable` thì chính nó. Rỗng nếu không có đoạn chữ đủ dài."""
+    `astra-gpt-6.2`) vẫn bị nhận; ID một từ như `fable` thì chính nó. Rỗng nếu không có đoạn chữ đủ dài (`is_top_model` bỏ dấu rỗng, AUD-HAR-740)."""
     runs = [r for r in re.findall(r"[a-z]+", unicodedata.normalize("NFKC", model_id).lower()) if len(r) >= 4]
     return runs[-1] if runs else ""
 
@@ -115,7 +115,10 @@ def doctor_findings(
     environ = os.environ if environ is None else environ
     out = []
     if not tiers_ok:  # ADR-0134: bảng rỗng thì không reviewer nào vào được trần
-        msg = "model-tiers.json thiếu, hỏng hoặc lệch băm ghim — bảng bậc model rỗng, reviewer không vào được trần"
+        msg = (
+            "model-tiers.json thiếu, hỏng, lệch băm ghim, có nhà thiếu bậc, họ trùng giữa các nhà hoặc không có mục hợp lệ"
+            " — bảng bậc model rỗng, reviewer không vào được trần"
+        )
         out.append(finding("orchestration", "warn", msg + " (ADR-0134, ADR-0114): cập nhật khung rồi `install.py`"))
     for where, value in (
         ("môi trường", environ.get(ENV_KEY)),

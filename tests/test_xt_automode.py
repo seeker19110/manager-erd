@@ -4,9 +4,11 @@ module; `tests/test_doctor.py` chạy bản cài trong thư mục tạm)."""
 from __future__ import annotations
 
 import json
+import os
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -53,7 +55,18 @@ class DoctorTest(unittest.TestCase):
         self.assertEqual({f.code for f in found}, {"auto-mode"})
         self.assertIn(".claude/settings.json có autoMode, permissions.defaultMode: auto", found[0].msg)
         self.assertIn(".claude/settings.local.json có", found[1].msg)
-        self.assertIn(xt_automode.GUIDE, found[0].msg)
+        self.assertIn(f".xtemplates/framework/{xt_automode.GUIDE}", found[0].msg)
+
+    def test_guide_link_follows_where_the_framework_lives(self):
+        """AUD-HAR-735: dự án đích → `.xtemplates/framework/…` (hoặc `XT_FRAMEWORK_LINK`); repo khung → `framework/…`."""
+        doc = {".claude/settings.json": json.dumps({"autoMode": {}})}
+        with unittest.mock.patch.dict(os.environ, {"XT_FRAMEWORK_LINK": "vendor/xt/framework"}):
+            self.assertIn(f" vendor/xt/framework/{xt_automode.GUIDE}", self.run_doctor(doc)[0].msg)
+        with unittest.mock.patch.dict(os.environ):
+            os.environ.pop("XT_FRAMEWORK_LINK", None)
+            self.assertIn(f" .xtemplates/framework/{xt_automode.GUIDE}", self.run_doctor(doc)[0].msg)
+            repo = {**doc, f"framework/{xt_automode.GUIDE}": "# hướng dẫn"}
+            self.assertIn(f" framework/{xt_automode.GUIDE}", self.run_doctor(repo)[0].msg)
 
 
 if __name__ == "__main__":

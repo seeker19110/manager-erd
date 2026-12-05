@@ -229,6 +229,45 @@ class TiersTest(unittest.TestCase):
         found = xt_review_ceiling.doctor_findings(finding, base, {}, False)
         self.assertEqual([f[1] for f in found], ["warn"])
         self.assertIn("ADR-0134", found[0][2])
+        for cause in ("thiếu bậc", "họ trùng", "không có mục hợp lệ"):  # AUD-HAR-739: đủ các lý do bảng rỗng
+            self.assertIn(cause, found[0][2])
+        self.assertIn("họ trùng", xt_review_ceiling.reviewer_ceiling_error(self.clean("opus"), xt_tiers.EMPTY, str))
+
+    def test_vendors_without_valid_entries_fail_closed(self):
+        """AUD-HAR-741: bảng có `vendors` nhưng không mục nào hợp lệ không được `ok` với bảng rỗng — `doctor` phải báo."""
+        for doc in ({"tiers": TABLE["tiers"], "vendors": {"x": {}}}, {"tiers": TABLE["tiers"], "vendors": {}}, {}):
+            with self.subTest(doc=doc):
+                tiers = xt_tiers.build(doc)
+                self.assertIs(tiers, xt_tiers.EMPTY)
+                self.assertFalse(tiers.ok)
+
+    def test_fallback_family_never_yields_a_table_id(self):
+        """AUD-HAR-738: ID chỉ gồm chữ cái không lọt luật tiền tố qua nhánh dự phòng (bỏ số và dấu) của `model_family`."""
+        doc = copy.deepcopy(TABLE)
+        doc["vendors"]["acme"] = {t: {"id": f"acme{n}"} for t, n in zip(doc["tiers"], ("lite", "mid", "pro", "ultra"))}
+        self.use_table(doc)
+        for name in ("acmepro", "ACMEPRO", "acme/acmepro"):
+            self.assertEqual(xt.model_family(name), "acmepro", name)
+        for name in ("openai/acmepro", "evil/acmepro", "a-c-m-e-p-r-o", "acme-pro"):
+            with self.subTest(name=name):
+                self.assertNotIn(xt.model_family(name), xt.MODEL_TABLE.by_id)
+                ns = unittest.mock.Mock(clean=True, reviewer_model=name, author_model="acmeultra")
+                ns.reviewer_effort, ns.author_effort = "high", None
+                self.assertIn("không nhận diện", xt._review_models_error(ns) or "")
+        self.assertEqual((xt.model_family("Claude Opus 5.5"), xt.model_family("llama3")), ("opus", "llama"))
+        self.assertEqual(xt.model_family("mystery-7"), "mystery")  # tên lạ ngoài bảng: dự phòng như cũ
+
+    def test_short_top_id_does_not_make_every_model_frontier(self):
+        """AUD-HAR-740: ID đỉnh không có đoạn chữ ≥ 4 (`zz-9`) không được làm mọi reviewer thành bậc cao nhất."""
+        doc = copy.deepcopy(TABLE)
+        doc["vendors"]["zz"] = {t: {"id": f"zz-{n}"} for t, n in zip(doc["tiers"], (1, 3, 5, 9))}
+        tiers = self.use_table(doc)
+        family = xt.model_family
+        self.assertTrue(xt_review_ceiling.is_top_model("zz-9", tiers, family))
+        self.assertTrue(xt_review_ceiling.is_top_model("vendor/ZZ 9", tiers, family))  # biến thể tự ghi vẫn bị nhận
+        for model in ("gpt-6.2-sol", "opus", "zz-5"):
+            self.assertFalse(xt_review_ceiling.is_top_model(model, tiers, family), model)
+        self.assertTrue(xt_review_ceiling.at_ceiling("zz-5", "high", tiers, family))
 
 
 if __name__ == "__main__":

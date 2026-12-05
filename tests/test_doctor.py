@@ -304,7 +304,9 @@ class DoctorAutoModeTest(DoctorCase):
         msgs = self.auto_msgs()
         self.assertEqual(len(msgs), 1)
         self.assertIn(".claude/settings.json có autoMode", msgs[0])
-        self.assertIn("framework/templates/RUNBOOK-AUTO-MODE.md", msgs[0])
+        guide = ".xtemplates/framework/templates/RUNBOOK-AUTO-MODE.md"  # AUD-HAR-735: đường thật ở dự án đích
+        self.assertIn(f" {guide}", msgs[0])
+        self.assertTrue((self.base / guide).is_file())
         self.assertEqual([f.level for f in self.findings(deep=False) if f.code == "auto-mode"], ["warn"])
         self.assertNotIn("auto-mode", self.codes("error", deep=False))
 
@@ -331,6 +333,20 @@ class DoctorAutoModeTest(DoctorCase):
     def test_broken_json_is_ignored(self):
         self.write(".claude/settings.local.json", "{không phải json")
         self.assertEqual(self.auto_msgs(), [])
+
+    def test_missing_doctor_modules_are_skipped(self):
+        """AUD-HAR-736: thiếu `xt_automode.py`/`xt_merge_actor.py` cạnh xt.py → bỏ qua nhóm đó như `_denials()`, không
+        văng `ModuleNotFoundError` ở `doctor`/`loop init` (cả bản cài chạy riêng với `python -I`)."""
+        self.settings(".claude/settings.json", {"autoMode": {}})
+        scripts = self.base / ".xtemplates" / "scripts"
+        for name in ("xt_automode", "xt_merge_actor"):
+            (scripts / f"{name}.py").unlink()
+        self.assertEqual(self.auto_msgs(), [])
+        code = "import sys, xt; from pathlib import Path; b = Path(sys.argv[1]); xt.doctor_findings(b, b, deep=False)"
+        run = subprocess.run(
+            [sys.executable, "-c", code, str(self.base)], capture_output=True, text=True, cwd=scripts, env=os.environ
+        )
+        self.assertEqual(run.returncode, 0, run.stderr)
 
 
 class DoctorFixTest(DoctorCase):

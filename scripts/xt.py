@@ -6300,8 +6300,8 @@ def doctor_findings(base: Path, fw: Path, deep: bool = True, offline: bool = Fal
     out += _doctor_docs(base, fw) + _doctor_xt_yaml(base, fw) + _doctor_gate_floor(base) + _doctor_gitignore(base)
     out += _doctor_state(base) + _doctor_legacy(base) + _doctor_git(base) + _doctor_merge(base) + _doctor_memory(base)
     out += _doctor_orchestration(base) + _doctor_sandbox(base)
-    out += importlib.import_module("xt_merge_actor").doctor(sys.modules[__name__], base)  # ADR-0130
-    out += importlib.import_module("xt_automode").doctor(sys.modules[__name__], base)  # D-723
+    for mod in ("xt_merge_actor", "xt_automode"):  # ADR-0130, D-723; thiếu → bỏ qua như `_denials()` (AUD-HAR-736)
+        out += getattr(_sibling_imports(mod), "doctor", lambda *_: [])(sys.modules[__name__], base)
     if deep:
         out += _doctor_framework(fw) + _doctor_progress(base) + _doctor_github_text(base)
         if not offline:
@@ -17846,9 +17846,9 @@ def model_family(name: str) -> str:
     head, _, ident = name.strip().lower().rpartition("/")  # tiền tố chỉ là nhà cung cấp của ID theo bảng (AUD-HAR-727)
     if ident in MODEL_TABLE.by_id and head in ("", MODEL_TABLE.vendor[ident]):
         return ident
-    name = _model_tail(name)
-    m = MODEL_FAMILY_RE.search(name)
-    return m.group(0).lower() if m else re.sub(r"[^a-z]+", "", name.lower())
+    tail = _model_tail(name)
+    fam = m.group(0).lower() if (m := MODEL_FAMILY_RE.search(tail)) else re.sub(r"[^a-z]+", "", tail.lower())
+    return name.strip().lower() if fam in MODEL_TABLE.by_id else fam  # dự phòng không ra ID của bảng (AUD-HAR-738)
 
 
 def _names_family(name: str) -> bool:
