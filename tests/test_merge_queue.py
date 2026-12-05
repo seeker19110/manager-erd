@@ -158,6 +158,34 @@ class MergeQueueTests(TestCase):
         self.host._pr_policy_ref.assert_called_with(Path("/mock/repo"), "main")
         self.host._committed_xt_keys.assert_called_with(Path("/mock/repo"), "committed-base")
 
+    def test_draft_head_of_queue_is_told_to_ready_now(self):
+        """PR nháp không có PR mở nào nhỏ hơn cùng nhánh đích: lý do và `ready_do` nhắc `ready` ngay (LOOP-STOP-031);
+        có PR nhỏ hơn (nháp hay không), không đọc được hàng hay thiếu dữ liệu → giữ nguyên."""
+        draft = details(case="wait", isDraft=True)
+        others = [summary(OURS + 5), summary(True), summary(0), summary(3, state="closed"), summary(2, ref="release")]
+        self.host._pr_open.return_value = others
+        hinted = queue.gate(self.host, draft, decision(draft), "")
+        self.assertIn("đặt sẵn sàng ngay", hinted["reasons"][-1])
+        self.assertIn(f"gh pr ready {OURS}", hinted["ready_do"])
+        self.assertIn(f"repos/{REPO.repo}/pulls/{OURS}/ccr/ready_for_review", hinted["ready_do"])
+        base = decision(draft)
+        for label, pulls in (("PR nhỏ hơn đang nháp", [summary(7, draft=True)]), ("PR nhỏ hơn mở", [summary(7)])):
+            with self.subTest(label):
+                self.host._pr_open.return_value = pulls
+                self.assertEqual(queue.gate(self.host, draft, base, ""), base)
+        self.host._pr_open.side_effect = InputError("không đọc được")
+        self.assertEqual(queue.gate(self.host, draft, base, ""), base)
+        self.host._pr_open.side_effect = None
+        for label, broken in (
+            ("số PR không hợp lệ", {**draft, "number": True}),
+            ("thiếu nhánh đích", {k: v for k, v in draft.items() if k != "baseRefName"}),
+            ("thiếu ý định live", {k: v for k, v in draft.items() if k != "live_intent"}),
+        ):
+            with self.subTest(label):
+                self.assertEqual(queue.gate(self.host, broken, base, ""), base)
+        ready = {**draft, "isDraft": False}
+        self.assertNotIn("ready_do", queue.gate(self.host, ready, base, ""))
+
     def test_review_holds_until_head_leaves_then_only_next_pr_proceeds(self):
         self.rows.update({12: details(12, case="review"), 18: details(18)})
         self.host._pr_open.return_value = [summary(18), summary(12)]

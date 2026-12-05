@@ -203,10 +203,37 @@ def check_live_base(host: ModuleType, pr: dict[str, Any], d: dict[str, Any]) -> 
     return result
 
 
+def _earlier_open(pull: dict[str, Any], branch: str, number: int) -> bool:
+    """PR mở (nháp hay không) cùng nhánh đích, số nhỏ hơn `number`."""
+    n = pull.get("number")
+    ref = _field(pull.get("base"), "ref")
+    return type(n) is int and 0 < n < number and pull.get("state", "open") == "open" and (not ref or ref == branch)
+
+
+def _draft_ready_hint(host: ModuleType, pr: dict[str, Any], d: dict[str, Any]) -> dict[str, Any]:
+    """PR nháp mà không PR mở nào cùng nhánh đích có số nhỏ hơn: nó là đầu hàng nên nhắc `ready` ngay, không đợi CI hay
+    review (LOOP-STOP-031) — steward bỏ qua PR nháp và `ready_for_review` không kích nó. Không đọc được → giữ nguyên."""
+    number, branch = pr.get("number"), pr.get("baseRefName")
+    if type(number) is not int or not isinstance(branch, str) or not branch or not pr.get("live_intent"):
+        return d
+    target = RepoTarget(str(pr.get("live_host") or ""), str(pr.get("repo") or "").lower())
+    try:
+        pulls = host._pr_open(target)
+    except (host.PrInputError, OSError, ValueError):
+        return d
+    if any(_earlier_open(pull, branch, number) for pull in pulls):
+        return d
+    rest = f"gh api -X POST repos/{target.repo}/pulls/{number}/ccr/ready_for_review"
+    note = "PR nháp là số nhỏ nhất cùng nhánh đích — đặt sẵn sàng ngay, không đợi CI/review (LOOP-STOP-031)"
+    return {**d, "reasons": [*d["reasons"], note], "ready_do": f"gh pr ready {number} (hoặc REST: {rest})"}
+
+
 def gate(
     host: ModuleType, pr: dict[str, Any], d: dict[str, Any], action: str, *, fresh: bool = False
 ) -> dict[str, Any]:
-    """Chặn merge/cập nhật nhánh khi PR nhỏ hơn còn trong hàng."""
+    """Chặn merge/cập nhật nhánh khi PR nhỏ hơn còn trong hàng; PR nháp đứng đầu hàng thì nhắc `ready`."""
+    if pr.get("isDraft") and d["verdict"] == "wait":
+        return _draft_ready_hint(host, pr, d)
     if d["verdict"] not in {"merge", "update"} or action not in _ACTIONS:
         return d
     if pr.get("live_intent"):

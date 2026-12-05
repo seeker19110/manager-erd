@@ -68,7 +68,7 @@ tăng số agent khi số đo chứng minh (`LOOP-ORCH-020`):
 |---|---|---|---|
 | `self` (mặc định) | Sửa lỗi, tính năng nhỏ, task mà SPEC đã là nội dung cuối | **Một** agent (phiên chính) sở hữu code và tích hợp; CI là cổng đầy đủ (ADR-0056); review theo làn của `pr next` | `loop record` không `--executor`; `researcher` chỉ khi đọc dài (`LOOP-ORCH-012`) |
 | `review` | Tính năng xuyên nhiều module; chạm bảo mật/kiến trúc/dữ liệu | Phiên chính viết; `reviewer-alt` rà **trước khi mở PR** (góc nhìn độc lập — `LOOP-ORCH-005`); không `executor`. Pha harden: không rà giữa nhịp vét việc — gom về cổng ký (ADR-0080; `loop status` ghi trong `reason`) | Ghi `pr reviewed --pr <N> --head <SHA đã rà> --clean`/`--blocking`/`--inconclusive` theo [README](README.md) bước 12 và skill `/review` |
-| `parallel` | Nhiều module độc lập về file, hợp đồng giao diện đã chốt (`LOOP-ORCH-007`) | Phiên chính điều phối; mỗi module một `executor`/`executor-deep` (`exec:`), đợt ≤ 4 (`plan waves --max 4`; trần cứng 5 — `LOOP-ORCH-008`), worktree mỗi task (mô hình B) | `plan waves` xác nhận `files:` đôi một không giao; thiếu `files:` → task đứng riêng |
+| `parallel` | Nhiều module độc lập về file, hợp đồng giao diện đã chốt (`LOOP-ORCH-007`) | Phiên chính điều phối; mỗi module một `executor`/`executor-deep` (`exec:`), đợt ≤ 3 (`plan waves`, mặc định 3 — ADR-0135; `--max` tới trần cứng 5 — `LOOP-ORCH-008`), worktree mỗi task (mô hình B) | `plan waves` xác nhận `files:` đôi một không giao; thiếu `files:` → task đứng riêng |
 | `audit` | Audit lớn, kiểm thử độc lập sau một pha | Một lượt: reviewer read-only theo cụm độc lập file (≤ 4 đồng thời) + xác minh đối kháng 🔴/🟠 bằng reviewer **khác** (`/audit` §3–4); sửa theo **batch** = PLAN có Gate, mỗi lát một PR. Pha harden: audit chỉ ở cổng ký (ADR-0080) | Không sửa trong lúc audit; kết quả là dữ liệu (`LOOP-ORCH-004`) |
 
 Chọn hàng: hỏi theo thứ tự — việc có tách được thành module **độc lập file** với hợp đồng đầu ra rõ không (`parallel`)? →
@@ -83,7 +83,7 @@ Tầng mặc định đỏ 2 lần vẫn chuyển cấp `executor-deep` (ADR-002
 | **B — worktree mỗi task** | Subagent khai `isolation: worktree` (Claude Code tạo worktree riêng); mỗi task một nhánh, PR riêng; merge FIFO | Task độc lập file, muốn chạy ≥ 2 executor đồng thời |
 
 Xếp đợt bằng máy: `xt.py plan waves [--plan P] [--max N] [--json]` chia task mở của PLAN thành đợt — trong một đợt mọi
-`sau:` đã thoả, `files:` đôi một không giao (cùng phép so của `loop next`), ≤ N task (mặc định 4, ADR-0061; trần cứng 5 — `LOOP-ORCH-008`), task thiếu `files:`
+`sau:` đã thoả, `files:` đôi một không giao (cùng phép so của `loop next`), ≤ N task (mặc định 3, ADR-0135, trước đó 4 theo ADR-0061; trần cứng 5 — `LOOP-ORCH-008`), task thiếu `files:`
 đứng riêng; task trên chu trình, ghi chú hỏng, đã defer hoặc `(ui: yes)` chờ khách duyệt thiết kế (ADR-0106) vào mục bị chặn kèm lý do. Không cần vòng đang chạy; đợt
 nhiều task chạy theo mô hình B, đợt một task theo mô hình A.
 

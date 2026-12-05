@@ -393,13 +393,13 @@ class WaveStatusTest(Repo):
         self.assertIn("reviewer", v["reason"])
 
     def test_wave_capped_and_skips_blocked(self) -> None:
-        """Đợt tối đa 4 task (WAVE_MAX_DEFAULT); task chờ `sau:` mở hay đã defer không vào đợt."""
+        """Đợt tối đa 3 task (WAVE_MAX_DEFAULT); task chờ `sau:` mở hay đã defer không vào đợt."""
         lines = [f"- [ ] `T-00{i}` t{i} (files: d{i}/) — Gate: `true`\n" for i in range(1, 7)]
         lines[1] = "- [ ] `T-002` t2 (sau: T-001; files: d2/) — Gate: `true`\n"
         self.set_plan("".join(lines))
         st = xt.read_state(self.main) or {}
         xt.write_state({**st, "deferred": {"T-003": {"reason": "chờ người"}}}, self.main)
-        self.assertEqual(self.status()["wave"], ["T-001", "T-004", "T-005", "T-006"])
+        self.assertEqual(self.status()["wave"], ["T-001", "T-004", "T-005"])
 
     def test_single_ready_task_stays_self(self) -> None:
         """Chỉ một task sẵn sàng có `files:` → không có đợt."""
