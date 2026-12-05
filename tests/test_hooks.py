@@ -4550,6 +4550,17 @@ class SettingsJsonTest(unittest.TestCase):
         self.assertEqual(perms["ask"], [])
         self.assertTrue(any(g["matcher"] == "Bash" for g in s["hooks"]["PreToolUse"]))
 
+    def test_webfetch_allowed_by_domain_only(self):
+        """ADR-0129/D-725: không `WebFetch` tên trần (khớp mọi URL, đi thẳng ở Auto); chỉ `WebFetch(domain:host)` thật."""
+        allow = json.loads((ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))["permissions"]["allow"]
+        self.assertNotIn("WebFetch", allow)
+        fetch = [r for r in allow if r.startswith("WebFetch")]
+        self.assertTrue(fetch)
+        host = re.compile(r"WebFetch\(domain:[a-z0-9]+(?:[.-][a-z0-9]+)+\)")  # không `*`, không rỗng, không đường dẫn
+        for rule in fetch:
+            self.assertRegex(rule, host)
+        self.assertEqual(len(fetch), len(set(fetch)))
+
     def test_read_deny_covers_secret_patterns(self):
         """AUD-CFG-004: tool Read không qua hook guard — mỗi mẫu bí mật mà guard chặn ghi (`SECRET_PATTERNS`) phải có
         một `Read(...)` deny khớp, để hai danh sách không lệch lại khi thêm mẫu."""
